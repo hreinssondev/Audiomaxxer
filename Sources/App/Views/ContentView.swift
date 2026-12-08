@@ -267,7 +267,7 @@ struct LayerTabs: View {
                     Image(systemName: Theme.icon(l.kind)).font(.caption.weight(.semibold))
                     Text(l.name).font(.subheadline.weight(sel ? .semibold : .regular)).lineLimit(1)
                 }
-                .foregroundStyle(sel ? .primary : .secondary)
+                .foregroundStyle(sel ? Color.primary.opacity(l.enabled ? 1 : 0.5) : .secondary)
                 .frame(maxWidth: 150)
                 .padding(.leading, 14)
                 .padding(.trailing, sel ? 8 : 14)

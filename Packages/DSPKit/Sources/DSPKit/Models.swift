@@ -128,6 +128,24 @@ public struct EQLayer: Codable, Identifiable, Hashable, Sendable {
         }
     }
 
+    /// Switches a graphic layer between 10 and 32 bands, carrying the curve over: each new band
+    /// gets the old gains interpolated (in log frequency) at its centre.
+    public mutating func setGraphicKind(_ new: LayerKind) {
+        guard kind.isGraphic, new.isGraphic, new != kind else { return }
+        let oldF = kind.graphicFrequencies.map { log($0) }
+        let old = gains.count == oldF.count ? gains : Array(repeating: 0, count: oldF.count)
+        gains = new.graphicFrequencies.map { f in
+            let x = log(f)
+            guard let hi = oldF.firstIndex(where: { $0 >= x }) else { return old[old.count - 1] }
+            guard hi > 0 else { return old[0] }
+            let t = (x - oldF[hi - 1]) / (oldF[hi] - oldF[hi - 1])
+            let g = old[hi - 1] + (old[hi] - old[hi - 1]) * t
+            let snapped = (g * 2).rounded() / 2
+            return snapped == 0 ? 0 : snapped
+        }
+        kind = new
+    }
+
     public var isFlat: Bool { filters.allSatisfy { $0.type.hasGain && abs($0.gain) < 0.01 } }
 
     /// The filters this layer contributes when enabled (flat graphic bands left out).
@@ -185,12 +203,12 @@ public struct PinnedOutput: Codable, Hashable, Sendable {
 // MARK: - Profile
 
 public struct Profile: Codable, Identifiable, Hashable, Sendable {
-    public static let maxLayers = 8
+    public static let graphicName = "Graphic EQ"
 
     public var id = UUID()
     public var name: String
-    /// Layer 1 is the main parametric EQ, layer 2 the profile's AutoEq tab (empty until a headphone
-    /// is chosen). Neither can be removed; any number of parametric and graphic layers follow.
+    /// Always three EQs, in this order: the parametric EQ, the graphic EQ (10 or 32 bands) and
+    /// AutoEq (empty until a headphone is chosen). All enabled ones add up.
     public var layers: [EQLayer]
     public var preamp = PreampSettings()
     /// Outputs that switch to this profile when they connect.
@@ -198,41 +216,55 @@ public struct Profile: Codable, Identifiable, Hashable, Sendable {
 
     public init(name: String) {
         self.name = name
-        layers = [EQLayer(kind: .parametric), EQLayer(kind: .autoEq)]
+        layers = [EQLayer(kind: .parametric), EQLayer(kind: .graphic10, name: Self.graphicName),
+                  EQLayer(kind: .autoEq)]
     }
 
-    /// Puts the layers in the shape described at `layers`: a parametric first, exactly one AutoEq
-    /// layer second. Extra AutoEq layers (from earlier builds) become parametric layers, so they
-    /// sound the same.
+    /// Brings any saved layer list into the shape described at `layers`. Earlier builds let you add
+    /// layers freely; extras are merged so the profile sounds the same: further parametric layers'
+    /// audible bands join the parametric EQ (up to its band limit), further graphic layers are added
+    /// into the graphic EQ, and of several AutoEq layers the first with a headphone is kept.
     public mutating func normalizeLayers() {
-        if layers.first?.kind != .parametric { layers.insert(EQLayer(kind: .parametric), at: 0) }
-        let autoIndices = layers.indices.filter { layers[$0].kind == .autoEq }
-        for i in autoIndices.dropFirst() {
-            layers[i].kind = .parametric
-            layers[i].name = (layers[i].autoEq?.headphone ?? "AutoEq") + " (edited)"
-            layers[i].autoEq = nil
+        let all = layers
+
+        let parametrics = all.filter { $0.kind == .parametric }
+        var main = parametrics.first ?? EQLayer(kind: .parametric)
+        for extra in parametrics.dropFirst() where extra.enabled {
+            for var b in extra.bands where b.enabled && (!b.type.hasGain || abs(b.gain) >= 0.01) {
+                guard main.bands.count < EQLayer.maxParametricBands else { break }
+                b.id = UUID()
+                main.bands.append(b)
+            }
         }
-        var auto = EQLayer(kind: .autoEq)
-        if let first = autoIndices.first { auto = layers.remove(at: first) }
+        main.name = LayerKind.parametric.label
+
+        let graphics = all.filter { $0.kind.isGraphic }
+        let audible = graphics.filter { $0.enabled && !$0.isFlat }
+        var graphic = audible.first ?? graphics.first ?? EQLayer(kind: .graphic10)
+        for extra in audible.dropFirst() {
+            var g = extra
+            g.setGraphicKind(graphic.kind == .graphic32 || extra.kind == .graphic32 ? .graphic32 : .graphic10)
+            graphic.setGraphicKind(g.kind)
+            graphic.gains = zip(graphic.gains, g.gains).map {
+                min(max($0 + $1, LayerKind.graphicRange.lowerBound), LayerKind.graphicRange.upperBound)
+            }
+        }
+        graphic.name = Self.graphicName
+
+        let autos = all.filter { $0.kind == .autoEq }
+        var auto = autos.first { $0.autoEq != nil && $0.enabled } ?? autos.first { $0.autoEq != nil }
+            ?? autos.first ?? EQLayer(kind: .autoEq)
         auto.name = LayerKind.autoEq.label
-        layers.insert(auto, at: 1)
+
+        layers = [main, graphic, auto]
     }
 
-    /// The AutoEq layer (index 1 once normalized).
+    /// The AutoEq layer (last once normalized).
     public var autoEqIndex: Int? { layers.firstIndex { $0.kind == .autoEq } }
 
     /// Every filter that is currently audible, in processing order.
     public var activeBands: [EQBand] {
         layers.filter(\.enabled).flatMap(\.filters).filter { !$0.type.hasGain || abs($0.gain) >= 0.01 }
-    }
-
-    /// A name for a new layer of `kind` that no other layer has.
-    public func newLayerName(_ kind: LayerKind) -> String {
-        let taken = Set(layers.map(\.name))
-        if !taken.contains(kind.label) { return kind.label }
-        var n = 2
-        while taken.contains("\(kind.label) \(n)") { n += 1 }
-        return "\(kind.label) \(n)"
     }
 
     // MARK: Codable, reading the 0.1 format (fixed autoEq / parametric / graphic layers) too

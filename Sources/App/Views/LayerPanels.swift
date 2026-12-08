@@ -32,15 +32,32 @@ struct ParametricPanel: View {
         }
     }
 
+    /// The band buttons share the width up to the + button. When they no longer fit at
+    /// `minChip` wide the row scrolls, and a new band is scrolled into view at the right.
     private var bandStrip: some View {
-        HStack(alignment: .top, spacing: 0) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 6) {
-                    ForEach(Array(layer.bands.enumerated()), id: \.element.id) { i, b in chip(i, b) }
+        HStack(alignment: .top, spacing: 6) {
+            GeometryReader { g in
+                let n = CGFloat(max(layer.bands.count, 1))
+                let fit = (g.size.width - 6 * (n - 1)) / n
+                let w = max(fit, Self.minChip)
+                ScrollViewReader { proxy in
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(alignment: .top, spacing: 6) {
+                            ForEach(Array(layer.bands.enumerated()), id: \.element.id) { i, b in
+                                chip(i, b, width: w).id(b.id)
+                            }
+                        }
+                        .animation(.snappy(duration: 0.25), value: selectedBand)
+                        .animation(.snappy(duration: 0.25), value: layer.bands.count)
+                    }
+                    .scrollDisabled(fit >= Self.minChip)
+                    .onChange(of: layer.bands.count) { old, new in
+                        guard new > old, let last = layer.bands.last?.id else { return }
+                        withAnimation(.snappy) { proxy.scrollTo(last, anchor: .trailing) }
+                    }
                 }
-                .padding(.horizontal, 2)
-                .animation(.snappy(duration: 0.25), value: selectedBand)
             }
+            .frame(height: 52)
             if layer.bands.count < EQLayer.maxParametricBands {
                 Button {
                     layer.bands.append(EQBand(type: .peak, frequency: freeFrequency, gain: 0, q: 1))
@@ -52,14 +69,15 @@ struct ParametricPanel: View {
                         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.panel))
                 }
                 .buttonStyle(.plain)
-                .padding(.leading, 6)
                 .accessibilityLabel("Add band")
             }
         }
     }
 
+    private static let minChip: CGFloat = 46
+
     /// Number and frequency. On the selected band the number turns into its on/off switch.
-    private func chip(_ i: Int, _ b: EQBand) -> some View {
+    private func chip(_ i: Int, _ b: EQBand, width: CGFloat) -> some View {
         let sel = i == selectedBand
         let color = b.enabled ? Theme.band(i) : .gray
         let label = Text(freqShort(b.frequency))
@@ -83,7 +101,7 @@ struct ParametricPanel: View {
                             .transition(.scale(scale: 0.5).combined(with: .opacity))
                         label
                     }
-                    .frame(width: 50, height: 52)
+                    .frame(width: width, height: 52)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -91,7 +109,7 @@ struct ParametricPanel: View {
                 .accessibilityValue(b.enabled ? "On" : "Off")
             }
         }
-        .frame(width: 50, height: 52)
+        .frame(width: width, height: 52)
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous)
             .fill(sel ? Theme.panelHighlight : Theme.panel))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -334,9 +352,7 @@ struct VerticalSlider: View {
 
 struct AutoEqPanel: View {
     let layer: EQLayer
-    let canEdit: Bool
     var choose: () -> Void
-    var editAsParametric: () -> Void
     var remove: () -> Void
 
     var body: some View {
@@ -353,16 +369,13 @@ struct AutoEqPanel: View {
                 HStack {
                     Button("Other headphone", systemImage: "magnifyingglass", action: choose)
                     Spacer()
-                    Button("Edit as parametric", systemImage: "slider.horizontal.3", action: editAsParametric)
-                        .disabled(!canEdit)
+                    Button("Remove", systemImage: "xmark.circle", role: .destructive, action: remove)
                 }
                 .font(.footnote)
                 VStack(spacing: 6) {
                     ForEach(layer.bands) { BandSummary(band: $0) }
                 }
-                Button("Remove headphone", systemImage: "xmark.circle", role: .destructive, action: remove)
-                    .font(.footnote)
-                Text("MobileDSP sets its own preamp for all layers together; the file's preamp is only shown for reference. Edit as parametric moves the filters into a new parametric layer.")
+                Text("MobileDSP sets its own preamp for all layers together; the file's preamp is only shown for reference.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             .card(padding: 16)

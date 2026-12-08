@@ -16,10 +16,7 @@ struct OutputView: View {
     static let threshold: CGFloat = 70
     @State private var pullBack: CGFloat = 0
 
-    private var layers: [EQLayer] {
-        let l = model.active.layers
-        return l.filter { $0.kind != .autoEq } + l.filter { $0.kind == .autoEq }
-    }
+    private var layers: [EQLayer] { model.active.layers }
 
     var body: some View {
         ScrollView {

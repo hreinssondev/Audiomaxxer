@@ -11,8 +11,6 @@ struct ContentView: View {
     @State private var selectedLayerID: UUID?
     @State private var selectedBand = 0
     @State private var sheet: Sheet?
-    @State private var renamingID: UUID?
-    @State private var renameText = ""
     /// The output page is up.
     @State private var outputShown = false
     /// How far the EQ page is pulled past its bottom; the output page peeks this much.
@@ -76,23 +74,13 @@ struct ContentView: View {
                 .environmentObject(model)
                 .environmentObject(io)
         }
-        .alert("Rename layer", isPresented: Binding(get: { renamingID != nil }, set: { if !$0 { renamingID = nil } })) {
-            TextField("Name", text: $renameText)
-            Button("Cancel", role: .cancel) { renamingID = nil }
-            Button("Save") {
-                let name = renameText.trimmingCharacters(in: .whitespaces)
-                if let id = renamingID, !name.isEmpty { model.layerBinding(id).wrappedValue.name = name }
-                renamingID = nil
-            }
-        }
     }
 
     private var eqPage: some View {
         VStack(spacing: 12) {
             header.padding(.horizontal, 16)
 
-            LayerTabs(selected: layer.id, select: select, add: add,
-                      rename: { renameText = $0.name; renamingID = $0.id })
+            LayerPicker(selected: layer.id, select: select)
 
             EQGraph(layer: model.layerBinding(layer.id), total: totalBands, sampleRate: model.outputRate,
                     bypassed: model.bypass, selectedBand: $selectedBand)
@@ -151,10 +139,6 @@ struct ContentView: View {
         guard id != layer.id else { return }
         selectedLayerID = id
         selectedBand = 0
-    }
-
-    private func add(_ kind: LayerKind) {
-        if let id = model.addLayer(kind) { select(id) }
     }
 
     // MARK: - Header
@@ -221,10 +205,7 @@ struct ContentView: View {
         case .graphic10, .graphic32:
             GraphicPanel(layer: binding)
         case .autoEq:
-            AutoEqPanel(layer: layer, canEdit: model.canAddLayer,
-                        choose: { sheet = .autoEq },
-                        editAsParametric: { if let id = model.editAutoEqAsParametric() { select(id) } },
-                        remove: { model.clearAutoEq() })
+            AutoEqPanel(layer: layer, choose: { sheet = .autoEq }, remove: { model.clearAutoEq() })
         }
     }
 
@@ -275,110 +256,156 @@ private extension View {
 
 // MARK: - Layer tabs
 
-struct LayerTabs: View {
+/// Which EQ is shown and edited: a dropdown button. Its popover lists the three EQs (parametric,
+/// graphic, AutoEq) with an on/off switch each; tap a name to edit that EQ. With the graphic EQ
+/// selected, its 10/32 band choice sits to the right of the button.
+struct LayerPicker: View {
     @EnvironmentObject private var model: AppModel
     let selected: UUID
     var select: (UUID) -> Void
-    var add: (LayerKind) -> Void
-    var rename: (EQLayer) -> Void
+    @State private var open = false
+
+    private var current: EQLayer { model.active.layers.first { $0.id == selected } ?? model.active.layers[0] }
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(tabOrder) { l in
-                        tab(l, isMain: l.id == model.active.layers.first?.id).id(l.id)
-                    }
-                    addMenu.id("add")
+        HStack(spacing: 10) {
+            Button { open = true } label: {
+                HStack(spacing: 9) {
+                    Circle()
+                        .fill(current.enabled ? Theme.accent : .clear)
+                        .overlay(Circle().stroke(current.enabled ? Theme.accent : .secondary, lineWidth: 1.5))
+                        .frame(width: 7, height: 7)
+                    Image(systemName: Theme.icon(current.kind)).font(.caption.weight(.semibold))
+                    Text(current.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(open ? 180 : 0))
                 }
+                .foregroundStyle(Color.primary.opacity(current.enabled ? 1 : 0.5))
                 .padding(.horizontal, 14)
-                .animation(.snappy(duration: 0.25), value: selected)
-            }
-            .onChange(of: selected) { withAnimation { proxy.scrollTo(selected) } }
-        }
-    }
-
-    /// The layers in order (main parametric first), then the AutoEq tab right-most.
-    private var tabOrder: [EQLayer] {
-        let layers = model.active.layers
-        return layers.filter { $0.kind != .autoEq } + layers.filter { $0.kind == .autoEq }
-    }
-
-    private func tab(_ l: EQLayer, isMain: Bool) -> some View {
-        let sel = l.id == selected
-        return HStack(spacing: 0) {
-            Button { select(l.id) } label: {
-                HStack(spacing: 7) {
-                    if !sel {
-                        Circle()
-                            .fill(l.enabled ? Theme.accent : .clear)
-                            .overlay(Circle().stroke(l.enabled ? Theme.accent : .secondary, lineWidth: 1.5))
-                            .frame(width: 7, height: 7)
-                            .transition(.scale.combined(with: .opacity))
-                    }
-                    Image(systemName: Theme.icon(l.kind)).font(.caption.weight(.semibold))
-                    Text(l.name).font(.subheadline.weight(sel ? .semibold : .regular)).lineLimit(1)
-                }
-                .foregroundStyle(sel ? Color.primary.opacity(l.enabled ? 1 : 0.5) : .secondary)
-                .frame(maxWidth: 150)
-                .padding(.leading, 14)
-                .padding(.trailing, sel ? 8 : 14)
                 .frame(height: 36)
-                .contentShape(Rectangle())
+                .background(Capsule().fill(Theme.panelHighlight))
+                .overlay(Capsule().stroke(Theme.accent.opacity(0.7), lineWidth: 1.2))
+                .contentShape(Capsule())
             }
             .buttonStyle(.plain)
-            .accessibilityValue(l.enabled ? "On" : "Off")
+            .accessibilityLabel("EQ: \(current.name), \(current.enabled ? "on" : "off")")
+            .accessibilityHint("Choose which EQ to edit and turn EQs on or off")
+            .popover(isPresented: $open, arrowEdge: .top) {
+                LayerMenuList(selected: selected) { id in
+                    select(id)
+                    open = false
+                }
+                .environmentObject(model)
+                .presentationCompactAdaptation(.popover)
+            }
 
-            if sel {
-                MiniSwitch(isOn: model.layerBinding(l.id).enabled, label: "\(l.name) on")
-                    .padding(.trailing, 8)
-                    .transition(.scale(scale: 0.4, anchor: .leading).combined(with: .opacity))
+            Spacer(minLength: 0)
+
+            if current.kind.isGraphic {
+                GraphicSizePicker(layer: model.layerBinding(current.id))
+                    .transition(.opacity)
             }
         }
-        .background(Capsule().fill(sel ? Theme.panelHighlight : Theme.panel))
-        .overlay(Capsule().stroke(sel ? Theme.accent.opacity(0.7) : .clear, lineWidth: 1.2))
-        .opacity(l.enabled || sel ? 1 : 0.65)
-        .contextMenu {
-            Button(l.enabled ? "Turn off" : "Turn on", systemImage: "power") {
-                model.layerBinding(l.id).wrappedValue.enabled.toggle()
-            }
-            if l.kind == .autoEq {
-                if l.autoEq != nil {
-                    Button("Remove headphone", systemImage: "xmark.circle") { model.clearAutoEq() }
+        .padding(.horizontal, 14)
+        .animation(.snappy(duration: 0.2), value: current.kind.isGraphic)
+        #if DEBUG
+        // For screenshots on a device: `devicectl device process launch … -- -openLayerPicker`
+        .task {
+            guard ProcessInfo.processInfo.arguments.contains("-openLayerPicker") else { return }
+            try? await Task.sleep(for: .seconds(0.6))
+            open = true
+        }
+        #endif
+    }
+}
+
+/// The dropdown's rows: icon, name, a detail and the on/off switch.
+struct LayerMenuList: View {
+    @EnvironmentObject private var model: AppModel
+    let selected: UUID
+    var choose: (UUID) -> Void
+
+    var body: some View {
+        VStack(spacing: 4) {
+            ForEach(model.active.layers) { l in
+                let sel = l.id == selected
+                HStack(spacing: 10) {
+                    Button { choose(l.id) } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: Theme.icon(l.kind)).font(.subheadline.weight(.semibold))
+                                .foregroundStyle(sel ? Theme.accent : .secondary)
+                                .frame(width: 22)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(l.name).font(.body.weight(sel ? .semibold : .regular))
+                                    .foregroundStyle(Color.primary.opacity(l.enabled ? 1 : 0.5))
+                                Text(detail(l)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                            Spacer(minLength: 8)
+                        }
+                        .frame(minHeight: 48)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    MiniSwitch(isOn: model.layerBinding(l.id).enabled, label: "\(l.name) on", height: 48)
                 }
-            } else {
-                Button("Rename", systemImage: "pencil") { rename(l) }
-                if model.canAddLayer {
-                    Button("Duplicate", systemImage: "plus.square.on.square") {
-                        if let id = model.duplicateLayer(l.id) { select(id) }
+                .padding(.horizontal, 12)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(sel ? Theme.accent.opacity(0.12) : .clear))
+                .contextMenu {
+                    if l.kind == .autoEq {
+                        if l.autoEq != nil {
+                            Button("Remove headphone", systemImage: "xmark.circle") { model.clearAutoEq() }
+                        }
+                    } else {
+                        Button("Reset to flat", systemImage: "arrow.counterclockwise") {
+                            model.layerBinding(l.id).wrappedValue.reset()
+                        }
                     }
                 }
-                Button("Reset to flat", systemImage: "arrow.counterclockwise") {
-                    model.layerBinding(l.id).wrappedValue.reset()
-                }
-            }
-            if !isMain && l.kind != .autoEq {
-                Button("Delete", systemImage: "trash", role: .destructive) { model.removeLayer(l.id) }
             }
         }
+        .padding(8)
+        .frame(width: 290)
     }
 
-    private var addMenu: some View {
-        Menu {
-            Section("Add an EQ layer") {
-                ForEach([LayerKind.parametric, .graphic10, .graphic32], id: \.self) { k in
-                    Button(k == .parametric ? "Parametric" : "\(k.label) graphic", systemImage: Theme.icon(k)) { add(k) }
-                }
-            }
-        } label: {
-            Label("Add layer", systemImage: "plus")
-                .labelStyle(.iconOnly)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(model.canAddLayer ? Theme.accent : .secondary)
-                .frame(width: 44, height: 36)
-                .background(Capsule().fill(Theme.panel))
+    private func detail(_ l: EQLayer) -> String {
+        switch l.kind {
+        case .parametric:
+            let n = l.bands.count
+            return l.isFlat ? "\(n) bands · flat" : "\(n) bands"
+        case .graphic10, .graphic32:
+            return "\(l.kind == .graphic10 ? 10 : 32) bands" + (l.isFlat ? " · flat" : "")
+        case .autoEq:
+            return l.autoEq?.headphone ?? "No headphone chosen"
         }
-        .disabled(!model.canAddLayer)
+    }
+}
+
+/// "10 | 32" for the graphic EQ.
+struct GraphicSizePicker: View {
+    @Binding var layer: EQLayer
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach([LayerKind.graphic10, .graphic32], id: \.self) { k in
+                let on = layer.kind == k
+                Button {
+                    withAnimation(.snappy(duration: 0.2)) { layer.setGraphicKind(k) }
+                } label: {
+                    Text(k == .graphic10 ? "10" : "32")
+                        .font(.caption.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(on ? Color.black : .secondary)
+                        .frame(width: 32, height: 22)
+                        .background(Capsule().fill(on ? Theme.accent : .clear))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(k == .graphic10 ? "10 bands" : "32 bands")
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(2)
+        .background(Capsule().fill(Color.white.opacity(0.07)))
+        .sensoryFeedback(.selection, trigger: layer.kind)
     }
 }
 

@@ -13,11 +13,11 @@ and then plays on your speaker, AirPods or USB DAC.
   five numbered bands. Drag a point to move its band (left/right sets the frequency,
   up/down sets the gain) and pinch to change its Q. Each band can be a peak, low or high
   shelf, or low or high pass filter. Below the graph: the filter type, a Q slider and each band's on/off switch. Up to 16 bands.
-- **Layers as tabs**: add more EQs as tabs: another parametric EQ, or a **10-band** (one
-  octave) or **32-band** (a third of an octave, 20 Hz–20 kHz) graphic EQ. AutoEq has its
-  own tab, right-most. Everything adds up for the output. The graph shows the selected
-  layer and, dashed, all layers together. Each layer has its own on/off switch, and there
-  is a global power button for A/B comparison. Up to 8 layers per profile.
+- **Three EQs that add up**: the parametric EQ, a graphic EQ (**10 bands**, one octave
+  apart, or **32 bands**, a third of an octave from 20 Hz to 20 kHz; switching carries the
+  curve over) and AutoEq. A dropdown chooses which one the graph shows and edits, and has
+  an on/off switch for each. The graph shows the selected EQ and, dashed, all of them
+  together. A global power button turns everything off for A/B comparison.
 - **Combined output page**: pull up past the bottom of the EQ page and the output page
   slides up: the final response of all layers together (and with the preamp), each
   layer's own curve, live levels, preamp and limiter, the output, and every layer's
@@ -26,9 +26,8 @@ and then plays on your speaker, AirPods or USB DAC.
   0.5 dB steps.
 - **AutoEq**: search more than 8,000 headphone corrections from
   [AutoEq](https://github.com/jaakkopasanen/AutoEq) (oratory1990, crinacle, Rtings…).
-  The catalogue is downloaded on first use and cached. One headphone per profile, in the
-  AutoEq tab; "Edit as parametric" moves its filters into a new parametric layer.
-- **Import** Equalizer APO / `ParametricEQ.txt` text into a parametric layer.
+  The catalogue is downloaded on first use and cached. One headphone per profile.
+- **Import** Equalizer APO / `ParametricEQ.txt` text into the parametric EQ.
 - **Preamp**: set it by hand, or leave it on Auto (see below). A lookahead limiter
   (−0.3 dBFS) is the safety net.
 - **Profiles per output**: pin a profile to your AirPods or DAC, and MobileDSP

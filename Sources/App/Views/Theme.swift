@@ -23,8 +23,7 @@ enum Theme {
     static func icon(_ kind: LayerKind) -> String {
         switch kind {
         case .parametric: "point.topleft.down.to.point.bottomright.curvepath"
-        case .graphic10: "slider.vertical.3"
-        case .graphic32: "chart.bar.fill"
+        case .graphic10, .graphic32: "slider.vertical.3"
         case .autoEq: "headphones"
         }
     }

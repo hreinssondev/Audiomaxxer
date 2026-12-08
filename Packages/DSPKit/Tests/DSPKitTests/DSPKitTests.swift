@@ -73,46 +73,68 @@ final class AutoEqTests: XCTestCase {
 
     func testProfileLayering() {
         var p = Profile(name: "x")
-        XCTAssertEqual(p.layers.map(\.kind), [.parametric, .autoEq])
+        XCTAssertEqual(p.layers.map(\.kind), [.parametric, .graphic10, .autoEq])
         XCTAssertEqual(p.layers[0].bands.count, 5)
-        XCTAssertNil(p.layers[1].autoEq)
-        XCTAssertTrue(p.layers[1].isFlat)
-        XCTAssertTrue(p.activeBands.isEmpty, "five flat bands and no headphone yet")
+        XCTAssertNil(p.layers[2].autoEq)
+        XCTAssertTrue(p.activeBands.isEmpty, "five flat bands, a flat graphic EQ and no headphone yet")
         p.layers[0].bands[2].gain = 2
-        p.layers[1] = .autoEq(AutoEqSource(headphone: "HD 600", source: "o", filePreampDB: -6.3),
+        p.layers[1].gains[0] = 3
+        p.layers[2] = .autoEq(AutoEqSource(headphone: "HD 600", source: "o", filePreampDB: -6.3),
                               bands: AutoEq.parseParametric(hd600).bands)
-        XCTAssertEqual(p.layers[1].name, "AutoEq")
-        var g = EQLayer(kind: .graphic10)
-        g.gains[0] = 3
-        p.layers.append(g)
+        XCTAssertEqual(p.layers[2].name, "AutoEq")
         XCTAssertEqual(p.activeBands.count, 12)
-        p.layers[1].enabled = false
+        p.layers[2].enabled = false
         XCTAssertEqual(p.activeBands.count, 2)
         p.layers[0].enabled = false
-        p.layers[2].enabled = false
-        p.layers[1].enabled = true
+        p.layers[1].enabled = false
+        p.layers[2].enabled = true
         XCTAssertEqual(p.activeBands.count, 10)
-        XCTAssertEqual(p.newLayerName(.parametric), "Parametric 2")
-        XCTAssertEqual(p.newLayerName(.graphic32), "32-band")
+    }
+
+    func testGraphicKindSwitchKeepsTheCurve() {
+        var l = EQLayer(kind: .graphic10)
+        l.gains = [6, 6, 3, 0, 0, 0, -2, -4, -4, 0]
+        l.setGraphicKind(.graphic32)
+        XCTAssertEqual(l.kind, .graphic32)
+        XCTAssertEqual(l.gains.count, 32)
+        XCTAssertEqual(l.gains[0], 6, "below 31 Hz holds the first band")
+        let fs = LayerKind.graphic32.graphicFrequencies
+        let at1k = fs.indices.min { abs(fs[$0] - 1000) < abs(fs[$1] - 1000) }!
+        XCTAssertEqual(l.gains[at1k], 0, accuracy: 0.5)
+        let at6k = fs.indices.min { abs(fs[$0] - 6000) < abs(fs[$1] - 6000) }!
+        XCTAssertEqual(l.gains[at6k], -4, accuracy: 0.5)
+        l.setGraphicKind(.graphic10)
+        for (a, b) in zip(l.gains, [6.0, 6, 3, 0, 0, 0, -2, -4, -4, 0]) {
+            XCTAssertEqual(a, b, accuracy: 0.5, "there and back stays within one 0.5 dB step")
+        }
     }
 
     func testNormalizeLayers() throws {
         var p = Profile(name: "x")
         let hd = EQLayer.autoEq(AutoEqSource(headphone: "HD 600", source: "o", filePreampDB: -6.3),
                                 bands: AutoEq.parseParametric(hd600).bands)
-        // As an earlier build could save it: no AutoEq tab second, two AutoEq layers further on.
-        p.layers = [EQLayer(kind: .parametric), EQLayer(kind: .graphic10), hd, hd]
-        let before = p.activeBands.count
+        var extraParametric = EQLayer(kind: .parametric, name: "Parametric 2")
+        extraParametric.bands[1].gain = -3
+        var g32 = EQLayer(kind: .graphic32)
+        g32.gains[10] = 2
+        var g10 = EQLayer(kind: .graphic10)
+        g10.gains[5] = 1
+        // As an earlier build could save it: layers added freely, in any order.
+        p.layers = [EQLayer(kind: .parametric), EQLayer(kind: .autoEq), g10, extraParametric, hd, g32]
         p.normalizeLayers()
-        XCTAssertEqual(p.layers.map(\.kind), [.parametric, .autoEq, .graphic10, .parametric])
-        XCTAssertEqual(p.layers[1].autoEq?.headphone, "HD 600")
-        XCTAssertEqual(p.layers[3].name, "HD 600 (edited)")
-        XCTAssertEqual(p.activeBands.count, before, "same filters, same sound")
+        XCTAssertEqual(p.layers.map(\.kind), [.parametric, .graphic32, .autoEq])
+        XCTAssertEqual(p.layers.map(\.name), ["Parametric", "Graphic EQ", "AutoEq"])
+        XCTAssertEqual(p.layers[0].bands.count, 6, "the extra layer's audible band joined")
+        XCTAssertEqual(p.layers[2].autoEq?.headphone, "HD 600", "the AutoEq layer with a headphone wins")
+        XCTAssertEqual(p.layers[1].gains[10], 2)
+        let fs = LayerKind.graphic32.graphicFrequencies
+        let at1k = fs.indices.min { abs(fs[$0] - 1000) < abs(fs[$1] - 1000) }!
+        XCTAssertEqual(p.layers[1].gains[at1k], 1, accuracy: 0.5, "the 10-band layer's 1 kHz boost was added in")
 
-        // A saved profile with no AutoEq layer gets the empty tab.
-        p.layers = [EQLayer(kind: .parametric), EQLayer(kind: .graphic32)]
+        // A saved profile from before the graphic EQ was fixed gets one.
+        p.layers = [EQLayer(kind: .parametric), EQLayer(kind: .autoEq)]
         let decoded = try JSONDecoder().decode(Profile.self, from: JSONEncoder().encode(p))
-        XCTAssertEqual(decoded.layers.map(\.kind), [.parametric, .autoEq, .graphic32])
+        XCTAssertEqual(decoded.layers.map(\.kind), [.parametric, .graphic10, .autoEq])
     }
 
     func testGraphic32() {
@@ -150,11 +172,11 @@ final class AutoEqTests: XCTestCase {
          "pinnedOutputs":[{"uid":"x","name":"AirPods"}]}
         """
         let p = try JSONDecoder().decode(Profile.self, from: Data(json.utf8))
-        XCTAssertEqual(p.layers.map(\.kind), [.parametric, .autoEq, .graphic10])
+        XCTAssertEqual(p.layers.map(\.kind), [.parametric, .graphic10, .autoEq])
         XCTAssertEqual(p.layers[0].bands.map(\.type), [.highShelf])
-        XCTAssertFalse(p.layers[1].enabled)
-        XCTAssertEqual(p.layers[1].autoEq?.headphone, "HD 600")
-        XCTAssertEqual(p.layers[2].gains[2], 1.5)
+        XCTAssertFalse(p.layers[2].enabled)
+        XCTAssertEqual(p.layers[2].autoEq?.headphone, "HD 600")
+        XCTAssertEqual(p.layers[1].gains[2], 1.5)
         XCTAssertEqual(p.preamp.manualDB, -4)
         XCTAssertEqual(p.pinnedOutputs.first?.name, "AirPods")
 

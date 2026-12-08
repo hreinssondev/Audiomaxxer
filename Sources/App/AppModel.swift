@@ -90,41 +90,7 @@ final class AppModel: ObservableObject {
         activeID = p.id
     }
 
-    // MARK: - Layers of the active profile
-
-    var canAddLayer: Bool { active.layers.count < Profile.maxLayers }
-
-    /// Adds a layer of `kind` after the others. Returns its id (nil when the profile is full).
-    /// Parametric and graphic layers; the AutoEq layer is fixed (one per profile).
-    @discardableResult
-    func addLayer(_ kind: LayerKind) -> UUID? {
-        addLayer(EQLayer(kind: kind, name: active.newLayerName(kind)))
-    }
-
-    @discardableResult
-    func addLayer(_ layer: EQLayer) -> UUID? {
-        guard canAddLayer, layer.kind != .autoEq else { return nil }
-        active.layers.append(layer)
-        return layer.id
-    }
-
-    @discardableResult
-    func duplicateLayer(_ id: UUID) -> UUID? {
-        guard var l = active.layers.first(where: { $0.id == id }), l.kind != .autoEq else { return nil }
-        l.id = UUID()
-        for i in l.bands.indices { l.bands[i].id = UUID() }
-        l.name += " copy"
-        return addLayer(l)
-    }
-
-    /// The main parametric EQ and the AutoEq layer stay.
-    func removeLayer(_ id: UUID) {
-        guard let i = active.layers.firstIndex(where: { $0.id == id }), i > 0,
-              active.layers[i].kind != .autoEq else { return }
-        active.layers.remove(at: i)
-    }
-
-    // MARK: - AutoEq tab
+    // MARK: - Layers of the active profile (parametric, graphic, AutoEq)
 
     /// Puts a headphone's correction into the profile's AutoEq layer and turns it on.
     func setAutoEq(_ chosen: EQLayer) {
@@ -138,23 +104,6 @@ final class AppModel: ObservableObject {
         guard let i = active.autoEqIndex else { return }
         active.layers[i].bands = []
         active.layers[i].autoEq = nil
-    }
-
-    /// Moves the correction into a new, editable parametric layer and empties the AutoEq tab.
-    @discardableResult
-    func editAutoEqAsParametric() -> UUID? {
-        guard canAddLayer, let i = active.autoEqIndex, let src = active.layers[i].autoEq else { return nil }
-        var l = EQLayer(kind: .parametric, name: src.headphone)
-        l.bands = active.layers[i].bands.map {
-            EQBand(type: $0.type, frequency: $0.frequency, gain: $0.gain, q: $0.q, enabled: $0.enabled)
-        }
-        l.enabled = active.layers[i].enabled
-        var p = active
-        p.layers[i].bands = []
-        p.layers[i].autoEq = nil
-        p.layers.append(l)
-        active = p  // one change, so the sound never doubles up or drops out in between
-        return l.id
     }
 
     func layerBinding(_ id: UUID) -> Binding<EQLayer> {

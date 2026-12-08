@@ -48,6 +48,14 @@ struct ContentView: View {
             LayerTabs(selected: layer.id, select: select, add: add,
                       rename: { renameText = $0.name; renamingID = $0.id })
 
+            HStack {
+                Toggle("\(layer.name) on", isOn: model.layerBinding(layer.id).enabled)
+                    .labelsHidden()
+                    .tint(Theme.accent)
+                Spacer()
+            }
+            .padding(.horizontal, 16)
+
             EQGraph(layer: model.layerBinding(layer.id), total: totalBands, sampleRate: model.outputRate,
                     bypassed: model.bypass, selectedBand: $selectedBand)
                 .frame(height: 280)
@@ -56,7 +64,6 @@ struct ContentView: View {
             ScrollView {
                 VStack(spacing: 14) {
                     if io.loopback { loopbackWarning }
-                    layerHeader
                     panel.id(layer.id)
                     PreampCard { sheet = .preamp }
                     OutputCard()
@@ -154,40 +161,6 @@ struct ContentView: View {
     }
 
     // MARK: - Selected layer
-
-    private var layerHeader: some View {
-        let binding = model.layerBinding(layer.id)
-        let isMain = layer.id == model.active.layers.first?.id
-        return HStack(spacing: 12) {
-            Image(systemName: Theme.icon(layer.kind))
-                .font(.body.weight(.semibold))
-                .foregroundStyle(layer.enabled ? Theme.accent : .secondary)
-                .frame(width: 36, height: 36)
-                .background(Circle().fill(Theme.panel))
-            VStack(alignment: .leading, spacing: 1) {
-                Text(layer.name).font(.headline).lineLimit(1)
-                Text(subtitle(isMain: isMain)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }
-            Spacer()
-            LayerMenu(layer: layer, isMain: isMain,
-                      rename: { renameText = layer.name; renamingID = layer.id },
-                      duplicate: { if let id = model.duplicateLayer(layer.id) { select(id) } },
-                      remove: { model.removeLayer(layer.id); selectedLayerID = nil })
-            Toggle("Layer on", isOn: binding.enabled).labelsHidden().tint(Theme.accent)
-        }
-        .padding(.horizontal, 2)
-    }
-
-    private func subtitle(isMain: Bool) -> String {
-        switch layer.kind {
-        case .parametric:
-            let n = layer.bands.count
-            return "\(n) band\(n == 1 ? "" : "s") · drag, pinch for Q"
-        case .graphic10: return "10 bands · octaves"
-        case .graphic32: return "32 bands · ⅓ octaves"
-        case .autoEq: return "Headphone correction"
-        }
-    }
 
     @ViewBuilder private var panel: some View {
         let binding = model.layerBinding(layer.id)
@@ -332,6 +305,11 @@ struct LayerTabs: View {
                     if let id = model.duplicateLayer(l.id) { select(id) }
                 }
             }
+            if l.kind != .autoEq {
+                Button("Reset to flat", systemImage: "arrow.counterclockwise") {
+                    model.layerBinding(l.id).wrappedValue.reset()
+                }
+            }
             if !isMain {
                 Button("Delete", systemImage: "trash", role: .destructive) { model.removeLayer(l.id) }
             }
@@ -355,32 +333,6 @@ struct LayerTabs: View {
                 .background(Capsule().fill(Theme.panel))
         }
         .disabled(!model.canAddLayer)
-    }
-}
-
-struct LayerMenu: View {
-    @EnvironmentObject private var model: AppModel
-    let layer: EQLayer
-    let isMain: Bool
-    var rename: () -> Void
-    var duplicate: () -> Void
-    var remove: () -> Void
-
-    var body: some View {
-        Menu {
-            Button("Rename", systemImage: "pencil", action: rename)
-            if model.canAddLayer { Button("Duplicate", systemImage: "plus.square.on.square", action: duplicate) }
-            if layer.kind != .autoEq {
-                Button("Reset to flat", systemImage: "arrow.counterclockwise") {
-                    model.layerBinding(layer.id).wrappedValue.reset()
-                }
-            }
-            if !isMain { Button("Delete layer", systemImage: "trash", role: .destructive, action: remove) }
-        } label: {
-            Image(systemName: "ellipsis.circle").font(.title3).foregroundStyle(.secondary)
-                .frame(width: 36, height: 36)
-        }
-        .accessibilityLabel("Layer options")
     }
 }
 

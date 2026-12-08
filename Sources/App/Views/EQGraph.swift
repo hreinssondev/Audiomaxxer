@@ -18,6 +18,71 @@ struct GraphGeometry {
         plot.minY + CGFloat(0.5 - min(max(db, -Self.range), Self.range) / (2 * Self.range)) * plot.height
     }
     func db(_ y: CGFloat) -> Double { (0.5 - Double((y - plot.minY) / plot.height)) * 2 * Self.range }
+
+    private static let gridF: [Double] = [20, 30, 40, 50, 60, 70, 80, 90, 100, 200, 300, 400, 500, 600, 700, 800, 900,
+                                          1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000, 20000]
+    private static let majorF: Set<Double> = [100, 1000, 10000]
+    private static let labelF: [(Double, String)] = [(50, "50"), (100, "100"), (200, "200"), (500, "500"),
+                                                     (1000, "1k"), (2000, "2k"), (5000, "5k"), (10000, "10k")]
+
+    /// Panel, grid and axis labels.
+    func drawBackground(_ ctx: inout GraphicsContext) {
+        let bg = RoundedRectangle(cornerRadius: 22, style: .continuous).path(in: CGRect(origin: .zero, size: size))
+        ctx.fill(bg, with: .linearGradient(Gradient(colors: [Theme.graphTop, Theme.graphBottom]),
+                                           startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
+        ctx.stroke(bg, with: .color(.white.opacity(0.06)), lineWidth: 1)
+
+        var minor = Path(), major = Path()
+        for f in Self.gridF {
+            let top = CGPoint(x: x(f), y: plot.minY), bottom = CGPoint(x: x(f), y: plot.maxY)
+            if Self.majorF.contains(f) {
+                major.move(to: top); major.addLine(to: bottom)
+            } else {
+                minor.move(to: top); minor.addLine(to: bottom)
+            }
+        }
+        for db in stride(from: -Self.range, through: Self.range, by: 6) where db != 0 {
+            major.move(to: CGPoint(x: plot.minX, y: y(db)))
+            major.addLine(to: CGPoint(x: plot.maxX, y: y(db)))
+        }
+        ctx.stroke(minor, with: .color(.white.opacity(0.035)), lineWidth: 0.5)
+        ctx.stroke(major, with: .color(.white.opacity(0.08)), lineWidth: 0.6)
+        var zero = Path()
+        zero.move(to: CGPoint(x: plot.minX, y: y(0)))
+        zero.addLine(to: CGPoint(x: plot.maxX, y: y(0)))
+        ctx.stroke(zero, with: .color(.white.opacity(0.22)), lineWidth: 0.8)
+
+        for (f, label) in Self.labelF {
+            ctx.draw(Text(label).font(.system(size: 9, weight: .medium)).foregroundStyle(.white.opacity(0.35)),
+                     at: CGPoint(x: x(f), y: plot.maxY + 10), anchor: .center)
+        }
+        for db in [-12.0, -6, 6, 12] {
+            ctx.draw(Text(db > 0 ? "+\(Int(db))" : "\(Int(db))").font(.system(size: 8, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.3)),
+                     at: CGPoint(x: plot.minX + 2, y: y(db) - 6), anchor: .leading)
+        }
+    }
+
+    /// Response of `bands` (plus `offsetDB`) as a line across the plot.
+    func curve(_ bands: [EQBand], sampleRate: Double, offsetDB: Double = 0, count: Int = 220) -> Path {
+        let pts = EQCurve(bands: bands, sampleRate: sampleRate).points(count: count)
+        var p = Path()
+        for (i, pt) in pts.enumerated() {
+            let c = CGPoint(x: x(pt.f), y: y(pt.db + offsetDB))
+            if i == 0 { p.move(to: c) } else { p.addLine(to: c) }
+        }
+        return p
+    }
+
+    /// `curve` closed down to the 0 dB line, for fills.
+    func filled(_ curve: Path) -> Path {
+        var p = curve
+        let end = curve.currentPoint ?? CGPoint(x: plot.maxX, y: y(0))
+        p.addLine(to: CGPoint(x: end.x, y: y(0)))
+        p.addLine(to: CGPoint(x: plot.minX, y: y(0)))
+        p.closeSubpath()
+        return p
+    }
 }
 
 /// The big frequency-response graph. Parametric layers: drag a numbered point to move its band
@@ -40,12 +105,6 @@ struct EQGraph: View {
     @State private var drag: DragState?
     @State private var pinchStartQ: Double?
     @State private var readout: String?
-
-    private static let gridF: [Double] = [20, 30, 40, 50, 60, 70, 80, 90, 100, 200, 300, 400, 500, 600, 700, 800, 900,
-                                          1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000, 20000]
-    private static let majorF: Set<Double> = [100, 1000, 10000]
-    private static let labelF: [(Double, String)] = [(50, "50"), (100, "100"), (200, "200"), (500, "500"),
-                                                     (1000, "1k"), (2000, "2k"), (5000, "5k"), (10000, "10k")]
 
     var body: some View {
         GeometryReader { g in
@@ -85,61 +144,13 @@ struct EQGraph: View {
     // MARK: - Drawing
 
     private func curvePath(_ bands: [EQBand], _ geo: GraphGeometry, count: Int = 220) -> Path {
-        let pts = EQCurve(bands: bands, sampleRate: sampleRate).points(count: count)
-        var p = Path()
-        for (i, pt) in pts.enumerated() {
-            let c = CGPoint(x: geo.x(pt.f), y: geo.y(pt.db))
-            if i == 0 { p.move(to: c) } else { p.addLine(to: c) }
-        }
-        return p
+        geo.curve(bands, sampleRate: sampleRate, count: count)
     }
 
-    private func filled(_ curve: Path, _ geo: GraphGeometry) -> Path {
-        var p = curve
-        let end = curve.currentPoint ?? CGPoint(x: geo.plot.maxX, y: geo.y(0))
-        p.addLine(to: CGPoint(x: end.x, y: geo.y(0)))
-        p.addLine(to: CGPoint(x: geo.plot.minX, y: geo.y(0)))
-        p.closeSubpath()
-        return p
-    }
+    private func filled(_ curve: Path, _ geo: GraphGeometry) -> Path { geo.filled(curve) }
 
     private func draw(_ ctx: inout GraphicsContext, _ geo: GraphGeometry) {
-        let bounds = CGRect(origin: .zero, size: geo.size)
-        let bg = RoundedRectangle(cornerRadius: 22, style: .continuous).path(in: bounds)
-        ctx.fill(bg, with: .linearGradient(Gradient(colors: [Theme.graphTop, Theme.graphBottom]),
-                                           startPoint: .zero, endPoint: CGPoint(x: 0, y: geo.size.height)))
-        ctx.stroke(bg, with: .color(.white.opacity(0.06)), lineWidth: 1)
-
-        // Grid
-        var minor = Path(), major = Path()
-        for f in Self.gridF {
-            let top = CGPoint(x: geo.x(f), y: geo.plot.minY), bottom = CGPoint(x: geo.x(f), y: geo.plot.maxY)
-            if Self.majorF.contains(f) {
-                major.move(to: top); major.addLine(to: bottom)
-            } else {
-                minor.move(to: top); minor.addLine(to: bottom)
-            }
-        }
-        for db in stride(from: -GraphGeometry.range, through: GraphGeometry.range, by: 6) where db != 0 {
-            major.move(to: CGPoint(x: geo.plot.minX, y: geo.y(db)))
-            major.addLine(to: CGPoint(x: geo.plot.maxX, y: geo.y(db)))
-        }
-        ctx.stroke(minor, with: .color(.white.opacity(0.035)), lineWidth: 0.5)
-        ctx.stroke(major, with: .color(.white.opacity(0.08)), lineWidth: 0.6)
-        var zero = Path()
-        zero.move(to: CGPoint(x: geo.plot.minX, y: geo.y(0)))
-        zero.addLine(to: CGPoint(x: geo.plot.maxX, y: geo.y(0)))
-        ctx.stroke(zero, with: .color(.white.opacity(0.22)), lineWidth: 0.8)
-
-        for (f, label) in Self.labelF {
-            ctx.draw(Text(label).font(.system(size: 9, weight: .medium)).foregroundStyle(.white.opacity(0.35)),
-                     at: CGPoint(x: geo.x(f), y: geo.plot.maxY + 10), anchor: .center)
-        }
-        for db in [-12.0, -6, 6, 12] {
-            ctx.draw(Text(db > 0 ? "+\(Int(db))" : "\(Int(db))").font(.system(size: 8, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.3)),
-                     at: CGPoint(x: geo.plot.minX + 2, y: geo.y(db) - 6), anchor: .leading)
-        }
+        geo.drawBackground(&ctx)
 
         var plotCtx = ctx
         plotCtx.clip(to: Path(geo.plot.insetBy(dx: 0, dy: -2)))

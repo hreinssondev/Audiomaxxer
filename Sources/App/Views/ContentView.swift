@@ -1,8 +1,9 @@
 import DSPKit
 import SwiftUI
 
-/// Main screen: the graph of the selected layer up top, layer tabs above it, and that layer's
-/// controls, the preamp and the output below. Layer 1 is the 5-band parametric EQ.
+/// Two pages. The EQ page: layer tabs, the selected layer's graph and its controls (layer 1 is the
+/// 5-band parametric EQ). Pull up past its bottom and the output page (`OutputView`) slides up
+/// with the combined response, levels, preamp and output; pull down at its top to come back.
 struct ContentView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var io: AudioIO
@@ -12,9 +13,13 @@ struct ContentView: View {
     @State private var sheet: Sheet?
     @State private var renamingID: UUID?
     @State private var renameText = ""
+    /// The output page is up.
+    @State private var outputShown = false
+    /// How far the EQ page is pulled past its bottom; the output page peeks this much.
+    @State private var pull: CGFloat = 0
 
     enum Sheet: Identifiable {
-        case profiles, diagnostics, setup, preamp
+        case profiles, diagnostics, setup
         /// Pick a headphone for the AutoEq tab.
         case autoEq
         case importText(layer: UUID)
@@ -24,7 +29,6 @@ struct ContentView: View {
             case .profiles: "profiles"
             case .diagnostics: "diagnostics"
             case .setup: "setup"
-            case .preamp: "preamp"
             case .autoEq: "autoEq"
             case .importText(let id): "import\(id)"
             }
@@ -43,32 +47,28 @@ struct ContentView: View {
     }
 
     var body: some View {
-        VStack(spacing: 12) {
-            header.padding(.horizontal, 16)
+        GeometryReader { g in
+            let screen = g.size.height + g.safeAreaInsets.top + g.safeAreaInsets.bottom
+            ZStack(alignment: .top) {
+                eqPage
+                    .scaleEffect(outputShown ? 0.92 : 1)
+                    .opacity(outputShown ? 0.4 : 1)
+                    .allowsHitTesting(!outputShown)
+                    .accessibilityHidden(outputShown)
 
-            LayerTabs(selected: layer.id, select: select, add: add,
-                      rename: { renameText = $0.name; renamingID = $0.id })
-
-            EQGraph(layer: model.layerBinding(layer.id), total: totalBands, sampleRate: model.outputRate,
-                    bypassed: model.bypass, selectedBand: $selectedBand)
-                .frame(height: 280)
-                .padding(.horizontal, 10)
-
-            ScrollView {
-                VStack(spacing: 14) {
-                    if io.loopback { loopbackWarning }
-                    panel.id(layer.id)
-                    PreampCard { sheet = .preamp }
-                    OutputCard()
-                }
-                .padding(.horizontal, 14)
-                .padding(.top, 2)
-                .padding(.bottom, 28)
+                OutputView(peek: outputShown ? 0 : pull, back: { showOutput(false) },
+                           edit: { id in select(id); showOutput(false) })
+                    .offset(y: outputShown ? 0 : screen - pull)
+                    .opacity(outputShown || pull > 0.5 ? 1 : 0)
+                    .allowsHitTesting(outputShown)
+                    .accessibilityHidden(!outputShown)
             }
-            .scrollIndicators(.hidden)
         }
-        .padding(.top, 6)
         .background(Theme.background.ignoresSafeArea())
+        #if DEBUG
+        // For screenshots on a device: `devicectl device process launch … -showOutputPage`
+        .onAppear { if ProcessInfo.processInfo.arguments.contains("-showOutputPage") { outputShown = true } }
+        #endif
         .onChange(of: model.activeID) { selectedLayerID = nil; selectedBand = 0 }
         .onChange(of: layer.bands.count) { selectedBand = min(selectedBand, max(layer.bands.count - 1, 0)) }
         .sheet(item: $sheet) { s in
@@ -85,6 +85,66 @@ struct ContentView: View {
                 renamingID = nil
             }
         }
+    }
+
+    private var eqPage: some View {
+        VStack(spacing: 12) {
+            header.padding(.horizontal, 16)
+
+            LayerTabs(selected: layer.id, select: select, add: add,
+                      rename: { renameText = $0.name; renamingID = $0.id })
+
+            EQGraph(layer: model.layerBinding(layer.id), total: totalBands, sampleRate: model.outputRate,
+                    bypassed: model.bypass, selectedBand: $selectedBand)
+                .frame(height: 280)
+                .padding(.horizontal, 10)
+
+            ScrollView {
+                VStack(spacing: 14) {
+                    if io.loopback { loopbackWarning }
+                    panel.id(layer.id)
+                    outputHint
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, 2)
+            }
+            .scrollIndicators(.hidden)
+            .scrollBounceBehavior(.always, axes: .vertical)
+            .onScrollGeometryChange(for: CGFloat.self) { g in
+                let bottom = max(g.contentSize.height + g.contentInsets.bottom - g.containerSize.height,
+                                 -g.contentInsets.top)
+                return g.contentOffset.y - bottom
+            } action: { _, v in
+                pull = max(0, v)
+            }
+            .onScrollPhaseChange { old, new in
+                if old == .interacting, new != .interacting, pull > OutputView.threshold { showOutput(true) }
+            }
+            .sensoryFeedback(.impact(weight: .light), trigger: pull > OutputView.threshold) { _, armed in armed }
+        }
+        .padding(.top, 6)
+    }
+
+    /// The end of the EQ page: shows how to reach the output page (or tap it).
+    private var outputHint: some View {
+        let armed = pull > OutputView.threshold
+        return Button { showOutput(true) } label: {
+            VStack(spacing: 2) {
+                Image(systemName: "chevron.compact.up").font(.title2)
+                Text(armed ? "Release for combined output" : "Combined output").font(.caption.weight(.semibold))
+            }
+            .foregroundStyle(armed ? Theme.accent : .secondary)
+            .frame(maxWidth: .infinity)
+            .padding(.top, 6)
+            .padding(.bottom, 20)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Show combined output")
+    }
+
+    private func showOutput(_ on: Bool) {
+        withAnimation(.spring(response: 0.55, dampingFraction: 0.9)) { outputShown = on }
     }
 
     private func select(_ id: UUID) {
@@ -186,14 +246,6 @@ struct ContentView: View {
             NavigationStack { DiagnosticsView().doneButton() }
         case .setup:
             SetupView()
-        case .preamp:
-            NavigationStack {
-                Form { PreampSection() }
-                    .navigationTitle("Preamp")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .doneButton()
-            }
-            .presentationDetents([.medium, .large])
         case .autoEq:
             NavigationStack {
                 AutoEqSearchView { model.setAutoEq($0) }
@@ -390,45 +442,6 @@ struct StatusLine: View {
         if receiving { return "Processing · \(io.routeName)" }
         if io.extensionConnected { return "Waiting for audio · \(io.routeName)" }
         return "Not selected as output · Setup"
-    }
-}
-
-struct PreampCard: View {
-    @EnvironmentObject private var model: AppModel
-    var open: () -> Void
-
-    var body: some View {
-        Button(action: open) {
-            HStack(spacing: 14) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("PREAMP").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-                    Text(dbText(model.preampDB)).font(.title3.monospacedDigit().weight(.semibold))
-                }
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(mode).font(.subheadline)
-                    if model.limiterActive {
-                        Label("Limiting", systemImage: "waveform.badge.exclamationmark")
-                            .font(.caption).foregroundStyle(.orange)
-                    } else {
-                        Text("Highest boost \(dbText(model.curvePeakDB))").font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                Spacer()
-                if let m = model.meters, m.receiving {
-                    LevelMeter(db: m.outputPeakDB).frame(width: 54, height: 5)
-                }
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .card()
-    }
-
-    private var mode: String {
-        let p = model.active.preamp
-        if p.mode == .manual { return "Manual" }
-        return "Auto · \(p.strategy.label)"
     }
 }
 

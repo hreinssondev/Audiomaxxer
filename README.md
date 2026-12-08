@@ -18,6 +18,10 @@ and then plays on your speaker, AirPods or USB DAC.
   own tab, right-most. Everything adds up for the output. The graph shows the selected
   layer and, dashed, all layers together. Each layer has its own on/off switch, and there
   is a global power button for A/B comparison. Up to 8 layers per profile.
+- **Combined output page**: pull up past the bottom of the EQ page and the output page
+  slides up: the final response of all layers together (and with the preamp), each
+  layer's own curve, live levels, preamp and limiter, the output, and every layer's
+  on/off switch. Pull down at its top to go back.
 - **Graphic EQs**: draw across the graph to set the bands, or use the faders. ±12 dB in
   0.5 dB steps.
 - **AutoEq**: search more than 8,000 headphone corrections from

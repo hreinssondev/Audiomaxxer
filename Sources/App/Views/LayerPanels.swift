@@ -6,7 +6,6 @@ import SwiftUI
 struct ParametricPanel: View {
     @Binding var layer: EQLayer
     @Binding var selectedBand: Int
-    var onImport: () -> Void
     @State private var confirmReset = false
 
     var body: some View {
@@ -20,7 +19,6 @@ struct ParametricPanel: View {
                 }
             }
             HStack {
-                Button("Import Equalizer APO…", systemImage: "square.and.arrow.down", action: onImport)
                 Spacer()
                 Button("Reset", systemImage: "arrow.counterclockwise") { confirmReset = true }
                     .disabled(isDefault)

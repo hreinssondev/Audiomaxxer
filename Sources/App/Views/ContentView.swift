@@ -135,6 +135,11 @@ struct ContentView: View {
                 Button("Profiles", systemImage: "person.2") { sheet = .profiles }
                 Button("Diagnostics", systemImage: "waveform.path.ecg") { sheet = .diagnostics }
                 Button("Setup", systemImage: "questionmark.circle") { sheet = .setup }
+                Divider()
+                // Equalizer APO / ParametricEQ.txt text, into the parametric EQ.
+                Button("Import", systemImage: "square.and.arrow.down") {
+                    sheet = .importText(layer: model.active.layers[0].id)
+                }
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 17, weight: .bold))
@@ -152,9 +157,7 @@ struct ContentView: View {
         let binding = model.layerBinding(layer.id)
         switch layer.kind {
         case .parametric:
-            ParametricPanel(layer: binding, selectedBand: $selectedBand) {
-                sheet = .importText(layer: layer.id)
-            }
+            ParametricPanel(layer: binding, selectedBand: $selectedBand)
         case .graphic10, .graphic32:
             GraphicPanel(layer: binding)
         case .autoEq:
@@ -192,6 +195,7 @@ struct ContentView: View {
         case .importText(let id):
             ImportSheet { bands in
                 model.layerBinding(id).wrappedValue.bands = bands
+                select(id)
                 selectedBand = 0
             }
         }

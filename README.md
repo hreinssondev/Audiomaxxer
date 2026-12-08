@@ -25,7 +25,7 @@ and then plays on your speaker, AirPods or USB DAC.
 - **AutoEq**: search more than 8,000 headphone corrections from
   [AutoEq](https://github.com/jaakkopasanen/AutoEq) (oratory1990, crinacle, Rtings…).
   The catalogue is downloaded on first use and cached. One headphone per profile.
-- **Import** Equalizer APO / `ParametricEQ.txt` text into the parametric EQ.
+- **Import** (in the ⋯ menu) Equalizer APO / `ParametricEQ.txt` text into the parametric EQ.
 - **Preamp**: set it by hand, or leave it on Auto (see below). A lookahead limiter
   (−0.3 dBFS) is the safety net.
 - **Profiles per output**: in the profile menu, pin a profile to your AirPods or DAC, and

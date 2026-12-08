@@ -34,7 +34,7 @@ struct ProfilesView: View {
                 Text("Swipe a profile to rename, duplicate or delete it. Pin a profile to an output on the main screen to switch automatically.")
             }
             Section {
-                Button("New profile", systemImage: "plus") { model.addProfile(named: "Profile \(model.profiles.count + 1)") }
+                Button("New profile", systemImage: "plus") { model.addProfile(named: model.nextProfileName) }
             }
         }
         .navigationTitle("Profiles")

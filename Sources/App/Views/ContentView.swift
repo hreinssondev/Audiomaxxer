@@ -149,7 +149,7 @@ struct ContentView: View {
                     }
                     Divider()
                     Button("New profile", systemImage: "plus") {
-                        model.addProfile(named: "Profile \(model.profiles.count + 1)")
+                        model.addProfile(named: model.nextProfileName)
                     }
                     Button("Manage profiles…", systemImage: "list.bullet") { sheet = .profiles }
                 } label: {
@@ -321,6 +321,7 @@ struct LayerMenuList: View {
     @EnvironmentObject private var model: AppModel
     let selected: UUID
     var choose: (UUID) -> Void
+    @State private var resetting: EQLayer?
 
     var body: some View {
         VStack(spacing: 4) {
@@ -354,15 +355,24 @@ struct LayerMenuList: View {
                             Button("Remove headphone", systemImage: "xmark.circle") { model.clearAutoEq() }
                         }
                     } else {
-                        Button("Reset to flat", systemImage: "arrow.counterclockwise") {
-                            model.layerBinding(l.id).wrappedValue.reset()
-                        }
+                        Button("Reset", systemImage: "arrow.counterclockwise") { resetting = l }
                     }
                 }
             }
         }
         .padding(8)
         .frame(width: 290)
+        .alert("Reset \(resetting?.name ?? "")?",
+               isPresented: Binding(get: { resetting != nil }, set: { if !$0 { resetting = nil } })) {
+            Button("Reset", role: .destructive) {
+                if let l = resetting { model.layerBinding(l.id).wrappedValue.reset() }
+                resetting = nil
+            }
+            Button("Cancel", role: .cancel) { resetting = nil }
+        } message: {
+            Text(resetting?.kind == .parametric ? "All bands go back to the five flat starting bands. This can't be undone."
+                                                : "All bands go back to 0 dB. This can't be undone.")
+        }
     }
 
     private func detail(_ l: EQLayer) -> String {

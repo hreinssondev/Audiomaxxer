@@ -7,6 +7,7 @@ struct ParametricPanel: View {
     @Binding var layer: EQLayer
     @Binding var selectedBand: Int
     var onImport: () -> Void
+    @State private var confirmReset = false
 
     var body: some View {
         VStack(spacing: 12) {
@@ -21,14 +22,20 @@ struct ParametricPanel: View {
             HStack {
                 Button("Import Equalizer APO…", systemImage: "square.and.arrow.down", action: onImport)
                 Spacer()
-                Button("Reset", systemImage: "arrow.counterclockwise") {
-                    layer.reset()
-                    selectedBand = 0
-                }
-                .disabled(isDefault)
+                Button("Reset", systemImage: "arrow.counterclockwise") { confirmReset = true }
+                    .disabled(isDefault)
             }
             .font(.footnote)
             .padding(.horizontal, 4)
+            .alert("Reset the parametric EQ?", isPresented: $confirmReset) {
+                Button("Reset", role: .destructive) {
+                    layer.reset()
+                    selectedBand = 0
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("All bands go back to the five flat starting bands. This can't be undone.")
+            }
         }
     }
 
@@ -259,6 +266,7 @@ struct ParamSlider: View {
 
 struct GraphicPanel: View {
     @Binding var layer: EQLayer
+    @State private var confirmReset = false
 
     private var rows: [[Int]] {
         let n = layer.kind.graphicFrequencies.count
@@ -276,9 +284,15 @@ struct GraphicPanel: View {
                 Text("Draw on the graph or use the faders. ±12 dB.")
                     .font(.caption).foregroundStyle(.secondary)
                 Spacer()
-                Button("Flat", systemImage: "arrow.counterclockwise") { layer.reset() }
+                Button("Reset", systemImage: "arrow.counterclockwise") { confirmReset = true }
                     .font(.footnote)
                     .disabled(layer.isFlat)
+                    .alert("Reset the graphic EQ?", isPresented: $confirmReset) {
+                        Button("Reset", role: .destructive) { layer.reset() }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text("All bands go back to 0 dB. This can't be undone.")
+                    }
             }
         }
         .card(padding: 16)

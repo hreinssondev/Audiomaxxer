@@ -48,12 +48,19 @@ final class AppModel: ObservableObject {
     private init() {
         if let data = try? Data(contentsOf: Self.stateURL),
            let s = try? JSONDecoder().decode(Saved.self, from: data), !s.profiles.isEmpty {
-            profiles = s.profiles
+            // The first profile used to be called "Default".
+            profiles = s.profiles.map { p in
+                var p = p
+                if p.name == "Default" && !s.profiles.contains(where: { $0.name == Self.firstProfileName }) {
+                    p.name = Self.firstProfileName
+                }
+                return p
+            }
             activeID = s.profiles.contains { $0.id == s.activeID } ? s.activeID : s.profiles[0].id
             adaptive = s.adaptive
             bypass = s.bypass
         } else {
-            let p = Profile(name: "Default")
+            let p = Profile(name: Self.firstProfileName)
             profiles = [p]
             activeID = p.id
         }
@@ -79,6 +86,16 @@ final class AppModel: ObservableObject {
     }
 
     var outputRate: Double { io.dsp?.outputRate ?? io.sampleRate }
+
+    static let firstProfileName = "EQ set 1"
+
+    /// "EQ set n" with the lowest n no profile uses.
+    var nextProfileName: String {
+        let taken = Set(profiles.map(\.name))
+        var n = 1
+        while taken.contains("EQ set \(n)") { n += 1 }
+        return "EQ set \(n)"
+    }
 
     func addProfile(named name: String, copying source: Profile? = nil) {
         var p = source ?? Profile(name: name)

@@ -16,18 +16,11 @@ struct PreGainBar: View {
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 5) {
-                    Text("Gain").font(.caption).foregroundStyle(.secondary)
-                    if isAuto {
-                        Text("AUTO").font(.system(size: 8, weight: .bold))
-                            .lineLimit(1).fixedSize()
-                            .foregroundStyle(Theme.accent)
-                            .padding(.horizontal, 4).padding(.vertical, 1)
-                            .background(Capsule().fill(Theme.accent.opacity(0.15)))
-                    }
-                }
-                Text(dbText(shown)).font(.subheadline.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(isAuto ? Color.secondary : Color.primary)
+                Text("Gain").font(.caption).foregroundStyle(.secondary)
+                // On auto the value is auto's to set, so it just says so.
+                Text(isAuto ? "Auto" : dbText(shown))
+                    .font(.subheadline.monospacedDigit().weight(.semibold))
+                    .foregroundStyle(isAuto ? Theme.accent : Color.primary)
                     .contentTransition(.numericText())
             }
             .fixedSize()

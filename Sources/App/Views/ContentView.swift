@@ -12,7 +12,7 @@ struct ContentView: View {
     @State private var sheet: Sheet?
 
     enum Sheet: Identifiable {
-        case profiles, diagnostics, setup, preGain
+        case profiles, diagnostics, setup, preGain, outputGuide
         /// Pick a headphone for the AutoEq tab.
         case autoEq
         case importText(layer: UUID)
@@ -23,6 +23,7 @@ struct ContentView: View {
             case .diagnostics: "diagnostics"
             case .setup: "setup"
             case .preGain: "preGain"
+            case .outputGuide: "outputGuide"
             case .autoEq: "autoEq"
             case .importText(let id): "import\(id)"
             }
@@ -42,7 +43,11 @@ struct ContentView: View {
         .background(Theme.background.ignoresSafeArea())
         #if DEBUG
         // For screenshots on a device: `devicectl device process launch … -- -openPreGain`
-        .onAppear { if ProcessInfo.processInfo.arguments.contains("-openPreGain") { sheet = .preGain } }
+        .onAppear {
+            let args = ProcessInfo.processInfo.arguments
+            if args.contains("-openPreGain") { sheet = .preGain }
+            if args.contains("-openOutputGuide") { sheet = .outputGuide }
+        }
         #endif
         .onChange(of: model.activeID) { selectedLayerID = nil; selectedBand = 0 }
         .onChange(of: layer.bands.count) { selectedBand = min(selectedBand, max(layer.bands.count - 1, 0)) }
@@ -115,7 +120,7 @@ struct ContentView: View {
                     }
                     .foregroundStyle(.primary)
                 }
-                StatusLine { sheet = .setup }
+                StatusLine { sheet = .outputGuide }
             }
             Spacer(minLength: 8)
             Button {
@@ -185,6 +190,8 @@ struct ContentView: View {
             SetupView()
         case .preGain:
             PreGainSheet()
+        case .outputGuide:
+            OutputGuideView()
         case .autoEq:
             NavigationStack {
                 AutoEqSearchView { model.setAutoEq($0) }
@@ -440,6 +447,6 @@ struct StatusLine: View {
         if !io.running { return io.status }
         if receiving { return "Processing · \(io.routeName)" }
         if io.extensionConnected { return "Waiting for audio · \(io.routeName)" }
-        return "Not selected as output · Setup"
+        return "Not selected as output · Choose"
     }
 }

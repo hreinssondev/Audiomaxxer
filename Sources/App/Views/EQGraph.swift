@@ -90,8 +90,8 @@ struct GraphGeometry {
 /// graph to set the bands. AutoEq layers are shown but not edited here.
 struct EQGraph: View {
     @Binding var layer: EQLayer
-    /// All enabled layers together; drawn as a white line when it differs from `layer`.
-    var total: [EQBand]?
+    /// All enabled EQs together; always drawn, as a dashed white line on top.
+    var total: [EQBand]
     var sampleRate: Double
     var bypassed: Bool
     @Binding var selectedBand: Int
@@ -189,10 +189,9 @@ struct EQGraph: View {
                        style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
 
         // Everything together
-        if let total {
-            plotCtx.stroke(curvePath(total, geo), with: .color(.white.opacity(0.85 * dim)),
-                           style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round, dash: [5, 3]))
-        }
+        plotCtx.stroke(curvePath(total, geo), with: .color(.white.opacity(0.85 * dim)),
+                       style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round, dash: [5, 3]))
+        drawLegend(&ctx, geo, dim: dim)
 
         // Points
         guard layer.kind == .parametric else { return }
@@ -212,6 +211,20 @@ struct EQGraph: View {
                         .foregroundStyle(.black.opacity(0.8)),
                      at: c, anchor: .center)
         }
+    }
+
+    /// "- - Combined" in the top right corner, naming the dashed line.
+    private func drawLegend(_ ctx: inout GraphicsContext, _ geo: GraphGeometry, dim: Double) {
+        let label = ctx.resolve(Text("Combined").font(.system(size: 9, weight: .medium))
+            .foregroundStyle(.white.opacity(0.55 * dim)))
+        let size = label.measure(in: CGSize(width: 200, height: 20))
+        let right = geo.plot.maxX - 6, mid = geo.plot.minY + 9
+        ctx.draw(label, at: CGPoint(x: right, y: mid), anchor: .trailing)
+        var line = Path()
+        line.move(to: CGPoint(x: right - size.width - 22, y: mid))
+        line.addLine(to: CGPoint(x: right - size.width - 6, y: mid))
+        ctx.stroke(line, with: .color(.white.opacity(0.85 * dim)),
+                   style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [4, 3]))
     }
 
     private func point(_ b: EQBand, _ geo: GraphGeometry) -> CGPoint {

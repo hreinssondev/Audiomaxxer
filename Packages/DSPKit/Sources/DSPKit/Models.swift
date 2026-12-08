@@ -43,7 +43,7 @@ public enum LayerKind: String, Codable, CaseIterable, Sendable {
     /// Band centres of a graphic layer.
     public var graphicFrequencies: [Double] {
         switch self {
-        case .graphic10: return [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
+        case .graphic10: return [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
         case .graphic32: return (0..<32).map { 20 * pow(1000, Double($0) / 31) }
         default: return []
         }

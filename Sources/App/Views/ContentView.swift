@@ -38,11 +38,8 @@ struct ContentView: View {
         model.active.layers.first { $0.id == selectedLayerID } ?? model.active.layers[0]
     }
 
-    /// Draw the combined curve when it differs from the selected layer's.
-    private var totalBands: [EQBand]? {
-        let others = model.active.layers.contains { $0.id != layer.id && $0.enabled && !$0.isFlat }
-        return others || (!layer.enabled && !model.active.activeBands.isEmpty) ? model.active.activeBands : nil
-    }
+    /// All enabled EQs together, drawn on every graph.
+    private var totalBands: [EQBand] { model.active.activeBands }
 
     var body: some View {
         GeometryReader { g in

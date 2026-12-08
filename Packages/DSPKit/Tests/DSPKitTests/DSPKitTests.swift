@@ -97,7 +97,7 @@ final class AutoEqTests: XCTestCase {
         l.setGraphicKind(.graphic32)
         XCTAssertEqual(l.kind, .graphic32)
         XCTAssertEqual(l.gains.count, 32)
-        XCTAssertEqual(l.gains[0], 6, "below 31 Hz holds the first band")
+        XCTAssertEqual(l.gains[0], 6, "below 32 Hz holds the first band")
         let fs = LayerKind.graphic32.graphicFrequencies
         let at1k = fs.indices.min { abs(fs[$0] - 1000) < abs(fs[$1] - 1000) }!
         XCTAssertEqual(l.gains[at1k], 0, accuracy: 0.5)

@@ -19,12 +19,12 @@ struct PreGainBar: View {
                 Text("Gain").font(.caption).foregroundStyle(.secondary)
                 if isAuto {
                     // On auto the value is auto's to set, so it just says so.
+                    // The text lines up with "Gain"; its pill reaches out past it.
                     Text("Auto")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(Theme.accent)
-                        .padding(.horizontal, 6)
                         .padding(.vertical, 2)
-                        .background(Capsule().fill(Theme.accent.opacity(0.15)))
+                        .background(Capsule().fill(Theme.accent.opacity(0.15)).padding(.horizontal, -6))
                 } else {
                     // As wide as the widest value, so the slider doesn't shift while dragging.
                     Text(dbText(shown))

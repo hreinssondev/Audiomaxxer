@@ -33,15 +33,13 @@ struct ParametricPanel: View {
     }
 
     private var bandStrip: some View {
-        HStack(spacing: 0) {
+        HStack(alignment: .top, spacing: 0) {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(Array(layer.bands.enumerated()), id: \.element.id) { i, b in
-                        Button { selectedBand = i } label: { chip(i, b) }
-                            .buttonStyle(.plain)
-                    }
+                HStack(alignment: .top, spacing: 6) {
+                    ForEach(Array(layer.bands.enumerated()), id: \.element.id) { i, b in chip(i, b) }
                 }
                 .padding(.horizontal, 2)
+                .animation(.snappy(duration: 0.25), value: selectedBand)
             }
             if layer.bands.count < EQLayer.maxParametricBands {
                 Button {
@@ -60,25 +58,40 @@ struct ParametricPanel: View {
         }
     }
 
+    /// Number and frequency; the selected band's chip also holds its on/off switch.
     private func chip(_ i: Int, _ b: EQBand) -> some View {
         let sel = i == selectedBand
         let color = b.enabled ? Theme.band(i) : .gray
-        return VStack(spacing: 4) {
-            Text("\(i + 1)")
-                .font(.system(size: 13, weight: .bold, design: .rounded))
-                .foregroundStyle(.black.opacity(0.8))
-                .frame(width: 24, height: 24)
-                .background(Circle().fill(color))
-            Text(freqShort(b.frequency))
-                .font(.caption2.monospacedDigit())
-                .foregroundStyle(sel ? .primary : .secondary)
+        return VStack(spacing: 0) {
+            Button { selectedBand = i } label: {
+                VStack(spacing: 4) {
+                    Text("\(i + 1)")
+                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                        .foregroundStyle(.black.opacity(0.8))
+                        .frame(width: 24, height: 24)
+                        .background(Circle().fill(color))
+                    Text(freqShort(b.frequency))
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(sel ? Color.primary.opacity(b.enabled ? 1 : 0.5) : .secondary)
+                }
+                .frame(width: 50, height: 52)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Band \(i + 1), \(freq(b.frequency))")
+            .accessibilityValue(b.enabled ? "On" : "Off")
+
+            if sel {
+                MiniSwitch(isOn: bandBinding(i).enabled, label: "Band \(i + 1) on", tint: Theme.band(i), height: 28)
+                    .padding(.bottom, 4)
+                    .transition(.scale(scale: 0.4, anchor: .top).combined(with: .opacity))
+            }
         }
-        .frame(width: 50, height: 52)
+        .frame(width: 50)
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous)
             .fill(sel ? Theme.panelHighlight : Theme.panel))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
             .stroke(sel ? color.opacity(0.9) : .clear, lineWidth: 1.5))
-        .accessibilityLabel("Band \(i + 1), \(freq(b.frequency))")
     }
 
     /// Survives the band being removed while a view still holds the binding.
@@ -114,25 +127,8 @@ struct BandCard: View {
     var body: some View {
         let color = Theme.band(index)
         VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 10) {
-                Circle().fill(band.enabled ? color : .gray).frame(width: 10, height: 10)
-                Text("Band \(index + 1)").font(.headline)
-                Spacer()
-                Toggle("Band on", isOn: $band.enabled).labelsHidden().tint(color)
-            }
-
             FilterTypePicker(type: $band.type, tint: color)
 
-            ParamSlider(title: "Frequency", value: $band.frequency, range: EQBand.frequencyRange, logScale: true,
-                        text: freq(band.frequency), tint: color,
-                        nudge: { v, d in Snap.frequency(v * pow(2, Double(d) / 24)) },
-                        snap: Snap.frequency)
-            ParamSlider(title: "Gain", value: $band.gain, range: EQBand.gainRange,
-                        text: band.type.hasGain ? dbText(band.gain) : "—", tint: color,
-                        nudge: { v, d in Snap.gain(v + 0.1 * Double(d)) },
-                        snap: { Snap.gain($0) })
-                .disabled(!band.type.hasGain)
-                .opacity(band.type.hasGain ? 1 : 0.4)
             ParamSlider(title: "Q", value: $band.q, range: EQBand.qRange, logScale: true,
                         text: String(format: "%.2f", band.q), tint: color,
                         nudge: { v, d in Snap.q(v * pow(1.05, Double(d))) },

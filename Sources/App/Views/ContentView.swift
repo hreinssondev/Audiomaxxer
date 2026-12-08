@@ -386,13 +386,16 @@ struct LayerTabs: View {
 struct MiniSwitch: View {
     @Binding var isOn: Bool
     let label: String
+    var tint: Color = Theme.accent
+    /// Height of the tap area; the switch itself is 34 × 20.
+    var height: CGFloat = 36
 
     var body: some View {
         Button {
             withAnimation(.snappy(duration: 0.18)) { isOn.toggle() }
         } label: {
             Capsule()
-                .fill(isOn ? Theme.accent : Color.white.opacity(0.18))
+                .fill(isOn ? tint : Color.white.opacity(0.18))
                 .frame(width: 34, height: 20)
                 .overlay(alignment: isOn ? .trailing : .leading) {
                     Circle()
@@ -401,7 +404,7 @@ struct MiniSwitch: View {
                         .frame(width: 16, height: 16)
                         .padding(2)
                 }
-                .frame(height: 36)
+                .frame(height: height)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

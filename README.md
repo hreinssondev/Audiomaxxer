@@ -12,7 +12,7 @@ and then plays on your speaker, AirPods or USB DAC.
 - **Parametric EQ up front**: the main screen is a large frequency-response graph with
   five numbered bands. Drag a point to move its band (left/right sets the frequency,
   up/down sets the gain) and pinch to change its Q. Each band can be a peak, low or high
-  shelf, or low or high pass filter. Fine controls below the graph, and up to 16 bands.
+  shelf, or low or high pass filter. Below the graph: the filter type, a Q slider and each band's on/off switch. Up to 16 bands.
 - **Layers as tabs**: add more EQs as tabs: another parametric EQ, or a **10-band** (one
   octave) or **32-band** (a third of an octave, 20 Hz–20 kHz) graphic EQ. AutoEq has its
   own tab, right-most. Everything adds up for the output. The graph shows the selected

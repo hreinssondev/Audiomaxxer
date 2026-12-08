@@ -9,15 +9,22 @@ and then plays on your speaker, AirPods or USB DAC.
 
 ## Features
 
+- **Parametric EQ up front**: the main screen is a large frequency-response graph with
+  five numbered bands. Drag a point to move its band (left/right sets the frequency,
+  up/down sets the gain) and pinch to change its Q. Each band can be a bell, low or high
+  shelf, or low or high pass filter. Fine controls below the graph, and up to 16 bands.
+- **Layers as tabs**: add more EQs as tabs: another parametric EQ, a **10-band** (one
+  octave) or **32-band** (a third of an octave, 20 Hz–20 kHz) graphic EQ, or an AutoEq
+  headphone correction. Everything adds up for the output. The graph shows the selected
+  layer and, dashed, all layers together. Each layer has its own on/off switch, and there
+  is a global power button for A/B comparison. Up to 8 layers per profile.
+- **Graphic EQs**: draw across the graph to set the bands, or use the faders. ±12 dB in
+  0.5 dB steps.
 - **AutoEq**: search more than 8,000 headphone corrections from
   [AutoEq](https://github.com/jaakkopasanen/AutoEq) (oratory1990, crinacle, Rtings…).
-  The catalogue is downloaded on first use and cached.
-- **Parametric EQ**: peak, shelf and pass filters, with frequency, gain and Q per band.
-  You can import Equalizer APO / `ParametricEQ.txt` text.
-- **Graphic EQ**: 10 octave bands, ±12 dB.
-- **Layers**: AutoEq, parametric and graphic EQ add up. Use AutoEq on its own, or put
-  your own adjustments on top. Each layer has its own on/off switch, and there is a
-  global EQ switch for A/B comparison.
+  The catalogue is downloaded on first use and cached. Convert a correction into a
+  parametric layer to edit it.
+- **Import** Equalizer APO / `ParametricEQ.txt` text into a parametric layer.
 - **Preamp**: set it by hand, or leave it on Auto (see below). A lookahead limiter
   (−0.3 dBFS) is the safety net.
 - **Profiles per output**: pin a profile to your AirPods or DAC, and MobileDSP
@@ -50,7 +57,7 @@ any app ──► "MobileDSP" output (Media Device Extension)
             TCP 127.0.0.1:47231 (the extension may connect out, but may not listen)
                ▼
 MobileDSP app ── jitter buffer + drift-correcting windowed-sinc resampler
-               ── biquad cascade (AutoEq → parametric → graphic, crossfaded on change)
+               ── biquad cascade (all EQ layers, up to 256 sections, crossfaded on change)
                ── preamp ── lookahead limiter ──► AVAudioEngine ──► speaker / AirPods / DAC
 ```
 

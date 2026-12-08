@@ -85,8 +85,48 @@ final class AppModel: ObservableObject {
         p.id = UUID()
         p.name = name
         p.pinnedOutputs = []
+        for i in p.layers.indices { p.layers[i].id = UUID() }
         profiles.append(p)
         activeID = p.id
+    }
+
+    // MARK: - Layers of the active profile
+
+    var canAddLayer: Bool { active.layers.count < Profile.maxLayers }
+
+    /// Adds a layer of `kind` after the others. Returns its id (nil when the profile is full).
+    @discardableResult
+    func addLayer(_ kind: LayerKind) -> UUID? {
+        addLayer(EQLayer(kind: kind, name: active.newLayerName(kind)))
+    }
+
+    @discardableResult
+    func addLayer(_ layer: EQLayer) -> UUID? {
+        guard canAddLayer else { return nil }
+        active.layers.append(layer)
+        return layer.id
+    }
+
+    @discardableResult
+    func duplicateLayer(_ id: UUID) -> UUID? {
+        guard var l = active.layers.first(where: { $0.id == id }) else { return nil }
+        l.id = UUID()
+        for i in l.bands.indices { l.bands[i].id = UUID() }
+        l.name += " copy"
+        return addLayer(l)
+    }
+
+    /// The first layer (the main parametric EQ) stays.
+    func removeLayer(_ id: UUID) {
+        guard let i = active.layers.firstIndex(where: { $0.id == id }), i > 0 else { return }
+        active.layers.remove(at: i)
+    }
+
+    func layerBinding(_ id: UUID) -> Binding<EQLayer> {
+        Binding(get: { self.active.layers.first { $0.id == id } ?? self.active.layers[0] },
+                set: { new in
+                    if let i = self.active.layers.firstIndex(where: { $0.id == id }) { self.active.layers[i] = new }
+                })
     }
 
     func deleteProfile(_ id: UUID) {

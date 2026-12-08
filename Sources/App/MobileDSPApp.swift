@@ -9,6 +9,8 @@ struct MobileDSPApp: App {
             ContentView()
                 .environmentObject(model)
                 .environmentObject(model.io)
+                .preferredColorScheme(.dark)
+                .tint(Theme.accent)
         }
     }
 }

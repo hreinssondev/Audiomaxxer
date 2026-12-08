@@ -14,7 +14,21 @@ public struct EQCurve: Sendable {
     }
 
     public func gainDB(at f: Double) -> Double {
-        coefficients.reduce(0) { $0 + $1.magnitudeDB(at: f, sampleRate: sampleRate) }
+        guard !coefficients.isEmpty else { return 0 }
+        // Same as summing BiquadCoefficients.magnitudeDB, with the trig done once per frequency.
+        let w = 2 * Double.pi * f / sampleRate
+        let c1 = cos(w), s1 = sin(w), c2 = cos(2 * w), s2 = sin(2 * w)
+        var product = 1.0, db = 0.0
+        for c in coefficients {
+            let nr = c.b0 + c.b1 * c1 + c.b2 * c2, ni = -(c.b1 * s1 + c.b2 * s2)
+            let dr = 1 + c.a1 * c1 + c.a2 * c2, di = -(c.a1 * s1 + c.a2 * s2)
+            let num = nr * nr + ni * ni, den = dr * dr + di * di
+            guard num > 0, den > 0 else { return -200 }
+            product *= num / den
+            // Fold into dB now and then so the product can't overflow or underflow.
+            if product > 1e100 || product < 1e-100 { db += 10 * log10(product); product = 1 }
+        }
+        return db + 10 * log10(product)
     }
 
     /// Log-spaced points for drawing.

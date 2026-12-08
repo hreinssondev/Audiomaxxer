@@ -73,16 +73,72 @@ final class AutoEqTests: XCTestCase {
 
     func testProfileLayering() {
         var p = Profile(name: "x")
-        p.autoEq = AutoEqLayer(headphone: "HD 600", source: "o", bands: AutoEq.parseParametric(hd600).bands, filePreampDB: -6.3)
-        p.graphic.gains[0] = 3
-        p.parametric.bands = [EQBand(type: .peak, frequency: 1000, gain: 2, q: 1)]
+        XCTAssertEqual(p.layers.count, 1)
+        XCTAssertEqual(p.layers[0].bands.count, 5)
+        XCTAssertTrue(p.activeBands.isEmpty, "the five default bands start flat")
+        p.layers[0].bands[2].gain = 2
+        p.layers.append(.autoEq(AutoEqSource(headphone: "HD 600", source: "o", filePreampDB: -6.3),
+                                bands: AutoEq.parseParametric(hd600).bands))
+        var g = EQLayer(kind: .graphic10)
+        g.gains[0] = 3
+        p.layers.append(g)
         XCTAssertEqual(p.activeBands.count, 12)
-        p.autoEq?.enabled = false
+        p.layers[1].enabled = false
         XCTAssertEqual(p.activeBands.count, 2)
-        p.graphic.enabled = false
-        p.parametric.enabled = false
-        p.autoEq?.enabled = true
+        p.layers[0].enabled = false
+        p.layers[2].enabled = false
+        p.layers[1].enabled = true
         XCTAssertEqual(p.activeBands.count, 10)
+        XCTAssertEqual(p.newLayerName(.parametric), "Parametric 2")
+        XCTAssertEqual(p.newLayerName(.graphic32), "32-band")
+    }
+
+    func testGraphic32() {
+        let k = LayerKind.graphic32
+        XCTAssertEqual(k.graphicFrequencies.count, 32)
+        XCTAssertEqual(k.graphicFrequencies.first!, 20, accuracy: 1e-9)
+        XCTAssertEqual(k.graphicFrequencies.last!, 20000, accuracy: 1e-6)
+        var l = EQLayer(kind: k)
+        XCTAssertEqual(l.gains.count, 32)
+        XCTAssertTrue(l.isFlat)
+        l.gains[17] = 4
+        let curve = EQCurve(bands: l.filters, sampleRate: 48000)
+        XCTAssertEqual(curve.gainDB(at: k.graphicFrequencies[17]), 4, accuracy: 0.01)
+        // Third-octave-ish: the neighbouring band centres are down to about a quarter of the boost.
+        XCTAssertLessThan(curve.gainDB(at: k.graphicFrequencies[18]), 1.5)
+    }
+
+    func testCurveMatchesSectionSum() {
+        let bands = AutoEq.parseParametric(hd600).bands
+        let curve = EQCurve(bands: bands, sampleRate: 44100)
+        for f in [20.0, 105, 1000, 5433, 18000] {
+            let sum = curve.coefficients.reduce(0) { $0 + $1.magnitudeDB(at: f, sampleRate: 44100) }
+            XCTAssertEqual(curve.gainDB(at: f), sum, accuracy: 1e-9)
+        }
+    }
+
+    func testReadsVersion01Profiles() throws {
+        let json = """
+        {"id":"6F1C5A3E-2B7C-4D5E-9F10-1A2B3C4D5E6F","name":"Old",
+         "autoEq":{"enabled":false,"headphone":"HD 600","source":"oratory1990","filePreampDB":-6.3,
+                   "bands":[{"id":"7F1C5A3E-2B7C-4D5E-9F10-1A2B3C4D5E6F","type":"PK","frequency":100,"gain":3,"q":1,"enabled":true}]},
+         "parametric":{"enabled":true,"bands":[{"id":"8F1C5A3E-2B7C-4D5E-9F10-1A2B3C4D5E6F","type":"HSC","frequency":9000,"gain":-2,"q":0.7,"enabled":true}]},
+         "graphic":{"enabled":true,"gains":[0,0,1.5,0,0,0,0,0,0,0]},
+         "preamp":{"mode":"manual","strategy":"safe","manualDB":-4,"limiter":true},
+         "pinnedOutputs":[{"uid":"x","name":"AirPods"}]}
+        """
+        let p = try JSONDecoder().decode(Profile.self, from: Data(json.utf8))
+        XCTAssertEqual(p.layers.map(\.kind), [.parametric, .autoEq, .graphic10])
+        XCTAssertEqual(p.layers[0].bands.map(\.type), [.highShelf])
+        XCTAssertFalse(p.layers[1].enabled)
+        XCTAssertEqual(p.layers[1].autoEq?.headphone, "HD 600")
+        XCTAssertEqual(p.layers[2].gains[2], 1.5)
+        XCTAssertEqual(p.preamp.manualDB, -4)
+        XCTAssertEqual(p.pinnedOutputs.first?.name, "AirPods")
+
+        // And the new format round-trips.
+        let again = try JSONDecoder().decode(Profile.self, from: JSONEncoder().encode(p))
+        XCTAssertEqual(again, p)
     }
 }
 

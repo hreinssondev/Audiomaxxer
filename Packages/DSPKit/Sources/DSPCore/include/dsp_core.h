@@ -17,7 +17,7 @@
 extern "C" {
 #endif
 
-#define MDSP_MAX_BIQUADS 96
+#define MDSP_MAX_BIQUADS 256  // 8 layers × 32 bands
 
 /// Normalised biquad (a0 == 1), transposed direct form II, double precision.
 typedef struct {

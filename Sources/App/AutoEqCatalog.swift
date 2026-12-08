@@ -49,14 +49,14 @@ final class AutoEqCatalog: ObservableObject {
         }
     }
 
-    func preset(for entry: AutoEq.Entry) async throws -> AutoEqLayer {
+    func preset(for entry: AutoEq.Entry) async throws -> EQLayer {
         guard let url = entry.parametricURL else { throw URLError(.badURL) }
         let (data, resp) = try await URLSession.shared.data(from: url)
         guard (resp as? HTTPURLResponse)?.statusCode == 200, let text = String(data: data, encoding: .utf8)
         else { throw URLError(.fileDoesNotExist) }
         let parsed = AutoEq.parseParametric(text)
         guard !parsed.bands.isEmpty else { throw URLError(.cannotParseResponse) }
-        return AutoEqLayer(headphone: entry.name, source: entry.source, bands: parsed.bands,
-                           filePreampDB: parsed.preampDB)
+        return .autoEq(AutoEqSource(headphone: entry.name, source: entry.source, filePreampDB: parsed.preampDB),
+                       bands: parsed.bands)
     }
 }

@@ -27,14 +27,19 @@ struct PreGainBar: View {
                     }
                 }
                 Text(dbText(shown)).font(.subheadline.monospacedDigit().weight(.semibold))
+                    .foregroundStyle(isAuto ? Color.secondary : Color.primary)
                     .contentTransition(.numericText())
             }
             .fixedSize()
             .frame(minWidth: 80, alignment: .leading)
 
-            Slider(value: sliderValue, in: Self.range).tint(Theme.accent)
+            // Dimmed while auto sets the gain; dragging it takes over (switches to manual).
+            Slider(value: sliderValue, in: Self.range).tint(isAuto ? Color.gray : Theme.accent)
+                .compositingGroup()
+                .opacity(isAuto ? 0.5 : 1)
                 .accessibilityLabel("Gain")
                 .accessibilityValue(dbText(shown) + (isAuto ? ", automatic" : ""))
+                .accessibilityHint(isAuto ? "Adjusting switches to manual gain" : "")
 
             Button(action: openSetup) {
                 Image(systemName: "slider.horizontal.3")
@@ -51,6 +56,7 @@ struct PreGainBar: View {
         .frame(height: 48)
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.panel))
         .padding(.horizontal, 14)
+        .animation(.easeOut(duration: 0.2), value: isAuto)
         .sensoryFeedback(.selection, trigger: pre.wrappedValue.mode)
     }
 

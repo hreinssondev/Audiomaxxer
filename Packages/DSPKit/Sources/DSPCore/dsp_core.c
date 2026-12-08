@@ -1,6 +1,6 @@
-//  dsp_core.c — SysEQ realtime engine. See dsp_core.h for the signal path.
+//  dsp_core.c — SoundMaXXer realtime engine. See dsp_core.h for the signal path.
 //
-//  Rules for everything reachable from syseq_render / syseq_process:
+//  Rules for everything reachable from smx_render / smx_process:
 //  no malloc/free, no locks, no Objective-C, no logging.
 
 #include "dsp_core.h"
@@ -58,7 +58,7 @@ static inline void af_min(atomic_f32 *a, float v) {
 #define RS_PHASES 512
 #define RS_BETA   8.6
 
-struct syseq_resampler {
+struct smx_resampler {
     float *table;      // (RS_PHASES + 1) * RS_TAPS
     float *hist[2];    // planar history
     uint32_t cap;      // capacity of hist, frames
@@ -76,7 +76,7 @@ static double bessel_i0(double x) {
     return sum;
 }
 
-static void rs_build_table(syseq_resampler *rs, double cutoff) {
+static void rs_build_table(smx_resampler *rs, double cutoff) {
     const double i0b = bessel_i0(RS_BETA);
     for (int p = 0; p <= RS_PHASES; p++) {
         const double frac = (double)p / RS_PHASES;
@@ -97,22 +97,22 @@ static void rs_build_table(syseq_resampler *rs, double cutoff) {
     }
 }
 
-syseq_resampler *syseq_resampler_create(double inRate, double outRate, uint32_t maxIn) {
-    syseq_resampler *rs = calloc(1, sizeof(*rs));
+smx_resampler *smx_resampler_create(double inRate, double outRate, uint32_t maxIn) {
+    smx_resampler *rs = calloc(1, sizeof(*rs));
     if (!rs) return NULL;
     rs->cap = maxIn + 2 * RS_TAPS + 16;
     rs->table = calloc((size_t)(RS_PHASES + 1) * RS_TAPS, sizeof(float));
     rs->hist[0] = calloc(rs->cap, sizeof(float));
     rs->hist[1] = calloc(rs->cap, sizeof(float));
-    if (!rs->table || !rs->hist[0] || !rs->hist[1]) { syseq_resampler_destroy(rs); return NULL; }
+    if (!rs->table || !rs->hist[0] || !rs->hist[1]) { smx_resampler_destroy(rs); return NULL; }
     double cutoff = outRate / inRate;
     if (cutoff > 1.0) cutoff = 1.0;
     rs_build_table(rs, cutoff * 0.94);
-    syseq_resampler_reset(rs);
+    smx_resampler_reset(rs);
     return rs;
 }
 
-void syseq_resampler_destroy(syseq_resampler *rs) {
+void smx_resampler_destroy(smx_resampler *rs) {
     if (!rs) return;
     free(rs->table);
     free(rs->hist[0]);
@@ -120,23 +120,23 @@ void syseq_resampler_destroy(syseq_resampler *rs) {
     free(rs);
 }
 
-void syseq_resampler_reset(syseq_resampler *rs) {
+void smx_resampler_reset(smx_resampler *rs) {
     memset(rs->hist[0], 0, rs->cap * sizeof(float));
     memset(rs->hist[1], 0, rs->cap * sizeof(float));
     rs->len = RS_HALF - 1;
     rs->pos = RS_HALF - 1;
 }
 
-uint32_t syseq_resampler_latency(const syseq_resampler *rs) { (void)rs; return RS_HALF; }
+uint32_t smx_resampler_latency(const smx_resampler *rs) { (void)rs; return RS_HALF; }
 
-uint32_t syseq_resampler_needed(const syseq_resampler *rs, uint32_t outFrames, double ratio) {
+uint32_t smx_resampler_needed(const smx_resampler *rs, uint32_t outFrames, double ratio) {
     if (outFrames == 0) return 0;
     const double last = rs->pos + (double)(outFrames - 1) * ratio;
     const uint32_t needLen = (uint32_t)floor(last) + RS_HALF + 2;
     return needLen > rs->len ? needLen - rs->len : 0;
 }
 
-void syseq_resampler_push(syseq_resampler *rs, const float *in, uint32_t frames) {
+void smx_resampler_push(smx_resampler *rs, const float *in, uint32_t frames) {
     if (rs->len + frames > rs->cap) frames = rs->cap - rs->len;
     float *l = rs->hist[0] + rs->len, *r = rs->hist[1] + rs->len;
     for (uint32_t i = 0; i < frames; i++) {
@@ -146,7 +146,7 @@ void syseq_resampler_push(syseq_resampler *rs, const float *in, uint32_t frames)
     rs->len += frames;
 }
 
-void syseq_resampler_pull(syseq_resampler *rs, float *outL, float *outR, uint32_t outFrames,
+void smx_resampler_pull(smx_resampler *rs, float *outL, float *outR, uint32_t outFrames,
                          double ratio) {
     const double pos0 = rs->pos;
     const float *hl = rs->hist[0], *hr = rs->hist[1];
@@ -189,9 +189,9 @@ void syseq_resampler_pull(syseq_resampler *rs, float *outL, float *outR, uint32_
 
 typedef struct {
     uint32_t count;
-    syseq_biquad c[SYSEQ_MAX_BIQUADS];
-    double z1[SYSEQ_MAX_BIQUADS][2];
-    double z2[SYSEQ_MAX_BIQUADS][2];
+    smx_biquad c[SMX_MAX_BIQUADS];
+    double z1[SMX_MAX_BIQUADS][2];
+    double z2[SMX_MAX_BIQUADS][2];
     float gain;
     int32_t limiter;
     float ceiling;
@@ -317,12 +317,12 @@ static float limiter_run(limiter_t *lm, float *l, float *r, uint32_t n, int on, 
 
 #define DIRTY 4
 
-struct syseq_engine {
+struct smx_engine {
     double inRate, outRate, nominalRatio;
     uint32_t maxFrames, maxIn;
 
     // parameter triple buffer
-    syseq_params slots[3];
+    smx_params slots[3];
     _Atomic int middle;
     int back;     // writer
     int front;    // reader
@@ -332,12 +332,12 @@ struct syseq_engine {
     uint32_t fadePos, fadeLen;
 
     limiter_t lim;
-    syseq_resampler *rs;
+    smx_resampler *rs;
 
     // source
-    syseq_pull_fn pull;
-    syseq_avail_fn avail;
-    syseq_discard_fn discard;
+    smx_pull_fn pull;
+    smx_avail_fn avail;
+    smx_discard_fn discard;
     void *ctx;
 
     // jitter buffer / drift
@@ -358,8 +358,8 @@ struct syseq_engine {
     _Atomic int32_t mReceiving;
 };
 
-syseq_engine *syseq_create(double inRate, double outRate, uint32_t maxFrames) {
-    syseq_engine *e = calloc(1, sizeof(*e));
+smx_engine *smx_create(double inRate, double outRate, uint32_t maxFrames) {
+    smx_engine *e = calloc(1, sizeof(*e));
     if (!e) return NULL;
     if (maxFrames < 4096) maxFrames = 4096;
     e->inRate = inRate;
@@ -371,7 +371,7 @@ syseq_engine *syseq_create(double inRate, double outRate, uint32_t maxFrames) {
     chain_flat(&e->a);
     chain_flat(&e->b);
     for (int i = 0; i < 3; i++) {
-        memset(&e->slots[i], 0, sizeof(syseq_params));
+        memset(&e->slots[i], 0, sizeof(smx_params));
         e->slots[i].gain = 1.0f;
         e->slots[i].limiter = 1;
         e->slots[i].ceiling = 0.966f;
@@ -381,14 +381,14 @@ syseq_engine *syseq_create(double inRate, double outRate, uint32_t maxFrames) {
     e->back = 2;
     e->fadeLen = (uint32_t)lround(0.020 * outRate);
 
-    e->rs = syseq_resampler_create(inRate, outRate, e->maxIn);
+    e->rs = smx_resampler_create(inRate, outRate, e->maxIn);
     e->in = calloc((size_t)e->maxIn * 2, sizeof(float));
     e->al = calloc(maxFrames, sizeof(float));
     e->ar = calloc(maxFrames, sizeof(float));
     e->bl = calloc(maxFrames, sizeof(float));
     e->br = calloc(maxFrames, sizeof(float));
     if (!e->rs || !e->in || !e->al || !e->ar || !e->bl || !e->br || !limiter_init(&e->lim, outRate)) {
-        syseq_destroy(e);
+        smx_destroy(e);
         return NULL;
     }
 
@@ -398,46 +398,46 @@ syseq_engine *syseq_create(double inRate, double outRate, uint32_t maxFrames) {
     return e;
 }
 
-void syseq_destroy(syseq_engine *e) {
+void smx_destroy(smx_engine *e) {
     if (!e) return;
-    syseq_resampler_destroy(e->rs);
+    smx_resampler_destroy(e->rs);
     limiter_free(&e->lim);
     free(e->in); free(e->al); free(e->ar); free(e->bl); free(e->br);
     free(e);
 }
 
-void syseq_set_source(syseq_engine *e, syseq_pull_fn pull, syseq_avail_fn avail,
-                     syseq_discard_fn discard, void *ctx) {
+void smx_set_source(smx_engine *e, smx_pull_fn pull, smx_avail_fn avail,
+                     smx_discard_fn discard, void *ctx) {
     e->pull = pull;
     e->avail = avail;
     e->discard = discard;
     e->ctx = ctx;
 }
 
-void syseq_set_params(syseq_engine *e, const syseq_params *p) {
-    syseq_params *dst = &e->slots[e->back];
+void smx_set_params(smx_engine *e, const smx_params *p) {
+    smx_params *dst = &e->slots[e->back];
     *dst = *p;
-    if (dst->count > SYSEQ_MAX_BIQUADS) dst->count = SYSEQ_MAX_BIQUADS;
+    if (dst->count > SMX_MAX_BIQUADS) dst->count = SMX_MAX_BIQUADS;
     if (!(dst->gain >= 0.0f) || !isfinite(dst->gain)) dst->gain = 1.0f;
     if (!(dst->ceiling > 0.0f)) dst->ceiling = 0.966f;
     e->back = atomic_exchange_explicit(&e->middle, e->back | DIRTY, memory_order_acq_rel) & 3;
 }
 
-void syseq_set_muted(syseq_engine *e, int32_t muted) {
+void smx_set_muted(smx_engine *e, int32_t muted) {
     atomic_store_explicit(&e->muted, muted, memory_order_relaxed);
 }
 
-uint32_t syseq_limiter_latency(const syseq_engine *e) { return e->lim.L; }
+uint32_t smx_limiter_latency(const smx_engine *e) { return e->lim.L; }
 
-static void take_params(syseq_engine *e) {
+static void take_params(smx_engine *e) {
     if (!(atomic_load_explicit(&e->middle, memory_order_acquire) & DIRTY)) return;
     e->front = atomic_exchange_explicit(&e->middle, e->front, memory_order_acq_rel) & 3;
-    const syseq_params *p = &e->slots[e->front];
+    const smx_params *p = &e->slots[e->front];
 
     chain_t *b = &e->b;
     const uint32_t keep = p->count < e->a.count ? p->count : e->a.count;
     b->count = p->count;
-    memcpy(b->c, p->sections, p->count * sizeof(syseq_biquad));
+    memcpy(b->c, p->sections, p->count * sizeof(smx_biquad));
     // Start the incoming chain from the active chain's state: fewer transients.
     memcpy(b->z1, e->a.z1, keep * sizeof(b->z1[0]));
     memcpy(b->z2, e->a.z2, keep * sizeof(b->z2[0]));
@@ -452,7 +452,7 @@ static void take_params(syseq_engine *e) {
     e->fadePos = 0;
 }
 
-static void process_block(syseq_engine *e, float *l, float *r, uint32_t n) {
+static void process_block(smx_engine *e, float *l, float *r, uint32_t n) {
     float inPk = 0;
     for (uint32_t i = 0; i < n; i++) inPk = f_max(inPk, f_max(fabsf(l[i]), fabsf(r[i])));
 
@@ -507,7 +507,7 @@ static void process_block(syseq_engine *e, float *l, float *r, uint32_t n) {
     af_min(&e->mMinGain, minGain);
 }
 
-void syseq_process(syseq_engine *e, float *l, float *r, uint32_t frames) {
+void smx_process(smx_engine *e, float *l, float *r, uint32_t frames) {
     while (frames > 0) {
         const uint32_t n = frames > e->maxFrames ? e->maxFrames : frames;
         process_block(e, l, r, n);
@@ -516,7 +516,7 @@ void syseq_process(syseq_engine *e, float *l, float *r, uint32_t frames) {
 }
 
 /// Pulls `n` output frames worth of audio from the link into l/r (or silence).
-static void source_block(syseq_engine *e, float *l, float *r, uint32_t n) {
+static void source_block(smx_engine *e, float *l, float *r, uint32_t n) {
     if (!e->pull || !e->avail) {
         memset(l, 0, n * sizeof(float));
         memset(r, 0, n * sizeof(float));
@@ -532,7 +532,7 @@ static void source_block(syseq_engine *e, float *l, float *r, uint32_t n) {
     if (t > e->target) e->target = t;
 
     const double ratio = e->nominalRatio * (1.0 + e->ppm * 1e-6);
-    const uint32_t need = syseq_resampler_needed(e->rs, n, ratio);
+    const uint32_t need = smx_resampler_needed(e->rs, n, ratio);
     uint32_t avail = e->avail(e->ctx);
 
     if (!e->primed) {
@@ -558,7 +558,7 @@ static void source_block(syseq_engine *e, float *l, float *r, uint32_t n) {
         // Ran dry (source paused, or the link stalled): silence and re-prime.
         e->primed = 0;
         atomic_fetch_add_explicit(&e->mUnderruns, 1, memory_order_relaxed);
-        syseq_resampler_reset(e->rs);
+        smx_resampler_reset(e->rs);
         memset(l, 0, n * sizeof(float));
         memset(r, 0, n * sizeof(float));
         atomic_store_explicit(&e->mReceiving, 0, memory_order_relaxed);
@@ -577,10 +577,10 @@ static void source_block(syseq_engine *e, float *l, float *r, uint32_t n) {
         uint32_t chunk = need - got;
         if (chunk > e->maxIn) chunk = e->maxIn;
         e->pull(e->ctx, e->in, chunk);
-        syseq_resampler_push(e->rs, e->in, chunk);
+        smx_resampler_push(e->rs, e->in, chunk);
         got += chunk;
     }
-    syseq_resampler_pull(e->rs, l, r, n, ratio);
+    smx_resampler_pull(e->rs, l, r, n, ratio);
 
     // Drift control: steer the smoothed fill to the target by nudging the ratio.
     const double alpha = 1.0 - exp(-(double)n / (e->outRate * 1.0));
@@ -595,7 +595,7 @@ static void source_block(syseq_engine *e, float *l, float *r, uint32_t n) {
     af_store(&e->mPPM, (float)ppm);
 }
 
-void syseq_render(syseq_engine *e, float *outL, float *outR, uint32_t frames) {
+void smx_render(smx_engine *e, float *outL, float *outR, uint32_t frames) {
     while (frames > 0) {
         const uint32_t n = frames > e->maxFrames ? e->maxFrames : frames;
         source_block(e, outL, outR, n);
@@ -605,7 +605,7 @@ void syseq_render(syseq_engine *e, float *outL, float *outR, uint32_t frames) {
     af_store(&e->mTargetMs, (float)(e->target * 1000.0 / e->inRate));
 }
 
-void syseq_read_meters(syseq_engine *e, syseq_meters *out, int32_t reset) {
+void smx_read_meters(smx_engine *e, smx_meters *out, int32_t reset) {
     if (reset) {
         out->inPeak = af_exchange(&e->mIn, 0);
         out->eqPeak = af_exchange(&e->mEq, 0);

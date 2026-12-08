@@ -1,4 +1,4 @@
-//  Adapted for SysEQ from ios27-media-device-passthrough by satomasahiro2005
+//  Adapted for SoundMaXXer from ios27-media-device-passthrough by satomasahiro2005
 //  (https://github.com/satomasahiro2005/ios27-media-device-passthrough, MIT-0).
 //  The original Japanese notes are kept: they record what was verified on device.
 
@@ -28,13 +28,13 @@ import os
 //   1. entitlement com.apple.developer.media-device-extension の値
 //   2. Info.plist の UTExportedTypeDeclarations / UTTypeIdentifier
 //   3. protocolType
-let kProtocolID = "media-device-protocol.com.hreinsson.syseq"
+let kProtocolID = "media-device-protocol.com.hreinsson.soundmaxxer"
 
-let log = Logger(subsystem: "com.hreinsson.SysEQ", category: "extension")
+let log = Logger(subsystem: "com.hreinsson.SoundMaXXer", category: "extension")
 
 @main
 @available(iOS 27.0, *)
-final class SysEQExtension: MediaDeviceExtension, RealtimeSampleHandling {
+final class SoundMaXXerExtension: MediaDeviceExtension, RealtimeSampleHandling {
 
     // MARK: - MediaDeviceExtension
 
@@ -90,7 +90,7 @@ final class SysEQExtension: MediaDeviceExtension, RealtimeSampleHandling {
     /// 引き換えに、古い登録が audiomxd に残ったままだと同じ UID の死んだ port
     /// （conn:1 quies:1 rout:0）に衝突する。そうなると端末の再起動でしか消えない。
     /// AudioServerPlugInRegisterMediaDeviceExtension に対になる解除が無いのが元。
-    static let deviceUUID = UUID(uuidString: "4305EE23-7AE1-4B16-9EBB-2350A4439EB9")!
+    static let deviceUUID = UUID(uuidString: "0157981C-FEF1-4F1B-A362-73D49CA0DD9F")!
 
     /// 本体（MDE Passthrough）の MDPLinkReceiver が bind している口。
     /// Sources/Shared/LocalLink.h:23-24 の MDP_LINK_PORT / MDP_LINK_HOST と同じもの。
@@ -126,7 +126,7 @@ final class SysEQExtension: MediaDeviceExtension, RealtimeSampleHandling {
         log.notice("endpoints=\(eps.map { $0.debugDescription }.joined(separator: ","), privacy: .public)")
         return MediaOutputDevice(
             id: Self.deviceUUID,
-            displayName: "SysEQ",
+            displayName: "SoundMaXXer",
             capabilities: [.realtimeAudioStreaming],
             canGroupWithCurrentlyActivatedDevices: false,
             deviceType: .hifiSpeaker,
@@ -147,7 +147,7 @@ final class SysEQExtension: MediaDeviceExtension, RealtimeSampleHandling {
     }()
 
     required init() {
-        log.notice("SysEQExtension init")
+        log.notice("SoundMaXXerExtension init")
     }
 
     func startDeviceDiscovery() {

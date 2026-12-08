@@ -172,7 +172,7 @@ struct ContentView: View {
     }
 
     private var loopbackWarning: some View {
-        Label("SysEQ's own output is set to the SysEQ device, so it is muted. In Control Center, choose your headphones or speaker for this app.",
+        Label("SoundMaXXer's own output is set to the SoundMaXXer device, so it is muted. In Control Center, choose your headphones or speaker for this app.",
               systemImage: "exclamationmark.triangle.fill")
             .font(.footnote)
             .foregroundStyle(.orange)

@@ -1,4 +1,4 @@
-//  Adapted for SysEQ from ios27-media-device-passthrough by satomasahiro2005
+//  Adapted for SoundMaXXer from ios27-media-device-passthrough by satomasahiro2005
 //  (https://github.com/satomasahiro2005/ios27-media-device-passthrough, MIT-0).
 //  The original Japanese notes are kept: they record what was verified on device.
 
@@ -431,7 +431,7 @@ static OSStatus MDP_GetPropertyData(AudioServerPlugInDriverRef d, AudioObjectID 
                 case kAudioObjectPropertyClass:     PUT(AudioClassID, kAudioPlugInClassID);
                 case kAudioObjectPropertyOwner:     PUT(AudioObjectID, kAudioObjectUnknown);
                 case kAudioObjectPropertyManufacturer:
-                    PUT(CFStringRef, (CFStringRef)CFRetain(CFSTR("SysEQ")));
+                    PUT(CFStringRef, (CFStringRef)CFRetain(CFSTR("SoundMaXXer")));
                 case kAudioObjectPropertyOwnedObjects:
                 case kAudioPlugInPropertyDeviceList:
                     if (inDataSize < sizeof(AudioObjectID)) { *outDataSize = 0; return noErr; }
@@ -455,14 +455,14 @@ static OSStatus MDP_GetPropertyData(AudioServerPlugInDriverRef d, AudioObjectID 
                 case kAudioObjectPropertyClass:     PUT(AudioClassID, kAudioDeviceClassID);
                 case kAudioObjectPropertyOwner:     PUT(AudioObjectID, kObjectID_PlugIn);
                 case kAudioObjectPropertyName:
-                    PUT(CFStringRef, (CFStringRef)CFRetain(CFSTR("SysEQ")));
+                    PUT(CFStringRef, (CFStringRef)CFRetain(CFSTR("SoundMaXXer")));
                 case kAudioObjectPropertyManufacturer:
-                    PUT(CFStringRef, (CFStringRef)CFRetain(CFSTR("SysEQ")));
+                    PUT(CFStringRef, (CFStringRef)CFRetain(CFSTR("SoundMaXXer")));
                 case kAudioDevicePropertyDeviceUID:
                     PUT(CFStringRef, gDeviceUID ? (CFStringRef)CFRetain(gDeviceUID)
                                                 : (CFStringRef)CFRetain(CFSTR("")));
                 case kAudioDevicePropertyModelUID:
-                    PUT(CFStringRef, (CFStringRef)CFRetain(CFSTR("com.hreinsson.SysEQ.model")));
+                    PUT(CFStringRef, (CFStringRef)CFRetain(CFSTR("com.hreinsson.SoundMaXXer.model")));
                 // ヘッダの要求: RemoteStreaming か RemoteScreen でないと登録が失敗する。
                 case kAudioDevicePropertyTransportType:
                     PUT(UInt32, kAudioDeviceTransportTypeRemoteStreaming);
@@ -784,7 +784,7 @@ static OSStatus MDP_EndIOOperation(AudioServerPlugInDriverRef d, AudioObjectID d
     static MDPDriver *s;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        gLog = os_log_create("com.hreinsson.SysEQ", "driver");
+        gLog = os_log_create("com.hreinsson.SoundMaXXer", "driver");
         s = [[MDPDriver alloc] init];
     });
     return s;

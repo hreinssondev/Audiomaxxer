@@ -17,14 +17,24 @@ struct PreGainBar: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 1) {
                 Text("Gain").font(.caption).foregroundStyle(.secondary)
-                // On auto the value is auto's to set, so it just says so.
-                Text(isAuto ? "Auto" : dbText(shown))
-                    .font(.subheadline.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(isAuto ? Theme.accent : Color.primary)
-                    .contentTransition(.numericText())
+                if isAuto {
+                    // On auto the value is auto's to set, so it just says so.
+                    Text("Auto")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.accent)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 1)
+                        .background(Capsule().fill(Theme.accent.opacity(0.15)))
+                } else {
+                    // As wide as the widest value, so the slider doesn't shift while dragging.
+                    Text(dbText(shown))
+                        .font(.subheadline.monospacedDigit().weight(.semibold))
+                        .contentTransition(.numericText())
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Text(dbText(-24)).font(.subheadline.monospacedDigit().weight(.semibold)).hidden())
+                }
             }
             .fixedSize()
-            .frame(minWidth: 80, alignment: .leading)
 
             // Dimmed while auto sets the gain; dragging it takes over (switches to manual).
             Slider(value: sliderValue, in: Self.range).tint(isAuto ? Color.gray : Theme.accent)

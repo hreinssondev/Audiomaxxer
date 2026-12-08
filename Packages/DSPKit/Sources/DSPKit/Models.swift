@@ -104,7 +104,7 @@ public struct EQLayer: Codable, Identifiable, Hashable, Sendable {
     }
 
     public static func autoEq(_ source: AutoEqSource, bands: [EQBand]) -> EQLayer {
-        var l = EQLayer(kind: .autoEq, name: source.headphone)
+        var l = EQLayer(kind: .autoEq)
         l.autoEq = source
         l.bands = bands
         return l
@@ -189,7 +189,8 @@ public struct Profile: Codable, Identifiable, Hashable, Sendable {
 
     public var id = UUID()
     public var name: String
-    /// The first layer is the main parametric EQ and can't be removed.
+    /// Layer 1 is the main parametric EQ, layer 2 the profile's AutoEq tab (empty until a headphone
+    /// is chosen). Neither can be removed; any number of parametric and graphic layers follow.
     public var layers: [EQLayer]
     public var preamp = PreampSettings()
     /// Outputs that switch to this profile when they connect.
@@ -197,8 +198,28 @@ public struct Profile: Codable, Identifiable, Hashable, Sendable {
 
     public init(name: String) {
         self.name = name
-        layers = [EQLayer(kind: .parametric)]
+        layers = [EQLayer(kind: .parametric), EQLayer(kind: .autoEq)]
     }
+
+    /// Puts the layers in the shape described at `layers`: a parametric first, exactly one AutoEq
+    /// layer second. Extra AutoEq layers (from earlier builds) become parametric layers, so they
+    /// sound the same.
+    public mutating func normalizeLayers() {
+        if layers.first?.kind != .parametric { layers.insert(EQLayer(kind: .parametric), at: 0) }
+        let autoIndices = layers.indices.filter { layers[$0].kind == .autoEq }
+        for i in autoIndices.dropFirst() {
+            layers[i].kind = .parametric
+            layers[i].name = (layers[i].autoEq?.headphone ?? "AutoEq") + " (edited)"
+            layers[i].autoEq = nil
+        }
+        var auto = EQLayer(kind: .autoEq)
+        if let first = autoIndices.first { auto = layers.remove(at: first) }
+        auto.name = LayerKind.autoEq.label
+        layers.insert(auto, at: 1)
+    }
+
+    /// The AutoEq layer (index 1 once normalized).
+    public var autoEqIndex: Int? { layers.firstIndex { $0.kind == .autoEq } }
 
     /// Every filter that is currently audible, in processing order.
     public var activeBands: [EQBand] {
@@ -247,6 +268,7 @@ public struct Profile: Codable, Identifiable, Hashable, Sendable {
         pinnedOutputs = try c.decodeIfPresent([PinnedOutput].self, forKey: .pinnedOutputs) ?? []
         if let layers = try c.decodeIfPresent([EQLayer].self, forKey: .layers), !layers.isEmpty {
             self.layers = layers
+            normalizeLayers()
             return
         }
         var main = EQLayer(kind: .parametric)
@@ -267,6 +289,7 @@ public struct Profile: Codable, Identifiable, Hashable, Sendable {
             l.enabled = g.enabled
             layers.append(l)
         }
+        normalizeLayers()
     }
 
     public func encode(to encoder: Encoder) throws {

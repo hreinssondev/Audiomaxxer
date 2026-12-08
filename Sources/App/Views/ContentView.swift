@@ -15,8 +15,8 @@ struct ContentView: View {
 
     enum Sheet: Identifiable {
         case profiles, diagnostics, setup, preamp
-        /// Pick a headphone: replaces that layer's correction, or adds a new AutoEq layer (nil).
-        case autoEq(replacing: UUID?)
+        /// Pick a headphone for the AutoEq tab.
+        case autoEq
         case importText(layer: UUID)
 
         var id: String {
@@ -25,12 +25,13 @@ struct ContentView: View {
             case .diagnostics: "diagnostics"
             case .setup: "setup"
             case .preamp: "preamp"
-            case .autoEq(let id): "autoEq\(id?.uuidString ?? "")"
+            case .autoEq: "autoEq"
             case .importText(let id): "import\(id)"
             }
         }
     }
 
+    /// The selected layer; the main parametric EQ (layers[0]) unless another tab was chosen.
     private var layer: EQLayer {
         model.active.layers.first { $0.id == selectedLayerID } ?? model.active.layers[0]
     }
@@ -101,11 +102,7 @@ struct ContentView: View {
     }
 
     private func add(_ kind: LayerKind) {
-        if kind == .autoEq {
-            sheet = .autoEq(replacing: nil)
-        } else if let id = model.addLayer(kind) {
-            select(id)
-        }
+        if let id = model.addLayer(kind) { select(id) }
     }
 
     // MARK: - Header
@@ -172,7 +169,10 @@ struct ContentView: View {
         case .graphic10, .graphic32:
             GraphicPanel(layer: binding)
         case .autoEq:
-            AutoEqPanel(layer: binding) { sheet = .autoEq(replacing: layer.id) }
+            AutoEqPanel(layer: layer, canEdit: model.canAddLayer,
+                        choose: { sheet = .autoEq },
+                        editAsParametric: { if let id = model.editAutoEqAsParametric() { select(id) } },
+                        remove: { model.clearAutoEq() })
         }
     }
 
@@ -202,18 +202,9 @@ struct ContentView: View {
                     .doneButton()
             }
             .presentationDetents([.medium, .large])
-        case .autoEq(let replacing):
+        case .autoEq:
             NavigationStack {
-                AutoEqSearchView { chosen in
-                    if let id = replacing {
-                        let b = model.layerBinding(id)
-                        b.wrappedValue.bands = chosen.bands
-                        b.wrappedValue.autoEq = chosen.autoEq
-                        b.wrappedValue.name = chosen.name
-                    } else if let id = model.addLayer(chosen) {
-                        select(id)
-                    }
-                }
+                AutoEqSearchView { model.setAutoEq($0) }
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { sheet = nil } }
                 }
@@ -251,8 +242,8 @@ struct LayerTabs: View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    ForEach(Array(model.active.layers.enumerated()), id: \.element.id) { i, l in
-                        tab(l, isMain: i == 0).id(l.id)
+                    ForEach(tabOrder) { l in
+                        tab(l, isMain: l.id == model.active.layers.first?.id).id(l.id)
                     }
                     addMenu.id("add")
                 }
@@ -260,6 +251,12 @@ struct LayerTabs: View {
             }
             .onChange(of: selected) { withAnimation { proxy.scrollTo(selected) } }
         }
+    }
+
+    /// The AutoEq tab sits left-most; the rest keep their order (main parametric first).
+    private var tabOrder: [EQLayer] {
+        let layers = model.active.layers
+        return layers.filter { $0.kind == .autoEq } + layers.filter { $0.kind != .autoEq }
     }
 
     private func tab(_ l: EQLayer, isMain: Bool) -> some View {
@@ -299,18 +296,22 @@ struct LayerTabs: View {
             Button(l.enabled ? "Turn off" : "Turn on", systemImage: "power") {
                 model.layerBinding(l.id).wrappedValue.enabled.toggle()
             }
-            Button("Rename", systemImage: "pencil") { rename(l) }
-            if model.canAddLayer {
-                Button("Duplicate", systemImage: "plus.square.on.square") {
-                    if let id = model.duplicateLayer(l.id) { select(id) }
+            if l.kind == .autoEq {
+                if l.autoEq != nil {
+                    Button("Remove headphone", systemImage: "xmark.circle") { model.clearAutoEq() }
                 }
-            }
-            if l.kind != .autoEq {
+            } else {
+                Button("Rename", systemImage: "pencil") { rename(l) }
+                if model.canAddLayer {
+                    Button("Duplicate", systemImage: "plus.square.on.square") {
+                        if let id = model.duplicateLayer(l.id) { select(id) }
+                    }
+                }
                 Button("Reset to flat", systemImage: "arrow.counterclockwise") {
                     model.layerBinding(l.id).wrappedValue.reset()
                 }
             }
-            if !isMain {
+            if !isMain && l.kind != .autoEq {
                 Button("Delete", systemImage: "trash", role: .destructive) { model.removeLayer(l.id) }
             }
         }
@@ -319,9 +320,8 @@ struct LayerTabs: View {
     private var addMenu: some View {
         Menu {
             Section("Add an EQ layer") {
-                ForEach(LayerKind.allCases, id: \.self) { k in
-                    Button(k == .autoEq ? "AutoEq headphone…" : k == .parametric ? "Parametric" : "\(k.label) graphic",
-                           systemImage: Theme.icon(k)) { add(k) }
+                ForEach([LayerKind.parametric, .graphic10, .graphic32], id: \.self) { k in
+                    Button(k == .parametric ? "Parametric" : "\(k.label) graphic", systemImage: Theme.icon(k)) { add(k) }
                 }
             }
         } label: {

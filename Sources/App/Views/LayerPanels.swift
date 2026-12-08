@@ -333,12 +333,15 @@ struct VerticalSlider: View {
 // MARK: - AutoEq
 
 struct AutoEqPanel: View {
-    @Binding var layer: EQLayer
-    var onChoose: () -> Void
+    let layer: EQLayer
+    let canEdit: Bool
+    var choose: () -> Void
+    var editAsParametric: () -> Void
+    var remove: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            if let a = layer.autoEq {
+        if let a = layer.autoEq {
+            VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 12) {
                     Image(systemName: "headphones").font(.title2).foregroundStyle(Theme.accent)
                     VStack(alignment: .leading, spacing: 2) {
@@ -347,24 +350,44 @@ struct AutoEqPanel: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
-            }
-            HStack {
-                Button("Other headphone", systemImage: "magnifyingglass", action: onChoose)
-                Spacer()
-                Button("Edit as parametric", systemImage: "slider.horizontal.3") {
-                    layer.kind = .parametric
-                    layer.name = (layer.autoEq?.headphone ?? "AutoEq") + " (edited)"
-                    layer.autoEq = nil
+                HStack {
+                    Button("Other headphone", systemImage: "magnifyingglass", action: choose)
+                    Spacer()
+                    Button("Edit as parametric", systemImage: "slider.horizontal.3", action: editAsParametric)
+                        .disabled(!canEdit)
                 }
+                .font(.footnote)
+                VStack(spacing: 6) {
+                    ForEach(layer.bands) { BandSummary(band: $0) }
+                }
+                Button("Remove headphone", systemImage: "xmark.circle", role: .destructive, action: remove)
+                    .font(.footnote)
+                Text("MobileDSP sets its own preamp for all layers together; the file's preamp is only shown for reference. Edit as parametric moves the filters into a new parametric layer.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
-            .font(.footnote)
-            VStack(spacing: 6) {
-                ForEach(layer.bands) { BandSummary(band: $0) }
+            .card(padding: 16)
+        } else {
+            VStack(spacing: 14) {
+                Image(systemName: "headphones")
+                    .font(.system(size: 34, weight: .medium))
+                    .foregroundStyle(Theme.accent)
+                    .padding(.top, 6)
+                Text("Correct your headphones").font(.headline)
+                Text("AutoEq brings your headphone to a neutral target. More than 8,000 models, measured by oratory1990, crinacle, Rtings and others.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                Button(action: choose) {
+                    Label("Choose your headphone", systemImage: "magnifyingglass")
+                        .font(.body.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 46)
+                }
+                .buttonStyle(.borderedProminent)
+                .foregroundStyle(.black)
+                .padding(.top, 4)
             }
-            Text("MobileDSP sets its own preamp for all layers together; the file's preamp is only shown for reference.")
-                .font(.caption).foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity)
+            .card(padding: 18)
         }
-        .card(padding: 16)
     }
 }
 

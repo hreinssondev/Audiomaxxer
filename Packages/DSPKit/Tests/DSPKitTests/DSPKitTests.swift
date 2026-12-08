@@ -73,12 +73,15 @@ final class AutoEqTests: XCTestCase {
 
     func testProfileLayering() {
         var p = Profile(name: "x")
-        XCTAssertEqual(p.layers.count, 1)
+        XCTAssertEqual(p.layers.map(\.kind), [.parametric, .autoEq])
         XCTAssertEqual(p.layers[0].bands.count, 5)
-        XCTAssertTrue(p.activeBands.isEmpty, "the five default bands start flat")
+        XCTAssertNil(p.layers[1].autoEq)
+        XCTAssertTrue(p.layers[1].isFlat)
+        XCTAssertTrue(p.activeBands.isEmpty, "five flat bands and no headphone yet")
         p.layers[0].bands[2].gain = 2
-        p.layers.append(.autoEq(AutoEqSource(headphone: "HD 600", source: "o", filePreampDB: -6.3),
-                                bands: AutoEq.parseParametric(hd600).bands))
+        p.layers[1] = .autoEq(AutoEqSource(headphone: "HD 600", source: "o", filePreampDB: -6.3),
+                              bands: AutoEq.parseParametric(hd600).bands)
+        XCTAssertEqual(p.layers[1].name, "AutoEq")
         var g = EQLayer(kind: .graphic10)
         g.gains[0] = 3
         p.layers.append(g)
@@ -91,6 +94,25 @@ final class AutoEqTests: XCTestCase {
         XCTAssertEqual(p.activeBands.count, 10)
         XCTAssertEqual(p.newLayerName(.parametric), "Parametric 2")
         XCTAssertEqual(p.newLayerName(.graphic32), "32-band")
+    }
+
+    func testNormalizeLayers() throws {
+        var p = Profile(name: "x")
+        let hd = EQLayer.autoEq(AutoEqSource(headphone: "HD 600", source: "o", filePreampDB: -6.3),
+                                bands: AutoEq.parseParametric(hd600).bands)
+        // As an earlier build could save it: no AutoEq tab second, two AutoEq layers further on.
+        p.layers = [EQLayer(kind: .parametric), EQLayer(kind: .graphic10), hd, hd]
+        let before = p.activeBands.count
+        p.normalizeLayers()
+        XCTAssertEqual(p.layers.map(\.kind), [.parametric, .autoEq, .graphic10, .parametric])
+        XCTAssertEqual(p.layers[1].autoEq?.headphone, "HD 600")
+        XCTAssertEqual(p.layers[3].name, "HD 600 (edited)")
+        XCTAssertEqual(p.activeBands.count, before, "same filters, same sound")
+
+        // A saved profile with no AutoEq layer gets the empty tab.
+        p.layers = [EQLayer(kind: .parametric), EQLayer(kind: .graphic32)]
+        let decoded = try JSONDecoder().decode(Profile.self, from: JSONEncoder().encode(p))
+        XCTAssertEqual(decoded.layers.map(\.kind), [.parametric, .autoEq, .graphic32])
     }
 
     func testGraphic32() {

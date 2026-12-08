@@ -76,7 +76,7 @@ extension FilterType {
     /// Short name for the type picker.
     var shortLabel: String {
         switch self {
-        case .peak: "Bell"
+        case .peak: "Peak"
         case .lowShelf: "Low shelf"
         case .highShelf: "High shelf"
         case .lowPass: "Low pass"

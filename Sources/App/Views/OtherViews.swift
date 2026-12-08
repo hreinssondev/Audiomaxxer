@@ -52,7 +52,9 @@ struct ProfilesView: View {
     }
 
     private func summary(_ p: Profile) -> String {
-        var parts = p.layers.filter { !$0.isFlat }.map { $0.name + ($0.enabled ? "" : " (off)") }
+        var parts = p.layers.filter { !$0.isFlat }.map {
+            ($0.autoEq.map { "AutoEq: \($0.headphone)" } ?? $0.name) + ($0.enabled ? "" : " (off)")
+        }
         if !p.pinnedOutputs.isEmpty { parts.append("for " + p.pinnedOutputs.map(\.name).joined(separator: ", ")) }
         return parts.isEmpty ? "Flat" : parts.joined(separator: " · ")
     }

@@ -273,6 +273,11 @@ struct GraphicPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("BANDS").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                Spacer()
+                GraphicSizePicker(layer: $layer)
+            }
             ForEach(rows, id: \.self) { row in
                 HStack(alignment: .bottom, spacing: 0) {
                     ForEach(row, id: \.self) { i in fader(i, compact: rows.count > 1) }

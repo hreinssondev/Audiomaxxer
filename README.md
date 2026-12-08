@@ -15,9 +15,12 @@ and then plays on your speaker, AirPods or USB DAC.
   shelf, or low or high pass filter. Below the graph: the filter type, a Q slider and each band's on/off switch. Up to 16 bands.
 - **Three EQs that add up**: the parametric EQ, a graphic EQ (**10 bands**, one octave
   apart, or **32 bands**, a third of an octave from 20 Hz to 20 kHz; switching carries the
-  curve over) and AutoEq. A dropdown chooses which one the graph shows and edits, and has
+  curve over; the 10 | 32 switch is in its panel) and AutoEq. A dropdown chooses which one the graph shows and edits, and has
   an on/off switch for each. The graph shows the selected EQ and, dashed, all of them
   together. A global power button turns everything off for A/B comparison.
+- **Save | Load** beside the EQ dropdown: name and keep the selected EQ as it is, then
+  switch between saved ones (kept per EQ type, shared by all EQ sets; long-press to rename
+  or delete).
 - **Gain** under the EQ dropdown: a slider for manual pre-gain (it shows what auto is applying
   until you move it), and a button for the full pre-gain setup.
 - **Graphic EQs**: draw across the graph to set the bands, or use the faders. ±12 dB in

@@ -42,11 +42,12 @@ struct ContentView: View {
         eqPage
         .background(Theme.background.ignoresSafeArea())
         #if DEBUG
-        // For screenshots on a device: `devicectl device process launch … -- -openPreGain`
+        // For screenshots on a device: `devicectl device process launch … -- -openPreGain` (etc.)
         .onAppear {
             let args = ProcessInfo.processInfo.arguments
             if args.contains("-openPreGain") { sheet = .preGain }
             if args.contains("-openOutputGuide") { sheet = .outputGuide }
+            if args.contains("-showGraphic") { selectedLayerID = model.active.layers.first { $0.kind.isGraphic }?.id }
         }
         #endif
         .onChange(of: model.activeID) { selectedLayerID = nil; selectedBand = 0 }
@@ -223,8 +224,8 @@ private extension View {
 // MARK: - Layer tabs
 
 /// Which EQ is shown and edited: a dropdown button. Its popover lists the three EQs (parametric,
-/// graphic, AutoEq) with an on/off switch each; tap a name to edit that EQ. With the graphic EQ
-/// selected, its 10/32 band choice sits to the right of the button.
+/// graphic, AutoEq) with an on/off switch each; tap a name to edit that EQ. Save | Load for the
+/// selected EQ takes the other half of the row.
 struct LayerPicker: View {
     @EnvironmentObject private var model: AppModel
     let selected: UUID
@@ -236,18 +237,21 @@ struct LayerPicker: View {
     var body: some View {
         HStack(spacing: 10) {
             Button { open = true } label: {
-                HStack(spacing: 9) {
+                HStack(spacing: 6) {
                     Circle()
                         .fill(current.enabled ? Theme.accent : .clear)
                         .overlay(Circle().stroke(current.enabled ? Theme.accent : .secondary, lineWidth: 1.5))
                         .frame(width: 7, height: 7)
                     Image(systemName: Theme.icon(current.kind)).font(.caption.weight(.semibold))
                     Text(current.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                    Spacer(minLength: 0)
                     Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
                         .rotationEffect(.degrees(open ? 180 : 0))
                 }
                 .foregroundStyle(Color.primary.opacity(current.enabled ? 1 : 0.5))
-                .padding(.horizontal, 14)
+                .padding(.horizontal, 12)
+                .frame(maxWidth: .infinity)
                 .frame(height: 36)
                 .background(Capsule().fill(Theme.panelHighlight))
                 .overlay(Capsule().stroke(Theme.accent.opacity(0.7), lineWidth: 1.2))
@@ -265,15 +269,9 @@ struct LayerPicker: View {
                 .presentationCompactAdaptation(.popover)
             }
 
-            Spacer(minLength: 0)
-
-            if current.kind.isGraphic {
-                GraphicSizePicker(layer: model.layerBinding(current.id))
-                    .transition(.opacity)
-            }
+            PresetButtons(layer: current)
         }
         .padding(.horizontal, 14)
-        .animation(.snappy(duration: 0.2), value: current.kind.isGraphic)
         #if DEBUG
         // For screenshots on a device: `devicectl device process launch … -- -openLayerPicker`
         .task {

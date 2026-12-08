@@ -15,6 +15,8 @@ final class AppModel: ObservableObject {
     @Published var activeID: UUID { didSet { if oldValue != activeID { profilesChanged(); scheduleSave() } } }
     /// Global A/B switch: everything off (flat, unity gain).
     @Published var bypass = false { didSet { push(); scheduleSave() } }
+    /// Saved EQs, shared by all EQ sets.
+    @Published var presets: [EQPreset] = [] { didSet { scheduleSave() } }
 
     @Published private(set) var meters: DSPEngine.Meters?
     @Published private(set) var preampDB: Double = 0
@@ -37,6 +39,8 @@ final class AppModel: ObservableObject {
         var activeID: UUID
         var adaptive: [UUID: AdaptivePreamp]
         var bypass: Bool
+        /// Missing in files from before saved EQs.
+        var presets: [EQPreset]?
     }
 
     private static var stateURL: URL {
@@ -59,6 +63,7 @@ final class AppModel: ObservableObject {
             activeID = s.profiles.contains { $0.id == s.activeID } ? s.activeID : s.profiles[0].id
             adaptive = s.adaptive
             bypass = s.bypass
+            presets = s.presets ?? []
         } else {
             let p = Profile(name: Self.firstProfileName)
             profiles = [p]
@@ -122,6 +127,51 @@ final class AppModel: ObservableObject {
         active.layers[i].bands = []
         active.layers[i].autoEq = nil
     }
+
+    // MARK: - Saved EQs
+
+    /// Saved EQs that can load into a layer of `kind`, by name.
+    func presets(for kind: LayerKind) -> [EQPreset] {
+        let g = EQPreset.Group(kind)
+        return presets.filter { $0.group == g }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// The saved EQ the layer currently matches, if any.
+    func matchingPreset(_ layer: EQLayer) -> EQPreset? {
+        presets(for: layer.kind).first { $0.layer.sameSettings(as: layer) }
+    }
+
+    /// Saves the layer's settings under `name`, replacing a saved EQ of the same group and name.
+    func savePreset(named name: String, from layerID: UUID) {
+        guard let l = active.layers.first(where: { $0.id == layerID }) else { return }
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, l.kind != .autoEq || l.autoEq != nil else { return }
+        var snapshot = l
+        snapshot.name = name
+        snapshot.enabled = true
+        let g = EQPreset.Group(l.kind)
+        if let i = presets.firstIndex(where: { $0.group == g && $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
+            presets[i].name = name
+            presets[i].layer = snapshot
+        } else {
+            presets.append(EQPreset(name: name, layer: snapshot))
+        }
+    }
+
+    func loadPreset(_ p: EQPreset, into layerID: UUID) {
+        guard let i = active.layers.firstIndex(where: { $0.id == layerID }),
+              EQPreset.Group(active.layers[i].kind) == p.group else { return }
+        active.layers[i].load(p.layer)
+    }
+
+    func renamePreset(_ id: UUID, to name: String) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, let i = presets.firstIndex(where: { $0.id == id }) else { return }
+        presets[i].name = name
+    }
+
+    func deletePreset(_ id: UUID) { presets.removeAll { $0.id == id } }
 
     func layerBinding(_ id: UUID) -> Binding<EQLayer> {
         Binding(get: { self.active.layers.first { $0.id == id } ?? self.active.layers[0] },
@@ -236,7 +286,8 @@ final class AppModel: ObservableObject {
         saveTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(1))
             guard !Task.isCancelled else { return }
-            let s = Saved(profiles: profiles, activeID: activeID, adaptive: adaptive, bypass: bypass)
+            let s = Saved(profiles: profiles, activeID: activeID, adaptive: adaptive, bypass: bypass,
+                          presets: presets)
             do {
                 try JSONEncoder().encode(s).write(to: Self.stateURL, options: .atomic)
             } catch {

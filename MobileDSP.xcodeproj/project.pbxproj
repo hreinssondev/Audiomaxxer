@@ -30,6 +30,8 @@
 		B776113F42D8CB8E5CCFBA5B /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CBECED416CCA7022B13C621 /* ContentView.swift */; };
 		C5D1AE65CE104C8CB2CF1548 /* AutoEqSearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87145BBEB98D09BDE851FEAC /* AutoEqSearchView.swift */; };
 		D3148328B8C128E309DFBF7C /* PreampSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43D1ACDBA246519AC7FAD042 /* PreampSection.swift */; };
+		E4CA3106C688072CCEA7B777 /* PresetViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD7731A144C1EE8054F2AD34 /* PresetViews.swift */; };
+		EB632CDD3BB3461D621D3CBC /* Presets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DB45CB6332C0CE1CB96D2F2 /* Presets.swift */; };
 		F077CE767D674F6DFFB36974 /* LocalLink.m in Sources */ = {isa = PBXBuildFile; fileRef = 76814440D5D3148C059F9280 /* LocalLink.m */; };
 		F517B8345B5418F546B25780 /* CoreAudio.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9B80E95FAB2B93D1C8C6562E /* CoreAudio.framework */; };
 /* End PBXBuildFile section */
@@ -73,6 +75,7 @@
 		5CBECED416CCA7022B13C621 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		63DDB86920271D8A07236EC6 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		6AAB25F3F19861CF035F5951 /* MobileDSPApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileDSPApp.swift; sourceTree = "<group>"; };
+		6DB45CB6332C0CE1CB96D2F2 /* Presets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Presets.swift; sourceTree = "<group>"; };
 		73ECB2FDFD7F7691EAD3F15B /* LocalLink.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LocalLink.h; sourceTree = "<group>"; };
 		76814440D5D3148C059F9280 /* LocalLink.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LocalLink.m; sourceTree = "<group>"; };
 		76C38B701DFDF1FEA749FCE5 /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = System/Library/Frameworks/AVFoundation.framework; sourceTree = SDKROOT; };
@@ -89,6 +92,7 @@
 		C487AB1C00D6E30D45BA62B9 /* MediaDevice.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MediaDevice.framework; path = System/Library/Frameworks/MediaDevice.framework; sourceTree = SDKROOT; };
 		CF0C101C67C8176433806A25 /* Extension-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Extension-Bridging-Header.h"; sourceTree = "<group>"; };
 		DB753185E69422FAAC4FFAFF /* MobileDSPExtension.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileDSPExtension.swift; sourceTree = "<group>"; };
+		DD7731A144C1EE8054F2AD34 /* PresetViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresetViews.swift; sourceTree = "<group>"; };
 		E52B9EDACB800D058DBD62D8 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		EA8A87C4629EC562F08F0317 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -157,6 +161,7 @@
 				93D2F7E98851EEF55BB5DB98 /* LayerPanels.swift */,
 				14E4112F7D2A1AFED25AB6AB /* OtherViews.swift */,
 				43D1ACDBA246519AC7FAD042 /* PreampSection.swift */,
+				DD7731A144C1EE8054F2AD34 /* PresetViews.swift */,
 				22833A519EDDF2CACB67D92F /* Theme.swift */,
 			);
 			path = Views;
@@ -194,6 +199,7 @@
 				2C318D35A924B8F270EABEE3 /* AutoEqCatalog.swift */,
 				8A9FBDCB3C7CAA857BB5C144 /* Info.plist */,
 				6AAB25F3F19861CF035F5951 /* MobileDSPApp.swift */,
+				6DB45CB6332C0CE1CB96D2F2 /* Presets.swift */,
 				20A8BC69A6ED7EEBCA202349 /* Views */,
 			);
 			path = App;
@@ -343,6 +349,8 @@
 				300952C3E0F75B4CA300A091 /* MobileDSPApp.swift in Sources */,
 				5793C4E2D199AA460104EB9B /* OtherViews.swift in Sources */,
 				D3148328B8C128E309DFBF7C /* PreampSection.swift in Sources */,
+				E4CA3106C688072CCEA7B777 /* PresetViews.swift in Sources */,
+				EB632CDD3BB3461D621D3CBC /* Presets.swift in Sources */,
 				7B9C71A131A1B866DD0FC184 /* Theme.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

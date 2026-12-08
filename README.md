@@ -23,7 +23,7 @@ and then plays on your speaker, AirPods or USB DAC.
   or delete).
 - **Gain** under the EQ dropdown: a slider for manual pre-gain (it shows what auto is applying
   until you move it), and a button for the full pre-gain setup.
-- **Graphic EQs**: draw across the graph to set the bands, or use the faders. ±12 dB in
+- **Graphic EQs**: set the bands with the faders (the graph only shows the curve). ±12 dB in
   0.5 dB steps.
 - **AutoEq**: search more than 8,000 headphone corrections from
   [AutoEq](https://github.com/jaakkopasanen/AutoEq) (oratory1990, crinacle, Rtings…).

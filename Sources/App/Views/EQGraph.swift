@@ -86,8 +86,8 @@ struct GraphGeometry {
 }
 
 /// The big frequency-response graph. Parametric layers: drag a numbered point to move its band
-/// (left/right = frequency, up/down = gain), pinch to change its Q. Graphic layers: draw over the
-/// graph to set the bands. AutoEq layers are shown but not edited here.
+/// (left/right = frequency, up/down = gain), pinch to change its Q. Graphic and AutoEq layers are
+/// shown but not edited here (graphic bands are set with the faders).
 struct EQGraph: View {
     @Binding var layer: EQLayer
     /// All enabled EQs together; always drawn, as a dashed white line on top.
@@ -98,7 +98,6 @@ struct EQGraph: View {
 
     private enum DragState {
         case band(index: Int, startFrequency: Double, startGain: Double)
-        case graphic(last: (index: Int, gain: Double)?)
         case ignored
     }
 
@@ -246,8 +245,6 @@ struct EQGraph: View {
                     if b.type.hasGain { b.gain = Snap.gain(geo.db(geo.y(g0) + v.translation.height)) }
                     layer.bands[i] = b
                     readout = bandReadout(i)
-                case let .graphic(last):
-                    paint(at: v.location, last: last, geo)
                 default:
                     break
                 }
@@ -274,32 +271,9 @@ struct EQGraph: View {
             selectedBand = i
             readout = bandReadout(i)
             return .band(index: i, startFrequency: layer.bands[i].frequency, startGain: layer.bands[i].gain)
-        case .graphic10, .graphic32:
-            return .graphic(last: nil)
-        case .autoEq:
+        case .graphic10, .graphic32, .autoEq:
             return .ignored
         }
-    }
-
-    /// Sets the graphic band under the finger, and every band crossed since the last event.
-    private func paint(at p: CGPoint, last: (index: Int, gain: Double)?, _ geo: GraphGeometry) {
-        let fs = layer.kind.graphicFrequencies
-        guard !fs.isEmpty, layer.gains.count == fs.count else { return }
-        let i = fs.indices.min { abs(geo.x(fs[$0]) - p.x) < abs(geo.x(fs[$1]) - p.x) } ?? 0
-        let gain = Snap.gain(geo.db(p.y), range: LayerKind.graphicRange, step: 0.5)
-        var gains = layer.gains
-        if let last, last.index != i {
-            let lo = min(last.index, i), hi = max(last.index, i)
-            for k in lo...hi {
-                let t = Double(k - last.index) / Double(i - last.index)
-                gains[k] = Snap.gain(last.gain + (gain - last.gain) * t, range: LayerKind.graphicRange, step: 0.5)
-            }
-        } else {
-            gains[i] = gain
-        }
-        if gains != layer.gains { layer.gains = gains }
-        drag = .graphic(last: (i, gain))
-        readout = "\(freq(fs[i]))   \(dbText(gain))"
     }
 
     private var pinchGesture: some Gesture {

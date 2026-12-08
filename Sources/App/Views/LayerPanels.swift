@@ -284,7 +284,7 @@ struct GraphicPanel: View {
                 }
             }
             HStack {
-                Text("Draw on the graph or use the faders. ±12 dB.")
+                Text("Use the faders. ±12 dB.")
                     .font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button("Reset", systemImage: "arrow.counterclockwise") { confirmReset = true }

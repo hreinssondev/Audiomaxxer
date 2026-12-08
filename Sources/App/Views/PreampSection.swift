@@ -15,26 +15,12 @@ struct PreGainBar: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Gain").font(.caption).foregroundStyle(.secondary)
-                if isAuto {
-                    // On auto the value is auto's to set, so it just says so.
-                    // The text lines up with "Gain"; its pill reaches out past it.
-                    Text("Auto")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Theme.accent)
-                        .padding(.vertical, 2)
-                        .background(Capsule().fill(Theme.accent.opacity(0.15)).padding(.horizontal, -6))
-                } else {
-                    // As wide as the widest value, so the slider doesn't shift while dragging.
-                    Text(dbText(shown))
-                        .font(.subheadline.monospacedDigit().weight(.semibold))
-                        .contentTransition(.numericText())
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Text(dbText(-24)).font(.subheadline.monospacedDigit().weight(.semibold)).hidden())
-                }
-            }
-            .fixedSize()
+            // Tap the label to switch between auto and manual.
+            Button(action: toggleMode) { label }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Gain")
+                .accessibilityValue(isAuto ? "Auto" : dbText(shown))
+                .accessibilityHint(isAuto ? "Switches to manual gain" : "Switches to automatic gain")
 
             // Dimmed while auto sets the gain; dragging it takes over (switches to manual).
             Slider(value: sliderValue, in: Self.range).tint(isAuto ? Color.gray : Theme.accent)
@@ -54,13 +40,50 @@ struct PreGainBar: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Pre-gain setup")
         }
-        .padding(.leading, 14)
         .padding(.trailing, 6)
         .frame(height: 48)
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.panel))
         .padding(.horizontal, 14)
         .animation(.easeOut(duration: 0.2), value: isAuto)
         .sensoryFeedback(.selection, trigger: pre.wrappedValue.mode)
+    }
+
+    private var label: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text("Gain").font(.caption).foregroundStyle(.secondary)
+            if isAuto {
+                // On auto the value is auto's to set, so it just says so.
+                // The text lines up with "Gain"; its pill reaches out past it.
+                Text("Auto")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.accent)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(Theme.accent.opacity(0.15)).padding(.horizontal, -6))
+            } else {
+                // As wide as the widest value, so the slider doesn't shift while dragging.
+                Text(dbText(shown))
+                    .font(.subheadline.monospacedDigit().weight(.semibold))
+                    .contentTransition(.numericText())
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Text(dbText(-24)).font(.subheadline.monospacedDigit().weight(.semibold)).hidden())
+            }
+        }
+        .fixedSize()
+        .frame(maxHeight: .infinity)
+        .padding(.leading, 14)   // the row's edge is part of the tap area
+        .contentShape(Rectangle())
+    }
+
+    /// Auto → manual starts from the gain auto is applying, so nothing jumps.
+    private func toggleMode() {
+        var p = pre.wrappedValue
+        if p.mode == .auto {
+            p.manualDB = Snap.gain(shown, range: Self.range)
+            p.mode = .manual
+        } else {
+            p.mode = .auto
+        }
+        pre.wrappedValue = p
     }
 
     private var sliderValue: Binding<Double> {

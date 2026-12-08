@@ -12,7 +12,7 @@ struct ParametricPanel: View {
         VStack(spacing: 12) {
             bandStrip
             if layer.bands.indices.contains(selectedBand) {
-                BandCard(band: $layer.bands[selectedBand], index: selectedBand,
+                BandCard(band: bandBinding(selectedBand), index: selectedBand,
                          canDelete: layer.bands.count > 1) {
                     layer.bands.remove(at: selectedBand)
                     selectedBand = min(selectedBand, layer.bands.count - 1)
@@ -79,6 +79,13 @@ struct ParametricPanel: View {
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
             .stroke(sel ? color.opacity(0.9) : .clear, lineWidth: 1.5))
         .accessibilityLabel("Band \(i + 1), \(freq(b.frequency))")
+    }
+
+    /// Survives the band being removed while a view still holds the binding.
+    private func bandBinding(_ i: Int) -> Binding<EQBand> {
+        let fallback = layer.bands.indices.contains(i) ? layer.bands[i] : EQBand(type: .peak, frequency: 1000, gain: 0, q: 1)
+        return Binding(get: { layer.bands.indices.contains(i) ? layer.bands[i] : fallback },
+                       set: { if layer.bands.indices.contains(i) { layer.bands[i] = $0 } })
     }
 
     private var isDefault: Bool {
@@ -267,7 +274,9 @@ struct GraphicPanel: View {
                     .font(.system(size: 9, weight: .medium).monospacedDigit())
                     .foregroundStyle(abs(layer.gains[i]) < 0.05 ? .secondary : .primary)
             }
-            VerticalSlider(value: $layer.gains[i], range: LayerKind.graphicRange, knob: compact ? 14 : 20)
+            VerticalSlider(value: Binding(get: { layer.gains.indices.contains(i) ? layer.gains[i] : 0 },
+                                          set: { if layer.gains.indices.contains(i) { layer.gains[i] = $0 } }),
+                           range: LayerKind.graphicRange, knob: compact ? 14 : 20)
                 .frame(height: compact ? 110 : 150)
             Text(freqShort(f))
                 .font(.system(size: compact ? 7.5 : 9, weight: .medium))

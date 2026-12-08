@@ -57,7 +57,7 @@ struct ContentView: View {
                 VStack(spacing: 14) {
                     if io.loopback { loopbackWarning }
                     layerHeader
-                    panel
+                    panel.id(layer.id)
                     PreampCard { sheet = .preamp }
                     OutputCard()
                 }
@@ -182,10 +182,10 @@ struct ContentView: View {
         switch layer.kind {
         case .parametric:
             let n = layer.bands.count
-            return "\(n) band\(n == 1 ? "" : "s") · drag the points, pinch for Q"
-        case .graphic10: return "10 bands, one octave apart"
-        case .graphic32: return "32 bands, a third of an octave apart"
-        case .autoEq: return "Headphone correction · \(layer.bands.count) filters"
+            return "\(n) band\(n == 1 ? "" : "s") · drag, pinch for Q"
+        case .graphic10: return "10 bands · octaves"
+        case .graphic32: return "32 bands · ⅓ octaves"
+        case .autoEq: return "Headphone correction"
         }
     }
 
@@ -415,7 +415,7 @@ struct StatusLine: View {
         if !io.running { return io.status }
         if receiving { return "Processing · \(io.routeName)" }
         if io.extensionConnected { return "Waiting for audio · \(io.routeName)" }
-        return "Not selected as output · how to turn on"
+        return "Not selected as output · Setup"
     }
 }
 

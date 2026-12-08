@@ -15,7 +15,7 @@ final class AppModel: ObservableObject {
     @Published var activeID: UUID { didSet { if oldValue != activeID { profilesChanged(); scheduleSave() } } }
     /// Global A/B switch: everything off (flat, unity gain).
     @Published var bypass = false { didSet { push(); scheduleSave() } }
-    /// Saved EQs, shared by all EQ sets.
+    /// Saved EQs, shared by all groups.
     @Published var presets: [EQPreset] = [] { didSet { scheduleSave() } }
 
     @Published private(set) var meters: DSPEngine.Meters?
@@ -52,11 +52,13 @@ final class AppModel: ObservableObject {
     private init() {
         if let data = try? Data(contentsOf: Self.stateURL),
            let s = try? JSONDecoder().decode(Saved.self, from: data), !s.profiles.isEmpty {
-            // The first profile used to be called "Default".
+            // Groups used to be called "Default", then "EQ set n".
             profiles = s.profiles.map { p in
                 var p = p
                 if p.name == "Default" && !s.profiles.contains(where: { $0.name == Self.firstProfileName }) {
                     p.name = Self.firstProfileName
+                } else if p.name.hasPrefix("EQ set "), Int(p.name.dropFirst(7)) != nil {
+                    p.name = "Group " + p.name.dropFirst(7)
                 }
                 return p
             }
@@ -92,14 +94,14 @@ final class AppModel: ObservableObject {
 
     var outputRate: Double { io.dsp?.outputRate ?? io.sampleRate }
 
-    static let firstProfileName = "EQ set 1"
+    static let firstProfileName = "Group 1"
 
-    /// "EQ set n" with the lowest n no profile uses.
+    /// "Group n" with the lowest n no group uses.
     var nextProfileName: String {
         let taken = Set(profiles.map(\.name))
         var n = 1
-        while taken.contains("EQ set \(n)") { n += 1 }
-        return "EQ set \(n)"
+        while taken.contains("Group \(n)") { n += 1 }
+        return "Group \(n)"
     }
 
     func addProfile(named name: String, copying source: Profile? = nil) {

@@ -19,7 +19,7 @@ and then plays on your speaker, AirPods or USB DAC.
   an on/off switch for each. The graph shows the selected EQ and, dashed, all of them
   together. A global power button turns everything off for A/B comparison.
 - **Save | Load** beside the EQ dropdown: name and keep the selected EQ as it is, then
-  switch between saved ones (kept per EQ type, shared by all EQ sets; long-press to rename
+  switch between saved ones (kept per EQ type, shared by all groups; long-press to rename
   or delete).
 - **Gain** under the EQ dropdown: a slider for manual pre-gain (it shows what auto is applying
   until you move it), and a button for the full pre-gain setup.
@@ -27,11 +27,11 @@ and then plays on your speaker, AirPods or USB DAC.
   0.5 dB steps.
 - **AutoEq**: search more than 8,000 headphone corrections from
   [AutoEq](https://github.com/jaakkopasanen/AutoEq) (oratory1990, crinacle, Rtings…).
-  The catalogue is downloaded on first use and cached. One headphone per profile.
+  The catalogue is downloaded on first use and cached. One headphone per group.
 - **Import** (in the ⋯ menu) Equalizer APO / `ParametricEQ.txt` text into the parametric EQ.
 - **Preamp**: set it by hand, or leave it on Auto (see below). A lookahead limiter
   (−0.3 dBFS) is the safety net.
-- **Profiles per output**: in the profile menu, pin a profile to your AirPods or DAC, and
+- **Groups per output**: in the group menu, pin a group to your AirPods or DAC, and
   SoundMaXXer switches to it when that output connects.
 
 ## Automatic preamp
@@ -50,7 +50,7 @@ and then plays on your speaker, AirPods or USB DAC.
     limiter catches the peaks just before that. It raises the level only at 0.1 dB/s,
     or in a gap between tracks, so you don't hear it pump.
   - When you change the EQ, the learned level shifts by the change in the curve's
-    peak. What it learned is kept per profile.
+    peak. What it learned is kept per group.
 
 ## How it works
 

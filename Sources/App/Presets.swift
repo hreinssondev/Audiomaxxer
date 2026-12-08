@@ -2,7 +2,7 @@ import DSPKit
 import Foundation
 
 /// A saved EQ: a snapshot of one layer's settings under a name. Saved EQs are shared by every
-/// EQ set and kept per group (parametric, graphic, AutoEq): Load lists the selected EQ's group.
+/// group and kept per EQ kind (parametric, graphic, AutoEq): Load lists the selected EQ's kind.
 struct EQPreset: Codable, Identifiable, Hashable {
     var id = UUID()
     var name: String

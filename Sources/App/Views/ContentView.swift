@@ -99,16 +99,16 @@ struct ContentView: View {
         HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
                 Menu {
-                    Picker("Profile", selection: $model.activeID) {
+                    Picker("Group", selection: $model.activeID) {
                         ForEach(model.profiles) { Text($0.name).tag($0.id) }
                     }
                     Divider()
-                    Button("New profile", systemImage: "plus") {
+                    Button("New group", systemImage: "plus") {
                         model.addProfile(named: model.nextProfileName)
                     }
-                    Button("Manage profiles…", systemImage: "list.bullet") { sheet = .profiles }
+                    Button("Manage groups…", systemImage: "list.bullet") { sheet = .profiles }
                     if !io.routeUID.isEmpty {
-                        Section("Switches to this set when it connects") {
+                        Section("Switches to this group when it connects") {
                             Toggle("Use for \(io.routeName)", systemImage: "hifispeaker",
                                    isOn: Binding(get: { model.isPinnedToCurrentOutput },
                                                  set: { model.setPinnedToCurrentOutput($0) }))
@@ -138,7 +138,7 @@ struct ContentView: View {
             .sensoryFeedback(.impact(weight: .medium), trigger: model.bypass)
             .accessibilityLabel(model.bypass ? "EQ off" : "EQ on")
             Menu {
-                Button("Profiles", systemImage: "person.2") { sheet = .profiles }
+                Button("Groups", systemImage: "square.stack") { sheet = .profiles }
                 Button("Diagnostics", systemImage: "waveform.path.ecg") { sheet = .diagnostics }
                 Button("Setup", systemImage: "questionmark.circle") { sheet = .setup }
                 Divider()
@@ -445,6 +445,6 @@ struct StatusLine: View {
         if !io.running { return io.status }
         if receiving { return "Processing · \(io.routeName)" }
         if io.extensionConnected { return "Waiting for audio · \(io.routeName)" }
-        return "Not selected as output · Choose"
+        return "Not selected as output"
     }
 }

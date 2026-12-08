@@ -31,14 +31,14 @@ struct ProfilesView: View {
                     }
                 }
             } footer: {
-                Text("Swipe a profile to rename, duplicate or delete it. Pin a profile to an output on the main screen to switch automatically.")
+                Text("Swipe a group to rename, duplicate or delete it. Pin a group to an output on the main screen to switch automatically.")
             }
             Section {
-                Button("New profile", systemImage: "plus") { model.addProfile(named: model.nextProfileName) }
+                Button("New group", systemImage: "plus") { model.addProfile(named: model.nextProfileName) }
             }
         }
-        .navigationTitle("Profiles")
-        .alert("Rename profile", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+        .navigationTitle("Groups")
+        .alert("Rename group", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $newName)
             Button("Cancel", role: .cancel) { renaming = nil }
             Button("Save") {

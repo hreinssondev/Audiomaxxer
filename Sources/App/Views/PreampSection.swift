@@ -20,10 +20,10 @@ struct PreGainBar: View {
                 if isAuto {
                     // On auto the value is auto's to set, so it just says so.
                     Text("Auto")
-                        .font(.subheadline.weight(.semibold))
+                        .font(.caption.weight(.semibold))
                         .foregroundStyle(Theme.accent)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 1)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
                         .background(Capsule().fill(Theme.accent.opacity(0.15)))
                 } else {
                     // As wide as the widest value, so the slider doesn't shift while dragging.

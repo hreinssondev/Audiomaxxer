@@ -58,36 +58,40 @@ struct ParametricPanel: View {
         }
     }
 
-    /// Number and frequency; the selected band's chip also holds its on/off switch.
+    /// Number and frequency. On the selected band the number turns into its on/off switch.
     private func chip(_ i: Int, _ b: EQBand) -> some View {
         let sel = i == selectedBand
         let color = b.enabled ? Theme.band(i) : .gray
-        return VStack(spacing: 0) {
-            Button { selectedBand = i } label: {
-                VStack(spacing: 4) {
-                    Text("\(i + 1)")
-                        .font(.system(size: 13, weight: .bold, design: .rounded))
-                        .foregroundStyle(.black.opacity(0.8))
-                        .frame(width: 24, height: 24)
-                        .background(Circle().fill(color))
-                    Text(freqShort(b.frequency))
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(sel ? Color.primary.opacity(b.enabled ? 1 : 0.5) : .secondary)
-                }
-                .frame(width: 50, height: 52)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Band \(i + 1), \(freq(b.frequency))")
-            .accessibilityValue(b.enabled ? "On" : "Off")
-
+        let label = Text(freqShort(b.frequency))
+            .font(.caption2.monospacedDigit())
+            .foregroundStyle(sel ? Color.primary.opacity(b.enabled ? 1 : 0.5) : .secondary)
+        return ZStack {
             if sel {
-                MiniSwitch(isOn: bandBinding(i).enabled, label: "Band \(i + 1) on", tint: Theme.band(i), height: 28)
-                    .padding(.bottom, 4)
-                    .transition(.scale(scale: 0.4, anchor: .top).combined(with: .opacity))
+                VStack(spacing: 4) {
+                    MiniSwitch(isOn: bandBinding(i).enabled, label: "Band \(i + 1) on", tint: Theme.band(i), height: 24)
+                        .transition(.scale(scale: 0.5).combined(with: .opacity))
+                    label
+                }
+            } else {
+                Button { selectedBand = i } label: {
+                    VStack(spacing: 4) {
+                        Text("\(i + 1)")
+                            .font(.system(size: 13, weight: .bold, design: .rounded))
+                            .foregroundStyle(.black.opacity(0.8))
+                            .frame(width: 24, height: 24)
+                            .background(Circle().fill(color))
+                            .transition(.scale(scale: 0.5).combined(with: .opacity))
+                        label
+                    }
+                    .frame(width: 50, height: 52)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Band \(i + 1), \(freq(b.frequency))")
+                .accessibilityValue(b.enabled ? "On" : "Off")
             }
         }
-        .frame(width: 50)
+        .frame(width: 50, height: 52)
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous)
             .fill(sel ? Theme.panelHighlight : Theme.panel))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)

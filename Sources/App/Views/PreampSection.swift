@@ -1,7 +1,92 @@
 import DSPKit
 import SwiftUI
 
-/// Preamp and limiter of the active profile, as a card on the output page.
+/// One row under the EQ dropdown: the pre-gain slider and a button for the full pre-gain setup.
+/// The slider always shows the gain in use; moving it switches the profile to manual pre-gain.
+struct PreGainBar: View {
+    @EnvironmentObject private var model: AppModel
+    var openSetup: () -> Void
+
+    private static let range = -24.0...6.0
+    private var pre: Binding<PreampSettings> { model.activeBinding.preamp }
+    private var isAuto: Bool { pre.wrappedValue.mode == .auto }
+    /// What the slider shows: the manual value, or what auto mode is applying now.
+    private var shown: Double { isAuto ? (model.bypass ? 0 : model.preampDB) : pre.wrappedValue.manualDB }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 5) {
+                    Text("Gain").font(.caption).foregroundStyle(.secondary)
+                    if isAuto {
+                        Text("AUTO").font(.system(size: 8, weight: .bold))
+                            .lineLimit(1).fixedSize()
+                            .foregroundStyle(Theme.accent)
+                            .padding(.horizontal, 4).padding(.vertical, 1)
+                            .background(Capsule().fill(Theme.accent.opacity(0.15)))
+                    }
+                }
+                Text(dbText(shown)).font(.subheadline.monospacedDigit().weight(.semibold))
+                    .contentTransition(.numericText())
+            }
+            .fixedSize()
+            .frame(minWidth: 80, alignment: .leading)
+
+            Slider(value: sliderValue, in: Self.range).tint(Theme.accent)
+                .accessibilityLabel("Gain")
+                .accessibilityValue(dbText(shown) + (isAuto ? ", automatic" : ""))
+
+            Button(action: openSetup) {
+                Image(systemName: "slider.horizontal.3")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.accent)
+                    .frame(width: 36, height: 36)
+                    .background(Circle().fill(Color.white.opacity(0.07)))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Pre-gain setup")
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, 6)
+        .frame(height: 48)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.panel))
+        .padding(.horizontal, 14)
+        .sensoryFeedback(.selection, trigger: pre.wrappedValue.mode)
+    }
+
+    private var sliderValue: Binding<Double> {
+        Binding(get: { min(max(shown, Self.range.lowerBound), Self.range.upperBound) },
+                set: { v in
+                    var p = pre.wrappedValue
+                    p.mode = .manual
+                    p.manualDB = Snap.gain(v, range: Self.range, step: 0.5)
+                    pre.wrappedValue = p
+                })
+    }
+}
+
+/// The full pre-gain setup (auto or manual, strategy, limiter) as a sheet.
+struct PreGainSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                PreampPanel().padding(16)
+            }
+            .background(Theme.background)
+            .navigationTitle("Pre-gain")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationBackground(Theme.background)
+    }
+}
+
+/// Pre-gain (preamp) and limiter of the active profile, shown in `PreGainSheet`.
 struct PreampPanel: View {
     @EnvironmentObject private var model: AppModel
 
@@ -10,7 +95,7 @@ struct PreampPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
-                Text("PREAMP").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                Text("PRE-GAIN").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
                 Spacer()
                 Text(dbText(model.preampDB)).font(.title3.monospacedDigit().weight(.semibold))
             }
@@ -39,7 +124,7 @@ struct PreampPanel: View {
                             nudge: { v, d in Snap.gain(v + 0.1 * Double(d), range: -24...6) },
                             snap: { Snap.gain($0, range: -24...6) })
                 if pre.wrappedValue.manualDB + model.curvePeakDB > 0.05 {
-                    Text("Your EQ boosts up to \(dbText(model.curvePeakDB)); with this preamp loud music can go over full scale.\(pre.wrappedValue.limiter ? " The limiter catches it." : "")")
+                    Text("Your EQ boosts up to \(dbText(model.curvePeakDB)); with this pre-gain loud music can go over full scale.\(pre.wrappedValue.limiter ? " The limiter catches it." : "")")
                         .font(.footnote).foregroundStyle(.orange)
                 }
             }

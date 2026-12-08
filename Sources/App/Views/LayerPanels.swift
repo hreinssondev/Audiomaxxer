@@ -389,7 +389,7 @@ struct AutoEqPanel: View {
                 VStack(spacing: 6) {
                     ForEach(layer.bands) { BandSummary(band: $0) }
                 }
-                Text("MobileDSP sets its own preamp for all layers together; the file's preamp is only shown for reference.")
+                Text("MobileDSP sets its own pre-gain for all EQs together; the file's preamp is only shown for reference.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             .card(padding: 16)

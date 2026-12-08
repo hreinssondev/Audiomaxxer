@@ -1,9 +1,8 @@
 import DSPKit
 import SwiftUI
 
-/// Two pages. The EQ page: layer tabs, the selected layer's graph and its controls (layer 1 is the
-/// 5-band parametric EQ). Pull up past its bottom and the output page (`OutputView`) slides up
-/// with the combined response, levels, preamp and output; pull down at its top to come back.
+/// The EQ screen: the EQ dropdown, pre-gain, the selected EQ's graph (with the combined curve)
+/// and its controls.
 struct ContentView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var io: AudioIO
@@ -11,13 +10,9 @@ struct ContentView: View {
     @State private var selectedLayerID: UUID?
     @State private var selectedBand = 0
     @State private var sheet: Sheet?
-    /// The output page is up.
-    @State private var outputShown = false
-    /// How far the EQ page is pulled past its bottom; the output page peeks this much.
-    @State private var pull: CGFloat = 0
 
     enum Sheet: Identifiable {
-        case profiles, diagnostics, setup
+        case profiles, diagnostics, setup, preGain
         /// Pick a headphone for the AutoEq tab.
         case autoEq
         case importText(layer: UUID)
@@ -27,6 +22,7 @@ struct ContentView: View {
             case .profiles: "profiles"
             case .diagnostics: "diagnostics"
             case .setup: "setup"
+            case .preGain: "preGain"
             case .autoEq: "autoEq"
             case .importText(let id): "import\(id)"
             }
@@ -42,27 +38,11 @@ struct ContentView: View {
     private var totalBands: [EQBand] { model.active.activeBands }
 
     var body: some View {
-        GeometryReader { g in
-            let screen = g.size.height + g.safeAreaInsets.top + g.safeAreaInsets.bottom
-            ZStack(alignment: .top) {
-                eqPage
-                    .scaleEffect(outputShown ? 0.92 : 1)
-                    .opacity(outputShown ? 0.4 : 1)
-                    .allowsHitTesting(!outputShown)
-                    .accessibilityHidden(outputShown)
-
-                OutputView(peek: outputShown ? 0 : pull, back: { showOutput(false) },
-                           edit: { id in select(id); showOutput(false) })
-                    .offset(y: outputShown ? 0 : screen - pull)
-                    .opacity(outputShown || pull > 0.5 ? 1 : 0)
-                    .allowsHitTesting(outputShown)
-                    .accessibilityHidden(!outputShown)
-            }
-        }
+        eqPage
         .background(Theme.background.ignoresSafeArea())
         #if DEBUG
-        // For screenshots on a device: `devicectl device process launch … -showOutputPage`
-        .onAppear { if ProcessInfo.processInfo.arguments.contains("-showOutputPage") { outputShown = true } }
+        // For screenshots on a device: `devicectl device process launch … -- -openPreGain`
+        .onAppear { if ProcessInfo.processInfo.arguments.contains("-openPreGain") { sheet = .preGain } }
         #endif
         .onChange(of: model.activeID) { selectedLayerID = nil; selectedBand = 0 }
         .onChange(of: layer.bands.count) { selectedBand = min(selectedBand, max(layer.bands.count - 1, 0)) }
@@ -79,6 +59,8 @@ struct ContentView: View {
 
             LayerPicker(selected: layer.id, select: select)
 
+            PreGainBar(openSetup: { sheet = .preGain })
+
             EQGraph(layer: model.layerBinding(layer.id), total: totalBands, sampleRate: model.outputRate,
                     bypassed: model.bypass, selectedBand: $selectedBand)
                 .frame(height: 280)
@@ -88,48 +70,15 @@ struct ContentView: View {
                 VStack(spacing: 14) {
                     if io.loopback { loopbackWarning }
                     panel.id(layer.id)
-                    outputHint
                 }
                 .padding(.horizontal, 14)
                 .padding(.top, 2)
+                .padding(.bottom, 24)
             }
             .scrollIndicators(.hidden)
-            .scrollBounceBehavior(.always, axes: .vertical)
-            .onScrollGeometryChange(for: CGFloat.self) { g in
-                let bottom = max(g.contentSize.height + g.contentInsets.bottom - g.containerSize.height,
-                                 -g.contentInsets.top)
-                return g.contentOffset.y - bottom
-            } action: { _, v in
-                pull = max(0, v)
-            }
-            .onScrollPhaseChange { old, new in
-                if old == .interacting, new != .interacting, pull > OutputView.threshold { showOutput(true) }
-            }
-            .sensoryFeedback(.impact(weight: .light), trigger: pull > OutputView.threshold) { _, armed in armed }
         }
         .padding(.top, 6)
-    }
-
-    /// The end of the EQ page: shows how to reach the output page (or tap it).
-    private var outputHint: some View {
-        let armed = pull > OutputView.threshold
-        return Button { showOutput(true) } label: {
-            VStack(spacing: 2) {
-                Image(systemName: "chevron.compact.up").font(.title2)
-                Text(armed ? "Release for combined output" : "Combined output").font(.caption.weight(.semibold))
-            }
-            .foregroundStyle(armed ? Theme.accent : .secondary)
-            .frame(maxWidth: .infinity)
-            .padding(.top, 6)
-            .padding(.bottom, 20)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Show combined output")
-    }
-
-    private func showOutput(_ on: Bool) {
-        withAnimation(.spring(response: 0.55, dampingFraction: 0.9)) { outputShown = on }
+        .background(Theme.background.ignoresSafeArea())
     }
 
     private func select(_ id: UUID) {
@@ -152,6 +101,13 @@ struct ContentView: View {
                         model.addProfile(named: model.nextProfileName)
                     }
                     Button("Manage profiles…", systemImage: "list.bullet") { sheet = .profiles }
+                    if !io.routeUID.isEmpty {
+                        Section("Switches to this set when it connects") {
+                            Toggle("Use for \(io.routeName)", systemImage: "hifispeaker",
+                                   isOn: Binding(get: { model.isPinnedToCurrentOutput },
+                                                 set: { model.setPinnedToCurrentOutput($0) }))
+                        }
+                    }
                 } label: {
                     HStack(spacing: 6) {
                         Text(model.active.name).font(.title2.weight(.bold)).lineLimit(1)
@@ -224,6 +180,8 @@ struct ContentView: View {
             NavigationStack { DiagnosticsView().doneButton() }
         case .setup:
             SetupView()
+        case .preGain:
+            PreGainSheet()
         case .autoEq:
             NavigationStack {
                 AutoEqSearchView { model.setAutoEq($0) }
@@ -447,7 +405,7 @@ struct MiniSwitch: View {
     }
 }
 
-// MARK: - Status, preamp, output
+// MARK: - Status
 
 struct StatusLine: View {
     @EnvironmentObject private var model: AppModel
@@ -479,45 +437,5 @@ struct StatusLine: View {
         if receiving { return "Processing · \(io.routeName)" }
         if io.extensionConnected { return "Waiting for audio · \(io.routeName)" }
         return "Not selected as output · Setup"
-    }
-}
-
-struct OutputCard: View {
-    @EnvironmentObject private var model: AppModel
-    @EnvironmentObject private var io: AudioIO
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                Image(systemName: "hifispeaker.fill").foregroundStyle(.secondary)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("OUTPUT").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-                    Text(io.routeName).font(.subheadline).lineLimit(1)
-                }
-            }
-            Toggle(isOn: Binding(get: { model.isPinnedToCurrentOutput },
-                                 set: { model.setPinnedToCurrentOutput($0) })) {
-                Text("Use “\(model.active.name)” for this output").font(.subheadline)
-            }
-            .tint(Theme.accent)
-            .disabled(io.routeUID.isEmpty)
-            Text("MobileDSP switches to this profile when the output connects again.")
-                .font(.caption).foregroundStyle(.secondary)
-        }
-        .card()
-    }
-}
-
-struct LevelMeter: View {
-    var db: Double
-    var body: some View {
-        GeometryReader { g in
-            let frac = min(max((db + 60) / 60, 0), 1)
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.1))
-                Capsule().fill(db > -0.5 ? Color.orange : Theme.accent)
-                    .frame(width: g.size.width * frac)
-            }
-        }
     }
 }

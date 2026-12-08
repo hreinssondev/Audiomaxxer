@@ -18,10 +18,8 @@ and then plays on your speaker, AirPods or USB DAC.
   curve over) and AutoEq. A dropdown chooses which one the graph shows and edits, and has
   an on/off switch for each. The graph shows the selected EQ and, dashed, all of them
   together. A global power button turns everything off for A/B comparison.
-- **Combined output page**: pull up past the bottom of the EQ page and the output page
-  slides up: the final response of all layers together (and with the preamp), each
-  layer's own curve, live levels, preamp and limiter, the output, and every layer's
-  on/off switch. Pull down at its top to go back.
+- **Gain** under the EQ dropdown: a slider for manual pre-gain (it shows what auto is applying
+  until you move it), and a button for the full pre-gain setup.
 - **Graphic EQs**: draw across the graph to set the bands, or use the faders. ±12 dB in
   0.5 dB steps.
 - **AutoEq**: search more than 8,000 headphone corrections from
@@ -30,8 +28,8 @@ and then plays on your speaker, AirPods or USB DAC.
 - **Import** Equalizer APO / `ParametricEQ.txt` text into the parametric EQ.
 - **Preamp**: set it by hand, or leave it on Auto (see below). A lookahead limiter
   (−0.3 dBFS) is the safety net.
-- **Profiles per output**: pin a profile to your AirPods or DAC, and MobileDSP
-  switches to it when that output connects.
+- **Profiles per output**: in the profile menu, pin a profile to your AirPods or DAC, and
+  MobileDSP switches to it when that output connects.
 
 ## Automatic preamp
 

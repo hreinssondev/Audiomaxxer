@@ -7,7 +7,6 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		0885CB058CDF20BB40505DD7 /* OutputView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2243DBCB30D3A20257048E30 /* OutputView.swift */; };
 		19A35E5B921E583612A431F9 /* AutoEqCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C318D35A924B8F270EABEE3 /* AutoEqCatalog.swift */; };
 		257B8D0ADB7D8A354CF06B13 /* MobileDSPExtension.appex in Embed ExtensionKit Extensions */ = {isa = PBXBuildFile; fileRef = 32FD56D240AA8AD993A9D2DE /* MobileDSPExtension.appex */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		300952C3E0F75B4CA300A091 /* MobileDSPApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AAB25F3F19861CF035F5951 /* MobileDSPApp.swift */; };
@@ -62,7 +61,6 @@
 /* Begin PBXFileReference section */
 		14E4112F7D2A1AFED25AB6AB /* OtherViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OtherViews.swift; sourceTree = "<group>"; };
 		172D8BB10F03E18B93A6694E /* MobileDSP.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = MobileDSP.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		2243DBCB30D3A20257048E30 /* OutputView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutputView.swift; sourceTree = "<group>"; };
 		22833A519EDDF2CACB67D92F /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		27BF8CA1B1315570F13AF5D8 /* Extension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Extension.entitlements; sourceTree = "<group>"; };
 		2C318D35A924B8F270EABEE3 /* AutoEqCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoEqCatalog.swift; sourceTree = "<group>"; };
@@ -158,7 +156,6 @@
 				3B71F56D5D05E76FF6D04D5C /* EQGraph.swift */,
 				93D2F7E98851EEF55BB5DB98 /* LayerPanels.swift */,
 				14E4112F7D2A1AFED25AB6AB /* OtherViews.swift */,
-				2243DBCB30D3A20257048E30 /* OutputView.swift */,
 				43D1ACDBA246519AC7FAD042 /* PreampSection.swift */,
 				22833A519EDDF2CACB67D92F /* Theme.swift */,
 			);
@@ -345,7 +342,6 @@
 				8DFFEF5E16C88766D1E75E1D /* LocalLink.m in Sources */,
 				300952C3E0F75B4CA300A091 /* MobileDSPApp.swift in Sources */,
 				5793C4E2D199AA460104EB9B /* OtherViews.swift in Sources */,
-				0885CB058CDF20BB40505DD7 /* OutputView.swift in Sources */,
 				D3148328B8C128E309DFBF7C /* PreampSection.swift in Sources */,
 				7B9C71A131A1B866DD0FC184 /* Theme.swift in Sources */,
 			);

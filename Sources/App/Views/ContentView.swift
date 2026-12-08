@@ -49,14 +49,6 @@ struct ContentView: View {
             LayerTabs(selected: layer.id, select: select, add: add,
                       rename: { renameText = $0.name; renamingID = $0.id })
 
-            HStack {
-                Toggle("\(layer.name) on", isOn: model.layerBinding(layer.id).enabled)
-                    .labelsHidden()
-                    .tint(Theme.accent)
-                Spacer()
-            }
-            .padding(.horizontal, 16)
-
             EQGraph(layer: model.layerBinding(layer.id), total: totalBands, sampleRate: model.outputRate,
                     bypassed: model.bypass, selectedBand: $selectedBand)
                 .frame(height: 280)
@@ -248,6 +240,7 @@ struct LayerTabs: View {
                     addMenu.id("add")
                 }
                 .padding(.horizontal, 14)
+                .animation(.snappy(duration: 0.25), value: selected)
             }
             .onChange(of: selected) { withAnimation { proxy.scrollTo(selected) } }
         }
@@ -261,37 +254,38 @@ struct LayerTabs: View {
 
     private func tab(_ l: EQLayer, isMain: Bool) -> some View {
         let sel = l.id == selected
-        return HStack(spacing: 8) {
-            Button {
-                model.layerBinding(l.id).wrappedValue.enabled.toggle()
-            } label: {
-                Circle()
-                    .fill(l.enabled ? Theme.accent : .clear)
-                    .overlay(Circle().stroke(l.enabled ? Theme.accent : .secondary, lineWidth: 1.5))
-                    .frame(width: 9, height: 9)
-                    .frame(width: 22, height: 30)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(l.enabled ? "Turn \(l.name) off" : "Turn \(l.name) on")
-
+        return HStack(spacing: 0) {
             Button { select(l.id) } label: {
-                HStack(spacing: 6) {
+                HStack(spacing: 7) {
+                    if !sel {
+                        Circle()
+                            .fill(l.enabled ? Theme.accent : .clear)
+                            .overlay(Circle().stroke(l.enabled ? Theme.accent : .secondary, lineWidth: 1.5))
+                            .frame(width: 7, height: 7)
+                            .transition(.scale.combined(with: .opacity))
+                    }
                     Image(systemName: Theme.icon(l.kind)).font(.caption.weight(.semibold))
                     Text(l.name).font(.subheadline.weight(sel ? .semibold : .regular)).lineLimit(1)
                 }
                 .foregroundStyle(sel ? .primary : .secondary)
                 .frame(maxWidth: 150)
-                .padding(.trailing, 14)
+                .padding(.leading, 14)
+                .padding(.trailing, sel ? 8 : 14)
                 .frame(height: 36)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityValue(l.enabled ? "On" : "Off")
+
+            if sel {
+                MiniSwitch(isOn: model.layerBinding(l.id).enabled, label: "\(l.name) on")
+                    .padding(.trailing, 8)
+                    .transition(.scale(scale: 0.4, anchor: .leading).combined(with: .opacity))
+            }
         }
-        .padding(.leading, 6)
         .background(Capsule().fill(sel ? Theme.panelHighlight : Theme.panel))
         .overlay(Capsule().stroke(sel ? Theme.accent.opacity(0.7) : .clear, lineWidth: 1.2))
-        .opacity(l.enabled ? 1 : 0.65)
+        .opacity(l.enabled || sel ? 1 : 0.65)
         .contextMenu {
             Button(l.enabled ? "Turn off" : "Turn on", systemImage: "power") {
                 model.layerBinding(l.id).wrappedValue.enabled.toggle()
@@ -333,6 +327,34 @@ struct LayerTabs: View {
                 .background(Capsule().fill(Theme.panel))
         }
         .disabled(!model.canAddLayer)
+    }
+}
+
+/// A compact on/off switch that fits inside a 36 pt tab.
+struct MiniSwitch: View {
+    @Binding var isOn: Bool
+    let label: String
+
+    var body: some View {
+        Button {
+            withAnimation(.snappy(duration: 0.18)) { isOn.toggle() }
+        } label: {
+            Capsule()
+                .fill(isOn ? Theme.accent : Color.white.opacity(0.18))
+                .frame(width: 34, height: 20)
+                .overlay(alignment: isOn ? .trailing : .leading) {
+                    Circle()
+                        .fill(.white)
+                        .shadow(color: .black.opacity(0.25), radius: 1, y: 0.5)
+                        .frame(width: 16, height: 16)
+                        .padding(2)
+                }
+                .frame(height: 36)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .sensoryFeedback(.selection, trigger: isOn)
+        .accessibilityRepresentation { Toggle(label, isOn: $isOn) }
     }
 }
 

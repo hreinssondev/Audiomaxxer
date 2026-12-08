@@ -197,7 +197,7 @@ final class EngineTests: XCTestCase {
         let eng = DSPEngine(outputRate: 48000)!
         eng.apply(bands: [EQBand(type: .peak, frequency: 1000, gain: 6, q: 1)], preampDB: -2, limiter: false)
         var l = sine(1000, amp: 0.25, n: 48000, sr: 48000), r = l
-        mdsp_process(eng.pointer, &l, &r, UInt32(l.count))
+        syseq_process(eng.pointer, &l, &r, UInt32(l.count))
         // +6 dB filter, −2 dB preamp => +4 dB
         XCTAssertEqual(Double(peak(l[24000...])), 0.25 * pow(10, 4.0 / 20), accuracy: 0.003)
         let m = eng.readMeters()
@@ -210,7 +210,7 @@ final class EngineTests: XCTestCase {
         var l = sine(200, amp: 2.0, n: 48000, sr: 48000), r = l
         // Sharp transient too.
         l[30000] = 4; r[30000] = -4
-        mdsp_process(eng.pointer, &l, &r, UInt32(l.count))
+        syseq_process(eng.pointer, &l, &r, UInt32(l.count))
         let ceiling = Float(pow(10, -0.3 / 20))
         XCTAssertLessThanOrEqual(peak(l[1500...]), ceiling + 1e-4)
         XCTAssertLessThanOrEqual(peak(r[1500...]), ceiling + 1e-4)
@@ -220,27 +220,27 @@ final class EngineTests: XCTestCase {
     func testResamplerIdentityAndRate() {
         // 48k -> 48k: amplitude preserved
         do {
-            let rs = mdsp_resampler_create(48000, 48000, 8192)!
-            defer { mdsp_resampler_destroy(rs) }
+            let rs = syseq_resampler_create(48000, 48000, 8192)!
+            defer { syseq_resampler_destroy(rs) }
             let x = sine(1000, amp: 0.5, n: 48000, sr: 48000)
             var inter = [Float](repeating: 0, count: x.count * 2)
             for i in x.indices { inter[2 * i] = x[i]; inter[2 * i + 1] = x[i] }
             var outL = [Float](), outR = [Float]()
             var off = 0
             while outL.count < 40000 {
-                let need = Int(mdsp_resampler_needed(rs, 512, 1.0))
-                inter.withUnsafeBufferPointer { mdsp_resampler_push(rs, $0.baseAddress! + off * 2, UInt32(need)) }
+                let need = Int(syseq_resampler_needed(rs, 512, 1.0))
+                inter.withUnsafeBufferPointer { syseq_resampler_push(rs, $0.baseAddress! + off * 2, UInt32(need)) }
                 off += need
                 var l = [Float](repeating: 0, count: 512), r = l
-                mdsp_resampler_pull(rs, &l, &r, 512, 1.0)
+                syseq_resampler_pull(rs, &l, &r, 512, 1.0)
                 outL += l; outR += r
             }
             XCTAssertEqual(Double(peak(outL[2000...])), 0.5, accuracy: 0.001)
         }
         // 48k -> 44.1k: 1 kHz stays 1 kHz (count zero crossings over one second of output)
         do {
-            let rs = mdsp_resampler_create(48000, 44100, 8192)!
-            defer { mdsp_resampler_destroy(rs) }
+            let rs = syseq_resampler_create(48000, 44100, 8192)!
+            defer { syseq_resampler_destroy(rs) }
             let x = sine(1000, amp: 0.5, n: 96000, sr: 48000)
             var inter = [Float](repeating: 0, count: x.count * 2)
             for i in x.indices { inter[2 * i] = x[i]; inter[2 * i + 1] = x[i] }
@@ -248,11 +248,11 @@ final class EngineTests: XCTestCase {
             var off = 0
             let ratio = 48000.0 / 44100.0
             while out.count < 44100 + 1000 {
-                let need = Int(mdsp_resampler_needed(rs, 441, ratio))
-                inter.withUnsafeBufferPointer { mdsp_resampler_push(rs, $0.baseAddress! + off * 2, UInt32(need)) }
+                let need = Int(syseq_resampler_needed(rs, 441, ratio))
+                inter.withUnsafeBufferPointer { syseq_resampler_push(rs, $0.baseAddress! + off * 2, UInt32(need)) }
                 off += need
                 var l = [Float](repeating: 0, count: 441), r = l
-                mdsp_resampler_pull(rs, &l, &r, 441, ratio)
+                syseq_resampler_pull(rs, &l, &r, 441, ratio)
                 out += l
             }
             let seg = out[1000..<(1000 + 44100)]
@@ -280,7 +280,7 @@ final class EngineTests: XCTestCase {
         let src = Src()
         let ctx = Unmanaged.passUnretained(src).toOpaque()
         let eng = DSPEngine(outputRate: 48000)!
-        mdsp_set_source(eng.pointer, { c, out, frames in
+        syseq_set_source(eng.pointer, { c, out, frames in
             let s = Unmanaged<Src>.fromOpaque(c!).takeUnretainedValue()
             let n = min(Int(frames), s.available)
             for i in 0..<(n * 2) { out![i] = s.buf[s.r + i] }
@@ -303,7 +303,7 @@ final class EngineTests: XCTestCase {
             produced += 256 * 1.0002
             let due = Int(produced) - (src.buf.count / 2)
             if due > 0 { src.produce(due) }
-            mdsp_render(eng.pointer, &l, &r, 256)
+            syseq_render(eng.pointer, &l, &r, 256)
             if b == 48000 * 20 / 256 { underrunsAfterLock = eng.readMeters(reset: false).underruns }
         }
         let m = eng.readMeters(reset: false)

@@ -1,4 +1,4 @@
-//  Adapted for MobileDSP from ios27-media-device-passthrough by satomasahiro2005
+//  Adapted for SysEQ from ios27-media-device-passthrough by satomasahiro2005
 //  (https://github.com/satomasahiro2005/ios27-media-device-passthrough, MIT-0).
 //  The original Japanese notes are kept: they record what was verified on device.
 

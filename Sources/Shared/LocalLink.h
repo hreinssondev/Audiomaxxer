@@ -1,4 +1,4 @@
-//  Adapted for MobileDSP from ios27-media-device-passthrough by satomasahiro2005
+//  Adapted for SysEQ from ios27-media-device-passthrough by satomasahiro2005
 //  (https://github.com/satomasahiro2005/ios27-media-device-passthrough, MIT-0).
 //  The original Japanese notes are kept: they record what was verified on device.
 
@@ -59,8 +59,8 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)discardFrames:(uint32_t)frames;
 @end
 
-/// MobileDSP: plain C wrappers for the render thread. Signatures match DSPCore's
-/// mdsp_pull_fn / mdsp_avail_fn / mdsp_discard_fn. `ctx` is unused.
+/// SysEQ: plain C wrappers for the render thread. Signatures match DSPCore's
+/// syseq_pull_fn / syseq_avail_fn / syseq_discard_fn. `ctx` is unused.
 uint32_t MDPLinkPull(void *_Nullable ctx, float *_Nullable interleaved, uint32_t frames);
 uint32_t MDPLinkAvailable(void *_Nullable ctx);
 void MDPLinkDiscard(void *_Nullable ctx, uint32_t frames);

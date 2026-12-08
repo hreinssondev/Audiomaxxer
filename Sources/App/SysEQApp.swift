@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct MobileDSPApp: App {
+struct SysEQApp: App {
     @StateObject private var model = AppModel.shared
 
     var body: some Scene {

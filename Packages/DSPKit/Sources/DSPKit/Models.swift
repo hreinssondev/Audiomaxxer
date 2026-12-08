@@ -68,7 +68,7 @@ public struct AutoEqSource: Codable, Hashable, Sendable {
     public var headphone: String
     /// Measurement source, e.g. "oratory1990" or "crinacle on 711".
     public var source: String
-    /// The preamp the file suggests. MobileDSP computes its own, this is informational.
+    /// The preamp the file suggests. SysEQ computes its own, this is informational.
     public var filePreampDB: Double
 
     public init(headphone: String, source: String, filePreampDB: Double) {

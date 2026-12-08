@@ -20,7 +20,7 @@ final class AudioIO: ObservableObject {
 
     static let shared = AudioIO()
 
-    private let log = Logger(subsystem: "com.hreinsson.MobileDSP", category: "audio")
+    private let log = Logger(subsystem: "com.hreinsson.SysEQ", category: "audio")
 
     private var avEngine = AVAudioEngine()
     private var node: AVAudioSourceNode?
@@ -152,7 +152,7 @@ final class AudioIO: ObservableObject {
             if abl.count >= 2,
                let l = abl[0].mData?.assumingMemoryBound(to: Float.self),
                let r = abl[1].mData?.assumingMemoryBound(to: Float.self) {
-                mdsp_render(p, l, r, frameCount)
+                syseq_render(p, l, r, frameCount)
             } else {
                 for b in abl { if let m = b.mData { memset(m, 0, Int(b.mDataByteSize)) } }
             }
@@ -211,7 +211,7 @@ final class AudioIO: ObservableObject {
 
         // If our own output points at the virtual device the audio would loop forever.
         // The virtual device reports transport RemoteStreaming (shows as AirPlay), so match by name.
-        let loop = outs.contains { $0.portName.localizedCaseInsensitiveContains("MobileDSP") }
+        let loop = outs.contains { $0.portName.localizedCaseInsensitiveContains("SysEQ") }
         if loopback != loop {
             loopback = loop
             dsp?.setMuted(loop)

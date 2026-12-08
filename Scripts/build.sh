@@ -12,11 +12,11 @@ DEV_ID="${DEV_ID:-$(xcrun devicectl list devices 2>/dev/null | awk '$NF == "phys
 
 xcodegen generate
 if [ -n "$DEV_ID" ]; then DEST="id=$DEV_ID"; else DEST="generic/platform=iOS"; fi
-xcodebuild -project MobileDSP.xcodeproj -scheme MobileDSP -configuration Debug \
+xcodebuild -project SysEQ.xcodeproj -scheme SysEQ -configuration Debug \
   -destination "$DEST" -allowProvisioningUpdates -derivedDataPath build/dd build \
   | grep -E "error:|errSec|CodeSign failed|BUILD (SUCCEEDED|FAILED)" || true
 
-APP=build/dd/Build/Products/Debug-iphoneos/MobileDSP.app
+APP=build/dd/Build/Products/Debug-iphoneos/SysEQ.app
 [ -d "$APP" ] || { echo "no app built"; exit 1; }
 if [ -n "$DEV_ID" ]; then
   xcrun devicectl device install app --device "$DEV_ID" "$APP" | grep -E "App installed|error" || true

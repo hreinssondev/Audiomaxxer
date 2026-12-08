@@ -19,11 +19,11 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>MobileDSP</string>
+	<string>SysEQ</string>
 	<!-- The app opens a .playAndRecord session so its processed audio goes to the real output
 	     instead of back into the virtual device. It never reads the microphone. -->
 	<key>NSMicrophoneUsageDescription</key>
-	<string>MobileDSP uses the play-and-record audio mode so the processed sound reaches your speaker or headphones. It never records or stores audio.</string>
+	<string>SysEQ uses the play-and-record audio mode so the processed sound reaches your speaker or headphones. It never records or stores audio.</string>
 	<!-- Keeps running in the background (it plays silence while idle), otherwise the
 	     127.0.0.1 listener sleeps and the extension cannot connect. -->
 	<key>UIBackgroundModes</key>

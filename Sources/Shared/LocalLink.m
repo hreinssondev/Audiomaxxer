@@ -1,4 +1,4 @@
-//  Adapted for MobileDSP from ios27-media-device-passthrough by satomasahiro2005
+//  Adapted for SysEQ from ios27-media-device-passthrough by satomasahiro2005
 //  (https://github.com/satomasahiro2005/ios27-media-device-passthrough, MIT-0).
 //  The original Japanese notes are kept: they record what was verified on device.
 
@@ -22,7 +22,7 @@
 static os_log_t MDPLinkLog(void) {
     static os_log_t l;
     static dispatch_once_t once;
-    dispatch_once(&once, ^{ l = os_log_create("com.hreinsson.MobileDSP", "link"); });
+    dispatch_once(&once, ^{ l = os_log_create("com.hreinsson.SysEQ", "link"); });
     return l;
 }
 
@@ -74,7 +74,7 @@ static os_log_t MDPLinkLog(void) {
 - (instancetype)init {
     if ((self = [super init])) {
         _fd = -1;
-        _q = dispatch_queue_create("com.hreinsson.MobileDSP.link.send", DISPATCH_QUEUE_SERIAL);
+        _q = dispatch_queue_create("com.hreinsson.SysEQ.link.send", DISPATCH_QUEUE_SERIAL);
         _ring = calloc(SEND_RING_SAMPLES, sizeof(float));
         // malloc 由来なので先頭は 16 バイト境界。ヘッダ 12 の直後の float 配列も 4 で揃う。
         _txBuf = calloc(1, MDP_LINK_CHUNK_BYTES);
@@ -252,7 +252,7 @@ static os_log_t MDPLinkLog(void) {
     if ((self = [super init])) {
         _listenFd = -1;
         _peerFd = -1;
-        _q = dispatch_queue_create("com.hreinsson.MobileDSP.link.recv", DISPATCH_QUEUE_SERIAL);
+        _q = dispatch_queue_create("com.hreinsson.SysEQ.link.recv", DISPATCH_QUEUE_SERIAL);
         _ring = calloc(RECV_RING_SAMPLES, sizeof(float));
         _rxBuf = calloc(1, RX_BUF_BYTES);
     }
@@ -422,7 +422,7 @@ static os_log_t MDPLinkLog(void) {
 }
 
 - (uint32_t)readInterleaved:(float *)out frames:(uint32_t)frames {
-    // MobileDSP: no re-anchoring here. The engine (DSPCore) decides when to start
+    // SysEQ: no re-anchoring here. The engine (DSPCore) decides when to start
     // reading (it primes to its own target) and trims with -discardFrames:.
     // Only a ring overflow (reader more than the whole ring behind) jumps forward.
     uint64_t w = atomic_load_explicit(&_w, memory_order_acquire);
@@ -448,7 +448,7 @@ static os_log_t MDPLinkLog(void) {
 
 @end
 
-// ---- MobileDSP: C entry points for the render thread (see DSPCore mdsp_set_source) ----
+// ---- SysEQ: C entry points for the render thread (see DSPCore syseq_set_source) ----
 
 uint32_t MDPLinkPull(void *ctx, float *interleaved, uint32_t frames) {
     (void)ctx;

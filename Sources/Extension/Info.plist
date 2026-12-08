@@ -19,7 +19,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>MobileDSP</string>
+	<string>SysEQ</string>
 	<key>EXAppExtensionAttributes</key>
 	<dict>
 		<key>EXExtensionPointIdentifier</key>
@@ -29,9 +29,9 @@
 	<array>
 		<dict>
 			<key>UTTypeIdentifier</key>
-			<string>media-device-protocol.com.hreinsson.mobiledsp</string>
+			<string>media-device-protocol.com.hreinsson.syseq</string>
 			<key>UTTypeDescription</key>
-			<string>MobileDSP</string>
+			<string>SysEQ</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.media-sharing-protocol</string>

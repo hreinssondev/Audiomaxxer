@@ -4,11 +4,11 @@
 <dict>
 	<!-- Must be an array with exactly this one protocol identifier (a bare string stops the
 	     extension from launching). It must match UTTypeIdentifier in Info.plist and
-	     kProtocolID in MobileDSPExtension.swift. Register it in the developer portal:
+	     kProtocolID in SysEQExtension.swift. Register it in the developer portal:
 	     Identifiers > + > Media Device Sharing Extension. -->
 	<key>com.apple.developer.media-device-extension</key>
 	<array>
-		<string>media-device-protocol.com.hreinsson.mobiledsp</string>
+		<string>media-device-protocol.com.hreinsson.syseq</string>
 	</array>
 </dict>
 </plist>

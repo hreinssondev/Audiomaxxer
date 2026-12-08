@@ -9,7 +9,7 @@ final class AppModel: ObservableObject {
 
     static let shared = AppModel()
 
-    private let log = Logger(subsystem: "com.hreinsson.MobileDSP", category: "model")
+    private let log = Logger(subsystem: "com.hreinsson.SysEQ", category: "model")
 
     @Published var profiles: [Profile] { didSet { profilesChanged() } }
     @Published var activeID: UUID { didSet { if oldValue != activeID { profilesChanged(); scheduleSave() } } }

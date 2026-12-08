@@ -10,13 +10,13 @@
       "layers" : [
         {
           "glass" : true,
-          "image-name" : "Nodes.svg",
-          "name" : "Nodes"
+          "image-name" : "Knobs.svg",
+          "name" : "Knobs"
         },
         {
           "glass" : true,
-          "image-name" : "Curve.svg",
-          "name" : "Curve"
+          "image-name" : "Fills.svg",
+          "name" : "Fills"
         }
       ],
       "shadow" : {
@@ -32,8 +32,8 @@
       "layers" : [
         {
           "glass" : false,
-          "image-name" : "Grid.svg",
-          "name" : "Grid"
+          "image-name" : "Tracks.svg",
+          "name" : "Tracks"
         }
       ],
       "shadow" : {

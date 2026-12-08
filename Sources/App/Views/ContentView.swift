@@ -246,10 +246,10 @@ struct LayerTabs: View {
         }
     }
 
-    /// The AutoEq tab sits left-most; the rest keep their order (main parametric first).
+    /// The layers in order (main parametric first), then the AutoEq tab right-most.
     private var tabOrder: [EQLayer] {
         let layers = model.active.layers
-        return layers.filter { $0.kind == .autoEq } + layers.filter { $0.kind != .autoEq }
+        return layers.filter { $0.kind != .autoEq } + layers.filter { $0.kind == .autoEq }
     }
 
     private func tab(_ l: EQLayer, isMain: Bool) -> some View {

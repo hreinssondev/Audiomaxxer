@@ -15,7 +15,7 @@ and then plays on your speaker, AirPods or USB DAC.
   shelf, or low or high pass filter. Fine controls below the graph, and up to 16 bands.
 - **Layers as tabs**: add more EQs as tabs: another parametric EQ, or a **10-band** (one
   octave) or **32-band** (a third of an octave, 20 Hz–20 kHz) graphic EQ. AutoEq has its
-  own tab, left-most. Everything adds up for the output. The graph shows the selected
+  own tab, right-most. Everything adds up for the output. The graph shows the selected
   layer and, dashed, all layers together. Each layer has its own on/off switch, and there
   is a global power button for A/B comparison. Up to 8 layers per profile.
 - **Graphic EQs**: draw across the graph to set the bands, or use the faders. ±12 dB in

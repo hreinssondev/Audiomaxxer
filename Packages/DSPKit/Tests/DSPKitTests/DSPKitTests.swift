@@ -1,0 +1,253 @@
+import DSPCore
+@testable import DSPKit
+import XCTest
+
+final class BiquadTests: XCTestCase {
+    func testPeakGainAtCentre() {
+        let c = BiquadCoefficients.design(.peak, frequency: 1000, gainDB: 6, q: 1.41, sampleRate: 48000)
+        XCTAssertEqual(c.magnitudeDB(at: 1000, sampleRate: 48000), 6, accuracy: 0.01)
+        XCTAssertEqual(c.magnitudeDB(at: 20, sampleRate: 48000), 0, accuracy: 0.05)
+    }
+
+    func testShelves() {
+        let ls = BiquadCoefficients.design(.lowShelf, frequency: 105, gainDB: 6.5, q: 0.7, sampleRate: 48000)
+        XCTAssertEqual(ls.magnitudeDB(at: 15, sampleRate: 48000), 6.5, accuracy: 0.15)
+        XCTAssertEqual(ls.magnitudeDB(at: 105, sampleRate: 48000), 3.25, accuracy: 0.1)
+        XCTAssertEqual(ls.magnitudeDB(at: 5000, sampleRate: 48000), 0, accuracy: 0.05)
+        let hs = BiquadCoefficients.design(.highShelf, frequency: 10000, gainDB: -3, q: 0.7, sampleRate: 48000)
+        XCTAssertEqual(hs.magnitudeDB(at: 20000, sampleRate: 48000), -3, accuracy: 0.3)
+    }
+
+    func testCurvePeak() {
+        let bands = [EQBand(type: .peak, frequency: 3000, gain: 5, q: 4),
+                     EQBand(type: .peak, frequency: 100, gain: -3, q: 1)]
+        XCTAssertEqual(EQCurve(bands: bands, sampleRate: 48000).peakDB, 5, accuracy: 0.05)
+        XCTAssertEqual(EQCurve(bands: [], sampleRate: 48000).peakDB, 0)
+    }
+}
+
+final class AutoEqTests: XCTestCase {
+    let hd600 = """
+    Preamp: -6.3 dB
+    Filter 1: ON LSC Fc 105 Hz Gain 6.5 dB Q 0.70
+    Filter 2: ON PK Fc 125 Hz Gain -2.7 dB Q 0.55
+    Filter 3: ON PK Fc 8445 Hz Gain 3.3 dB Q 1.61
+    Filter 4: ON PK Fc 522 Hz Gain 0.7 dB Q 1.02
+    Filter 5: ON PK Fc 1298 Hz Gain -1.2 dB Q 2.14
+    Filter 6: ON HSC Fc 10000 Hz Gain -3.1 dB Q 0.70
+    Filter 7: ON PK Fc 3158 Hz Gain -1.8 dB Q 3.67
+    Filter 8: ON PK Fc 2166 Hz Gain 0.9 dB Q 3.32
+    Filter 9: ON PK Fc 6639 Hz Gain 2.2 dB Q 5.82
+    Filter 10: ON PK Fc 5433 Hz Gain -1.2 dB Q 5.70
+    """
+
+    func testParseParametric() {
+        let (pre, bands) = AutoEq.parseParametric(hd600)
+        XCTAssertEqual(pre, -6.3)
+        XCTAssertEqual(bands.count, 10)
+        XCTAssertEqual(bands[0].type, .lowShelf)
+        XCTAssertEqual(bands[5].type, .highShelf)
+        XCTAssertEqual(bands[8].q, 5.82)
+        // AutoEq's own preamp is the curve's peak (rounded) — ours should agree closely.
+        let peak = EQCurve(bands: bands, sampleRate: 48000).peakDB
+        XCTAssertEqual(peak, 6.3, accuracy: 0.4)
+    }
+
+    func testParseIndex() {
+        let text = """
+        # Index
+        - [Sennheiser HD 600](./oratory1990/over-ear/Sennheiser%20HD%20600) by oratory1990
+        - [AAW x Custom Art Project 4+2 (bass filter)](./crinacle/711%20in-ear/AAW%20x%20Custom%20Art%20Project%204+2%20(bass%20filter)) by crinacle on 711
+        """
+        let e = AutoEq.parseIndex(text)
+        XCTAssertEqual(e.count, 2)
+        XCTAssertEqual(e[0].name, "Sennheiser HD 600")
+        XCTAssertEqual(e[0].source, "oratory1990")
+        XCTAssertEqual(e[0].parametricURL?.absoluteString,
+                       "https://raw.githubusercontent.com/jaakkopasanen/AutoEq/master/results/oratory1990/over-ear/Sennheiser%20HD%20600/Sennheiser%20HD%20600%20ParametricEQ.txt")
+        XCTAssertEqual(e[1].name, "AAW x Custom Art Project 4+2 (bass filter)")
+        XCTAssertEqual(e[1].source, "crinacle on 711")
+        XCTAssertTrue(e[1].path.hasSuffix("(bass%20filter)"))
+        XCTAssertEqual(AutoEq.search(e, query: "hd 600").map(\.name), ["Sennheiser HD 600"])
+    }
+
+    func testProfileLayering() {
+        var p = Profile(name: "x")
+        p.autoEq = AutoEqLayer(headphone: "HD 600", source: "o", bands: AutoEq.parseParametric(hd600).bands, filePreampDB: -6.3)
+        p.graphic.gains[0] = 3
+        p.parametric.bands = [EQBand(type: .peak, frequency: 1000, gain: 2, q: 1)]
+        XCTAssertEqual(p.activeBands.count, 12)
+        p.autoEq?.enabled = false
+        XCTAssertEqual(p.activeBands.count, 2)
+        p.graphic.enabled = false
+        p.parametric.enabled = false
+        p.autoEq?.enabled = true
+        XCTAssertEqual(p.activeBands.count, 10)
+    }
+}
+
+final class EngineTests: XCTestCase {
+    func sine(_ f: Double, amp: Float, n: Int, sr: Double) -> [Float] {
+        (0..<n).map { amp * Float(sin(2 * .pi * f * Double($0) / sr)) }
+    }
+
+    func peak(_ x: ArraySlice<Float>) -> Float { x.reduce(0) { max($0, abs($1)) } }
+
+    func testFiltersGainAndFade() {
+        let eng = DSPEngine(outputRate: 48000)!
+        eng.apply(bands: [EQBand(type: .peak, frequency: 1000, gain: 6, q: 1)], preampDB: -2, limiter: false)
+        var l = sine(1000, amp: 0.25, n: 48000, sr: 48000), r = l
+        mdsp_process(eng.pointer, &l, &r, UInt32(l.count))
+        // +6 dB filter, −2 dB preamp => +4 dB
+        XCTAssertEqual(Double(peak(l[24000...])), 0.25 * pow(10, 4.0 / 20), accuracy: 0.003)
+        let m = eng.readMeters()
+        XCTAssertEqual(m.eqPeakDB, 20 * log10(0.5), accuracy: 0.1)
+    }
+
+    func testLimiterHoldsCeiling() {
+        let eng = DSPEngine(outputRate: 48000)!
+        eng.apply(bands: [], preampDB: 0, limiter: true, ceilingDB: -0.3)
+        var l = sine(200, amp: 2.0, n: 48000, sr: 48000), r = l
+        // Sharp transient too.
+        l[30000] = 4; r[30000] = -4
+        mdsp_process(eng.pointer, &l, &r, UInt32(l.count))
+        let ceiling = Float(pow(10, -0.3 / 20))
+        XCTAssertLessThanOrEqual(peak(l[1500...]), ceiling + 1e-4)
+        XCTAssertLessThanOrEqual(peak(r[1500...]), ceiling + 1e-4)
+        XCTAssertGreaterThan(eng.readMeters().limiterReductionDB, 6)
+    }
+
+    func testResamplerIdentityAndRate() {
+        // 48k -> 48k: amplitude preserved
+        do {
+            let rs = mdsp_resampler_create(48000, 48000, 8192)!
+            defer { mdsp_resampler_destroy(rs) }
+            let x = sine(1000, amp: 0.5, n: 48000, sr: 48000)
+            var inter = [Float](repeating: 0, count: x.count * 2)
+            for i in x.indices { inter[2 * i] = x[i]; inter[2 * i + 1] = x[i] }
+            var outL = [Float](), outR = [Float]()
+            var off = 0
+            while outL.count < 40000 {
+                let need = Int(mdsp_resampler_needed(rs, 512, 1.0))
+                inter.withUnsafeBufferPointer { mdsp_resampler_push(rs, $0.baseAddress! + off * 2, UInt32(need)) }
+                off += need
+                var l = [Float](repeating: 0, count: 512), r = l
+                mdsp_resampler_pull(rs, &l, &r, 512, 1.0)
+                outL += l; outR += r
+            }
+            XCTAssertEqual(Double(peak(outL[2000...])), 0.5, accuracy: 0.001)
+        }
+        // 48k -> 44.1k: 1 kHz stays 1 kHz (count zero crossings over one second of output)
+        do {
+            let rs = mdsp_resampler_create(48000, 44100, 8192)!
+            defer { mdsp_resampler_destroy(rs) }
+            let x = sine(1000, amp: 0.5, n: 96000, sr: 48000)
+            var inter = [Float](repeating: 0, count: x.count * 2)
+            for i in x.indices { inter[2 * i] = x[i]; inter[2 * i + 1] = x[i] }
+            var out = [Float]()
+            var off = 0
+            let ratio = 48000.0 / 44100.0
+            while out.count < 44100 + 1000 {
+                let need = Int(mdsp_resampler_needed(rs, 441, ratio))
+                inter.withUnsafeBufferPointer { mdsp_resampler_push(rs, $0.baseAddress! + off * 2, UInt32(need)) }
+                off += need
+                var l = [Float](repeating: 0, count: 441), r = l
+                mdsp_resampler_pull(rs, &l, &r, 441, ratio)
+                out += l
+            }
+            let seg = out[1000..<(1000 + 44100)]
+            var crossings = 0
+            var prev = seg.first!
+            for v in seg.dropFirst() { if (prev < 0) != (v < 0) { crossings += 1 }; prev = v }
+            XCTAssertEqual(crossings, 2000, accuracy: 2)
+            XCTAssertEqual(Double(peak(seg)), 0.5, accuracy: 0.002)
+        }
+    }
+
+    /// Source running 200 ppm fast relative to the output: the engine must lock on
+    /// without underruns and keep the buffer near its target.
+    func testDriftLock() {
+        final class Src {
+            var buf = [Float](), r = 0, phase = 0.0
+            func produce(_ frames: Int) {
+                for _ in 0..<frames {
+                    let v = Float(0.3 * sin(phase)); phase += 2 * .pi * 440 / 48000
+                    buf.append(v); buf.append(v)
+                }
+            }
+            var available: Int { (buf.count - r) / 2 }
+        }
+        let src = Src()
+        let ctx = Unmanaged.passUnretained(src).toOpaque()
+        let eng = DSPEngine(outputRate: 48000)!
+        mdsp_set_source(eng.pointer, { c, out, frames in
+            let s = Unmanaged<Src>.fromOpaque(c!).takeUnretainedValue()
+            let n = min(Int(frames), s.available)
+            for i in 0..<(n * 2) { out![i] = s.buf[s.r + i] }
+            for i in (n * 2)..<(Int(frames) * 2) { out![i] = 0 }
+            s.r += n * 2
+            return UInt32(n)
+        }, { c in
+            UInt32(Unmanaged<Src>.fromOpaque(c!).takeUnretainedValue().available)
+        }, { c, frames in
+            let s = Unmanaged<Src>.fromOpaque(c!).takeUnretainedValue()
+            s.r = min(s.buf.count, s.r + Int(frames) * 2)
+        }, ctx)
+        eng.apply(bands: [], preampDB: 0, limiter: false)
+
+        var produced = 0.0
+        var l = [Float](repeating: 0, count: 256), r = l
+        let blocks = 48000 * 120 / 256  // two minutes
+        var underrunsAfterLock: UInt32 = 0
+        for b in 0..<blocks {
+            produced += 256 * 1.0002
+            let due = Int(produced) - (src.buf.count / 2)
+            if due > 0 { src.produce(due) }
+            mdsp_render(eng.pointer, &l, &r, 256)
+            if b == 48000 * 20 / 256 { underrunsAfterLock = eng.readMeters(reset: false).underruns }
+        }
+        let m = eng.readMeters(reset: false)
+        XCTAssertTrue(m.receiving)
+        XCTAssertEqual(m.underruns, underrunsAfterLock, "no underruns once locked")
+        XCTAssertEqual(m.driftPPM, 200, accuracy: 60)
+        XCTAssertEqual(m.bufferedMs, m.targetMs, accuracy: 15)
+    }
+}
+
+final class AutoPreampTests: XCTestCase {
+    func testStartsSafeAndLearns() {
+        var a = AdaptivePreamp(curvePeakDB: 8)
+        XCTAssertEqual(a.appliedDB, -8)
+        // Loud music whose EQ'd peaks only reach +2 dBFS.
+        for _ in 0..<(10 * 600) { a.update(eqPeakDB: 2, inputPeakDB: -1, dt: 0.1) }  // 10 min
+        XCTAssertEqual(a.learnedPeakDB, 2, accuracy: 0.01)
+        XCTAssertEqual(a.appliedDB, -2.5, accuracy: 0.01)
+    }
+
+    func testDropsInstantlyRisesSlowly() {
+        var a = AdaptivePreamp(curvePeakDB: 8)
+        for _ in 0..<(10 * 600) { a.update(eqPeakDB: 1, inputPeakDB: -1, dt: 0.1) }
+        XCTAssertEqual(a.appliedDB, -1.5, accuracy: 0.01)
+        a.update(eqPeakDB: 5, inputPeakDB: -0.5, dt: 0.1)
+        XCTAssertEqual(a.appliedDB, -5.5, accuracy: 0.01)
+        // Quiet passage: no decay, so no rise.
+        for _ in 0..<(10 * 300) { a.update(eqPeakDB: -15, inputPeakDB: -20, dt: 0.1) }
+        XCTAssertEqual(a.appliedDB, -5.5, accuracy: 0.01)
+    }
+
+    func testRisesInGap() {
+        var a = AdaptivePreamp(curvePeakDB: 6)
+        a.curveChanged(to: 2)  // EQ made flatter
+        XCTAssertEqual(a.appliedDB, -2, accuracy: 0.01)
+        a.curveChanged(to: 6)
+        XCTAssertEqual(a.appliedDB, -6, accuracy: 0.01)
+    }
+
+    func testNeverAboveZeroOrBelowSafe() {
+        var a = AdaptivePreamp(curvePeakDB: -2)  // pure cuts
+        XCTAssertEqual(a.appliedDB, 0)
+        a.update(eqPeakDB: 3, inputPeakDB: 3, dt: 0.1)  // hot source
+        XCTAssertLessThanOrEqual(a.appliedDB, 0)
+        XCTAssertGreaterThanOrEqual(a.appliedDB, a.safeDB)
+    }
+}

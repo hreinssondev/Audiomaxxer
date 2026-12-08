@@ -1,0 +1,8 @@
+.DS_Store
+build/
+out/
+.reference/
+xcuserdata/
+*.xcuserstate
+.swiftpm/
+Packages/DSPKit/.build/

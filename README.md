@@ -1,0 +1,104 @@
+# MobileDSP
+
+A system-wide equalizer for iPhone and iPad, using the **Media Device Extension**
+API in iOS 27.
+
+MobileDSP shows up as an audio output in Control Center. Choose it, and the audio
+from any app (Apple Music, Spotify, Tidal, podcasts…) runs through MobileDSP's EQ
+and then plays on your speaker, AirPods or USB DAC.
+
+## Features
+
+- **AutoEq**: search more than 8,000 headphone corrections from
+  [AutoEq](https://github.com/jaakkopasanen/AutoEq) (oratory1990, crinacle, Rtings…).
+  The catalogue is downloaded on first use and cached.
+- **Parametric EQ**: peak, shelf and pass filters, with frequency, gain and Q per band.
+  You can import Equalizer APO / `ParametricEQ.txt` text.
+- **Graphic EQ**: 10 octave bands, ±12 dB.
+- **Layers**: AutoEq, parametric and graphic EQ add up. Use AutoEq on its own, or put
+  your own adjustments on top. Each layer has its own on/off switch, and there is a
+  global EQ switch for A/B comparison.
+- **Preamp**: set it by hand, or leave it on Auto (see below). A lookahead limiter
+  (−0.3 dBFS) is the safety net.
+- **Profiles per output**: pin a profile to your AirPods or DAC, and MobileDSP
+  switches to it when that output connects.
+
+## Automatic preamp
+
+- **Safe** reserves the full boost of the EQ curve. A +8 dB bass shelf costs 8 dB of
+  level on everything. Nothing can clip.
+- **Adaptive** (the default) measures what your music actually does through this EQ.
+  Real music is rarely at full scale exactly where the curve peaks, so it usually
+  needs far less headroom than Safe reserves.
+  - It starts at the Safe value and remembers the highest level the EQ'd signal has
+    reached.
+  - It gets louder again only while loud material (input peaks above −6 dBFS) plays
+    without hitting that level, and only after a 60-second hold. Then it relaxes by
+    1 dB per minute. Quiet tracks never wear the headroom down.
+  - When more headroom is needed, it lowers the level immediately; the lookahead
+    limiter catches the peaks just before that. It raises the level only at 0.1 dB/s,
+    or in a gap between tracks, so you don't hear it pump.
+  - When you change the EQ, the learned level shifts by the change in the curve's
+    peak. What it learned is kept per profile.
+
+## How it works
+
+```
+any app ──► "MobileDSP" output (Media Device Extension)
+               │  AudioServerPlugIn: system mix at 48 kHz, float32 stereo
+               ▼
+            TCP 127.0.0.1:47231 (the extension may connect out, but may not listen)
+               ▼
+MobileDSP app ── jitter buffer + drift-correcting windowed-sinc resampler
+               ── biquad cascade (AutoEq → parametric → graphic, crossfaded on change)
+               ── preamp ── lookahead limiter ──► AVAudioEngine ──► speaker / AirPods / DAC
+```
+
+- The extension can't play audio itself, so the app does it. The app runs in the
+  background with the `audio` background mode and plays silence while idle, so its
+  listener is always reachable.
+- The virtual device and the real output run on different clocks. The resampler
+  follows the buffer level, a few ppm at a time, so there are no periodic dropouts.
+  It also converts 48 kHz to the output's rate (44.1, 96 kHz…).
+- The realtime path (`Packages/DSPKit/Sources/DSPCore`) is plain C: no allocation, no
+  locks. Parameters reach it through a lock-free triple buffer.
+
+## Limitations
+
+- Requires iOS 27 and a real device; the simulator has no media device extensions.
+- Audio is resampled to 48 kHz, so playback is not bit-perfect.
+- After a reboot, choose MobileDSP in the output picker again.
+- Apps that show video (YouTube, Spotify Canvas) may refuse the output or drop it.
+  Turn Canvas off in Spotify.
+- If the app isn't running, iOS returns to the previous output after a few seconds.
+- The volume buttons work as usual; they set your headphones' or speaker's volume.
+
+## Building
+
+Needs Xcode 27 and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+
+```sh
+bash Scripts/build.sh          # xcodegen + build + install on the connected iPhone
+cd Packages/DSPKit && swift test   # DSP unit tests (run on the Mac)
+```
+
+To build under your own team, change `DEVELOPMENT_TEAM` and the bundle IDs in
+`project.yml`. Change the protocol identifier `media-device-protocol.com.hreinsson.mobiledsp`
+in three places together: `Sources/Extension/Extension.entitlements`, the
+`UTExportedTypeDeclarations` in `Sources/Extension/Info.plist`, and `kProtocolID` in
+`MobileDSPExtension.swift`. Choose the `UTTypeDescription` once and don't change it:
+iOS caches it, and a changed value stops working until the device reboots.
+
+## Credits
+
+- Extension, AudioServerPlugIn driver and local link are adapted from
+  [ios27-media-device-passthrough](https://github.com/satomasahiro2005/ios27-media-device-passthrough)
+  by satomasahiro2005 (MIT-0). Its device-verified notes (in Japanese) are kept in
+  the source.
+- Inspired by [EffectDeck](https://github.com/satomasahiro2005/effectdeck).
+- Headphone data: [AutoEq](https://github.com/jaakkopasanen/AutoEq) by Jaakko Pasanen
+  (MIT), fetched at runtime.
+
+## License
+
+MIT

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Must be an array with exactly this one protocol identifier (a bare string stops the
+	     extension from launching). It must match UTTypeIdentifier in Info.plist and
+	     kProtocolID in MobileDSPExtension.swift. Register it in the developer portal:
+	     Identifiers > + > Media Device Sharing Extension. -->
+	<key>com.apple.developer.media-device-extension</key>
+	<array>
+		<string>media-device-protocol.com.hreinsson.mobiledsp</string>
+	</array>
+</dict>
+</plist>

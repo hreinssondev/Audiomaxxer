@@ -1,0 +1,82 @@
+# MobileDSP — system-wide EQ for iOS 27 (Media Device Extension)
+#
+#   xcodegen generate
+#
+# The .xcodeproj is generated from this file; edit this, not the project.
+
+name: MobileDSP
+options:
+  bundleIdPrefix: com.hreinsson
+  deploymentTarget:
+    iOS: "27.0"
+  createIntermediateGroups: true
+
+packages:
+  DSPKit:
+    path: Packages/DSPKit
+
+settings:
+  base:
+    DEVELOPMENT_TEAM: 8FB39RNRQQ
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "5.0"
+    CLANG_ENABLE_OBJC_ARC: YES
+    TARGETED_DEVICE_FAMILY: "1,2"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+
+targets:
+
+  # The app: owns the 127.0.0.1 listener, runs the DSP and plays to the real output.
+  MobileDSP:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources/App
+      - path: Sources/Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.hreinsson.MobileDSP
+        PRODUCT_NAME: MobileDSP
+        INFOPLIST_FILE: Sources/App/Info.plist
+        # Key present with an EMPTY array: a non-empty value breaks the app's audio session.
+        CODE_SIGN_ENTITLEMENTS: Sources/App/App.entitlements
+        SWIFT_OBJC_BRIDGING_HEADER: Sources/App/App-Bridging-Header.h
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    dependencies:
+      - package: DSPKit
+      - sdk: AVFoundation.framework
+      - target: MobileDSPExtension
+        embed: true
+        codeSign: true
+
+  # The Media Device Extension: appears in the route picker, publishes an AudioServerPlugIn
+  # and forwards the system audio it receives to the app over TCP.
+  MobileDSPExtension:
+    type: extensionkit-extension
+    platform: iOS
+    sources:
+      - path: Sources/Extension
+      - path: Sources/Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.hreinsson.MobileDSP.Extension
+        PRODUCT_NAME: MobileDSPExtension
+        INFOPLIST_FILE: Sources/Extension/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Sources/Extension/Extension.entitlements
+        SWIFT_OBJC_BRIDGING_HEADER: Sources/Extension/Extension-Bridging-Header.h
+    dependencies:
+      - sdk: MediaDevice.framework
+      - sdk: CoreAudio.framework
+      - sdk: AudioToolbox.framework
+      - sdk: AVFoundation.framework
+      - sdk: Network.framework
+      - sdk: ExtensionFoundation.framework
+
+schemes:
+  MobileDSP:
+    build:
+      targets:
+        MobileDSP: all
+    run:
+      config: Debug

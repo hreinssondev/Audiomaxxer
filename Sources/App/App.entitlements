@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Key present but EMPTY. A non-empty value here makes every AVAudioSession category
+	     fail for the app ('!pla'); the protocol id belongs to the extension only. The empty
+	     array is what App Store validation (ITMS-91183) expects on the containing app. -->
+	<key>com.apple.developer.media-device-extension</key>
+	<array/>
+</dict>
+</plist>

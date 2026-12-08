@@ -97,7 +97,22 @@ struct ContentView: View {
 
     private var header: some View {
         HStack(alignment: .center, spacing: 10) {
-            VStack(alignment: .leading, spacing: 3) {
+            StatusLine { sheet = .outputGuide }
+            Spacer(minLength: 8)
+            Button {
+                model.bypass.toggle()
+            } label: {
+                Image(systemName: "power")
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(model.bypass ? Color.secondary : Color.black)
+                    .frame(width: 42, height: 42)
+                    .background(Circle().fill(model.bypass ? Theme.panel : Theme.accent))
+                    .shadow(color: model.bypass ? .clear : Theme.accent.opacity(0.5), radius: 8)
+            }
+            .buttonStyle(.plain)
+            .sensoryFeedback(.impact(weight: .medium), trigger: model.bypass)
+            .accessibilityLabel(model.bypass ? "EQ off" : "EQ on")
+            Menu {
                 Menu {
                     Picker("Group", selection: $model.activeID) {
                         ForEach(model.profiles) { Text($0.name).tag($0.id) }
@@ -115,30 +130,8 @@ struct ContentView: View {
                         }
                     }
                 } label: {
-                    HStack(spacing: 6) {
-                        Text(model.active.name).font(.title2.weight(.bold)).lineLimit(1)
-                        Image(systemName: "chevron.down").font(.footnote.weight(.bold)).foregroundStyle(.secondary)
-                    }
-                    .foregroundStyle(.primary)
+                    Label { Text("Groups"); Text(model.active.name) } icon: { Image(systemName: "square.stack") }
                 }
-                StatusLine { sheet = .outputGuide }
-            }
-            Spacer(minLength: 8)
-            Button {
-                model.bypass.toggle()
-            } label: {
-                Image(systemName: "power")
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(model.bypass ? Color.secondary : Color.black)
-                    .frame(width: 42, height: 42)
-                    .background(Circle().fill(model.bypass ? Theme.panel : Theme.accent))
-                    .shadow(color: model.bypass ? .clear : Theme.accent.opacity(0.5), radius: 8)
-            }
-            .buttonStyle(.plain)
-            .sensoryFeedback(.impact(weight: .medium), trigger: model.bypass)
-            .accessibilityLabel(model.bypass ? "EQ off" : "EQ on")
-            Menu {
-                Button("Groups", systemImage: "square.stack") { sheet = .profiles }
                 Button("Diagnostics", systemImage: "waveform.path.ecg") { sheet = .diagnostics }
                 Button("Setup", systemImage: "questionmark.circle") { sheet = .setup }
                 Divider()
@@ -445,6 +438,6 @@ struct StatusLine: View {
         if !io.running { return io.status }
         if receiving { return "Processing · \(io.routeName)" }
         if io.extensionConnected { return "Waiting for audio · \(io.routeName)" }
-        return "Not selected as output"
+        return "Currently not selected as output"
     }
 }

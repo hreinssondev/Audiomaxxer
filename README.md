@@ -31,7 +31,7 @@ and then plays on your speaker, AirPods or USB DAC.
 - **Import** (in the ⋯ menu) Equalizer APO / `ParametricEQ.txt` text into the parametric EQ.
 - **Preamp**: set it by hand, or leave it on Auto (see below). A lookahead limiter
   (−0.3 dBFS) is the safety net.
-- **Groups per output**: in the group menu, pin a group to your AirPods or DAC, and
+- **Groups per output**: in ⋯ → Groups, pin a group to your AirPods or DAC, and
   SoundMaXXer switches to it when that output connects.
 
 ## Automatic preamp

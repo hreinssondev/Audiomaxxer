@@ -3,7 +3,7 @@
 //  Render path, all at the output device's sample rate:
 //
 //    link (48 kHz, interleaved) ─► jitter buffer + drift-correcting sinc resampler
-//      ─► biquad cascade (crossfaded on every change) ─► preamp gain
+//      ─► biquad cascade + BS2B crossfeed (crossfaded on every change) ─► preamp gain
 //      ─► bass limiter (120 Hz crossover; the bass band limited slowly on its own)
 //      ─► lookahead limiter
 //
@@ -34,6 +34,9 @@ typedef struct {
     float ceiling;                           ///< limiter ceiling, linear
     int32_t bassLimiter;                     ///< 1 = bass limiter on (independent of `limiter`)
     float bassCeiling;                       ///< bass band ceiling, linear
+    int32_t crossfeed;                       ///< 1 = BS2B crossfeed on, after the filters
+    float crossfeedHz;                       ///< crossfeed lowpass cut-off, Hz (300–2000)
+    float crossfeedDB;                       ///< crossfeed level, dB (1–15)
 } amx_params;
 
 typedef struct {

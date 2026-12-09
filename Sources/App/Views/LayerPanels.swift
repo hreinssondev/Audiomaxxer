@@ -470,3 +470,53 @@ struct ImportSheet: View {
         }
     }
 }
+
+/// BS2B crossfeed, set up like the Luxsin X8's in EQmaster: a switch and one of three types.
+struct CrossfeedPanel: View {
+    @Binding var layer: EQLayer
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Toggle(isOn: $layer.enabled) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Crossfeed").font(.subheadline)
+                    Text("Feeds some of each channel to the other ear, as speakers do")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .tint(Theme.accent)
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("TYPE").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                ForEach(CrossfeedPreset.allCases, id: \.self) { p in
+                    let sel = p == layer.crossfeedPreset
+                    Button { layer.crossfeedPreset = p } label: {
+                        HStack {
+                            Text(p.label).font(.subheadline)
+                            Spacer()
+                            if sel { Image(systemName: "checkmark").font(.subheadline.weight(.semibold)) }
+                        }
+                        .foregroundStyle(sel ? Theme.accent : .primary)
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 44)
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(sel ? Theme.accent.opacity(0.16) : Color.white.opacity(0.04)))
+                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .stroke(sel ? Theme.accent.opacity(0.6) : .clear, lineWidth: 1))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(sel ? .isSelected : [])
+                }
+            }
+            // As in EQmaster: the type can be chosen while crossfeed is on.
+            .disabled(!layer.enabled)
+            .opacity(layer.enabled ? 1 : 0.45)
+            .sensoryFeedback(.selection, trigger: layer.crossfeedPreset)
+
+            Text("BS2B: the other channel's bass reaches each ear, lowered by the level shown and rolled off above the cut-off frequency. Relax is the strongest.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .card(padding: 16)
+    }
+}

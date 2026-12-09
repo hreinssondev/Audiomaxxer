@@ -183,6 +183,71 @@ void amx_resampler_pull(amx_resampler *rs, float *outL, float *outR, uint32_t ou
 }
 
 // ---------------------------------------------------------------------------
+// BS2B crossfeed (Bauer stereophonic-to-binaural, after libbs2b by Boris Mikhaylov, MIT).
+// Each ear gets its own channel through a gentle high-boost plus the other channel through
+// a first-order lowpass, `level` dB lower in the bass; then the whole is scaled so a mono
+// signal keeps its bass level.
+// ---------------------------------------------------------------------------
+
+typedef struct {
+    int32_t on;
+    double a0_lo, b1_lo;          // lowpass: crossfeed path
+    double a0_hi, a1_hi, b1_hi;   // high-boost: direct path
+    double gain;
+    double lo[2], hi[2], asis[2]; // state per channel
+} crossfeed_t;
+
+static void crossfeed_setup(crossfeed_t *x, int on, double sr, double fcut, double level) {
+    x->on = on;
+    if (!on) return;
+    if (!(fcut >= 300 && fcut <= 2000)) fcut = 700;
+    if (!(level >= 1 && level <= 15)) level = 4.5;
+    const double GB_lo = level * -5.0 / 6.0 - 3.0;  // lowpass gain, dB
+    const double GB_hi = level / 6.0 - 3.0;         // high-boost gain, dB (0 dB is the highs)
+    const double G_lo = pow(10, GB_lo / 20.0);
+    const double G_hi = 1.0 - pow(10, GB_hi / 20.0);
+    const double Fc_hi = fcut * pow(2.0, (GB_lo - 20.0 * log10(G_hi)) / 12.0);
+
+    double k = exp(-2.0 * M_PI * fcut / sr);
+    x->b1_lo = k;
+    x->a0_lo = G_lo * (1.0 - k);
+    k = exp(-2.0 * M_PI * Fc_hi / sr);
+    x->b1_hi = k;
+    x->a0_hi = 1.0 - G_hi * (1.0 - k);
+    x->a1_hi = -k;
+    x->gain = 1.0 / (1.0 - G_hi + G_lo);
+}
+
+static void crossfeed_reset(crossfeed_t *x) {
+    memset(x->lo, 0, sizeof(x->lo));
+    memset(x->hi, 0, sizeof(x->hi));
+    memset(x->asis, 0, sizeof(x->asis));
+}
+
+static void crossfeed_run(crossfeed_t *x, float *l, float *r, uint32_t n) {
+    if (!x->on) return;
+    double lo0 = x->lo[0], lo1 = x->lo[1], hi0 = x->hi[0], hi1 = x->hi[1];
+    double as0 = x->asis[0], as1 = x->asis[1];
+    for (uint32_t i = 0; i < n; i++) {
+        const double s0 = l[i], s1 = r[i];
+        lo0 = x->a0_lo * s0 + x->b1_lo * lo0;
+        lo1 = x->a0_lo * s1 + x->b1_lo * lo1;
+        hi0 = x->a0_hi * s0 + x->a1_hi * as0 + x->b1_hi * hi0;
+        hi1 = x->a0_hi * s1 + x->a1_hi * as1 + x->b1_hi * hi1;
+        as0 = s0;
+        as1 = s1;
+        l[i] = (float)((hi0 + lo1) * x->gain);
+        r[i] = (float)((hi1 + lo0) * x->gain);
+    }
+    // Flush denormals / recover from any instability.
+    double *st[6] = { &lo0, &lo1, &hi0, &hi1, &as0, &as1 };
+    for (int k = 0; k < 6; k++)
+        if (!isfinite(*st[k]) || fabs(*st[k]) < 1e-30) *st[k] = 0;
+    x->lo[0] = lo0; x->lo[1] = lo1; x->hi[0] = hi0; x->hi[1] = hi1;
+    x->asis[0] = as0; x->asis[1] = as1;
+}
+
+// ---------------------------------------------------------------------------
 // Filter chain
 // ---------------------------------------------------------------------------
 
@@ -196,6 +261,7 @@ typedef struct {
     float ceiling;
     int32_t bassLimiter;
     float bassCeiling;
+    crossfeed_t xf;
 } chain_t;
 
 #define BASS_CEILING_DEFAULT 0.794f  // -2 dBFS
@@ -236,6 +302,7 @@ static void chain_run(chain_t *c, const float *inL, const float *inR, float *out
             c->z2[s][ch] = z2;
         }
     }
+    crossfeed_run(&c->xf, outL, outR, n);
 }
 
 // ---------------------------------------------------------------------------
@@ -604,6 +671,15 @@ static void take_params(amx_engine *e) {
     b->ceiling = p->ceiling;
     b->bassLimiter = p->bassLimiter;
     b->bassCeiling = p->bassCeiling;
+    crossfeed_setup(&b->xf, p->crossfeed, e->outRate, p->crossfeedHz, p->crossfeedDB);
+    // Carry the running crossfeed on; one switched on fades in from silence.
+    if (e->a.xf.on) {
+        memcpy(b->xf.lo, e->a.xf.lo, sizeof(b->xf.lo));
+        memcpy(b->xf.hi, e->a.xf.hi, sizeof(b->xf.hi));
+        memcpy(b->xf.asis, e->a.xf.asis, sizeof(b->xf.asis));
+    } else {
+        crossfeed_reset(&b->xf);
+    }
     e->fading = 1;
     e->fadePos = 0;
 }

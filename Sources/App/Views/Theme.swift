@@ -26,6 +26,7 @@ enum Theme {
         case .parametric: "point.topleft.down.to.point.bottomright.curvepath"
         case .graphic10, .graphic32: "slider.vertical.3"
         case .autoEq: "headphones"
+        case .crossfeed: "arrow.left.arrow.right"
         }
     }
 }

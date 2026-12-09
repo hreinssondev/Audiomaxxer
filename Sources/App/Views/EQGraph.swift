@@ -263,7 +263,7 @@ struct EQGraph: View {
             selectedBand = i
             readout = bandReadout(i)
             return .band(index: i, startFrequency: layer.bands[i].frequency, startGain: layer.bands[i].gain)
-        case .graphic10, .graphic32, .autoEq:
+        case .graphic10, .graphic32, .autoEq, .crossfeed:
             return .ignored
         }
     }

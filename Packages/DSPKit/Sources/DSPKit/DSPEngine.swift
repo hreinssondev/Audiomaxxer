@@ -30,9 +30,9 @@ public final class DSPEngine: @unchecked Sendable {
     public static let bassCeilingDB = -2.0
 
     /// Pushes a filter set. `bands` are designed at this engine's output rate. The bass limiter
-    /// works with or without the limiter.
+    /// works with or without the limiter. `crossfeed` runs after the filters, nil = off.
     public func apply(bands: [EQBand], preampDB: Double, limiter: Bool, bassLimiter: Bool = false,
-                      ceilingDB: Double = -0.3) {
+                      crossfeed: CrossfeedPreset? = nil, ceilingDB: Double = -0.3) {
         var p = amx_params()
         let coeffs = EQCurve(bands: Array(bands.prefix(Int(AMX_MAX_BIQUADS))), sampleRate: outputRate).coefficients
         p.count = UInt32(coeffs.count)
@@ -47,6 +47,11 @@ public final class DSPEngine: @unchecked Sendable {
         p.ceiling = Float(pow(10, ceilingDB / 20))
         p.bassLimiter = bassLimiter ? 1 : 0
         p.bassCeiling = Float(pow(10, Self.bassCeilingDB / 20))
+        if let crossfeed {
+            p.crossfeed = 1
+            p.crossfeedHz = Float(crossfeed.cutoffHz)
+            p.crossfeedDB = Float(crossfeed.levelDB)
+        }
         amx_set_params(pointer, &p)
     }
 

@@ -267,7 +267,7 @@ final class AppModel: ObservableObject {
         guard let d = io.dsp else { return }
         // EQ off is neutral: no bass limiting then.
         d.apply(bands: bypass ? [] : (lastBands ?? p.activeBands), preampDB: pre, limiter: p.preamp.limiterOn,
-                bassLimiter: !bypass && p.preamp.bassLimiter)
+                bassLimiter: !bypass && p.preamp.bassLimiter, crossfeed: bypass ? nil : p.activeCrossfeed)
     }
 
     // MARK: - Tick (10 Hz)

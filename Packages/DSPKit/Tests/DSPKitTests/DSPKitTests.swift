@@ -73,10 +73,17 @@ final class AutoEqTests: XCTestCase {
 
     func testProfileLayering() {
         var p = Profile(name: "x")
-        XCTAssertEqual(p.layers.map(\.kind), [.parametric, .graphic10, .autoEq])
+        XCTAssertEqual(p.layers.map(\.kind), [.parametric, .graphic10, .autoEq, .crossfeed])
         XCTAssertEqual(p.layers[0].bands.count, 5)
         XCTAssertNil(p.layers[2].autoEq)
         XCTAssertTrue(p.activeBands.isEmpty, "five flat bands, a flat graphic EQ and no headphone yet")
+        XCTAssertFalse(p.layers[3].enabled, "crossfeed starts off")
+        XCTAssertEqual(p.layers[3].crossfeedPreset, .bs2bDefault)
+        XCTAssertNil(p.activeCrossfeed)
+        p.layers[3].enabled = true
+        p.layers[3].crossfeedPreset = .bs2bRelax
+        XCTAssertEqual(p.activeCrossfeed, .bs2bRelax)
+        XCTAssertTrue(p.activeBands.isEmpty, "crossfeed adds no filters")
         p.layers[0].bands[2].gain = 2
         p.layers[1].gains[0] = 3
         p.layers[2] = .autoEq(AutoEqSource(headphone: "HD 600", source: "o", filePreampDB: -6.3),
@@ -122,8 +129,8 @@ final class AutoEqTests: XCTestCase {
         // As an earlier build could save it: layers added freely, in any order.
         p.layers = [EQLayer(kind: .parametric), EQLayer(kind: .autoEq), g10, extraParametric, hd, g32]
         p.normalizeLayers()
-        XCTAssertEqual(p.layers.map(\.kind), [.parametric, .graphic32, .autoEq])
-        XCTAssertEqual(p.layers.map(\.name), ["Parametric", "Graphic EQ", "AutoEq"])
+        XCTAssertEqual(p.layers.map(\.kind), [.parametric, .graphic32, .autoEq, .crossfeed])
+        XCTAssertEqual(p.layers.map(\.name), ["Parametric", "Graphic EQ", "AutoEq", "Crossfeed"])
         XCTAssertEqual(p.layers[0].bands.count, 6, "the extra layer's audible band joined")
         XCTAssertEqual(p.layers[2].autoEq?.headphone, "HD 600", "the AutoEq layer with a headphone wins")
         XCTAssertEqual(p.layers[1].gains[10], 2)
@@ -134,7 +141,7 @@ final class AutoEqTests: XCTestCase {
         // A saved profile from before the graphic EQ was fixed gets one.
         p.layers = [EQLayer(kind: .parametric), EQLayer(kind: .autoEq)]
         let decoded = try JSONDecoder().decode(Profile.self, from: JSONEncoder().encode(p))
-        XCTAssertEqual(decoded.layers.map(\.kind), [.parametric, .graphic10, .autoEq])
+        XCTAssertEqual(decoded.layers.map(\.kind), [.parametric, .graphic10, .autoEq, .crossfeed])
     }
 
     func testGraphic32() {
@@ -172,7 +179,7 @@ final class AutoEqTests: XCTestCase {
          "pinnedOutputs":[{"uid":"x","name":"AirPods"}]}
         """
         let p = try JSONDecoder().decode(Profile.self, from: Data(json.utf8))
-        XCTAssertEqual(p.layers.map(\.kind), [.parametric, .graphic10, .autoEq])
+        XCTAssertEqual(p.layers.map(\.kind), [.parametric, .graphic10, .autoEq, .crossfeed])
         XCTAssertEqual(p.layers[0].bands.map(\.type), [.highShelf])
         XCTAssertFalse(p.layers[2].enabled)
         XCTAssertEqual(p.layers[2].autoEq?.headphone, "HD 600")
@@ -264,6 +271,42 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(alone.bass, ceiling + leak, accuracy: 0.01)
         XCTAssertLessThan(20 * log10(alone.harmonic / alone.bass), -40)
         XCTAssertEqual(alone.tone, 0.1, accuracy: 0.005)
+    }
+
+    func testCrossfeedPresets() {
+        XCTAssertEqual(CrossfeedPreset.allCases.map(\.label),
+                       ["BS2B default (700 Hz, 4.5 dB)", "BS2B popular (700 Hz, 6 dB)", "BS2B relax (650 Hz, 9.5 dB)"])
+        XCTAssertEqual(CrossfeedPreset.allCases.map(\.cutoffHz), [700, 700, 650])
+        XCTAssertEqual(CrossfeedPreset.allCases.map(\.levelDB), [4.5, 6, 9.5])
+    }
+
+    func testCrossfeed() {
+        let sr = 48000.0, n = 48000
+        /// Output amplitudes (left, right) at `f` for a sine in the left (or both) channel(s).
+        func run(_ preset: CrossfeedPreset?, f: Double, mono: Bool = false) -> (l: Double, r: Double) {
+            let eng = DSPEngine(outputRate: sr)!
+            eng.apply(bands: [], preampDB: 0, limiter: false, crossfeed: preset)
+            let x = sine(f, amp: 0.25, n: n, sr: sr)
+            var l = x, r = mono ? x : [Float](repeating: 0, count: n)
+            amx_process(eng.pointer, &l, &r, UInt32(n))
+            return (amplitude(l[24000..<48000], f, sr: sr), amplitude(r[24000..<48000], f, sr: sr))
+        }
+        // Off: nothing crosses over.
+        let off = run(nil, f: 60)
+        XCTAssertEqual(off.l, 0.25, accuracy: 0.002)
+        XCTAssertLessThan(off.r, 1e-4)
+        for p in CrossfeedPreset.allCases {
+            // Bass: the other ear gets it `levelDB` quieter (a little more at 60 Hz than at DC).
+            let bass = run(p, f: 60)
+            XCTAssertEqual(20 * log10(bass.l / bass.r), p.levelDB, accuracy: 0.4, "\(p)")
+            // Highs barely cross over.
+            let high = run(p, f: 10000)
+            XCTAssertLessThan(20 * log10(high.r / high.l), -20, "\(p)")
+            // Mono bass keeps its level.
+            let mono = run(p, f: 60, mono: true)
+            XCTAssertEqual(mono.l, 0.25, accuracy: 0.01, "\(p)")
+            XCTAssertEqual(mono.r, 0.25, accuracy: 0.01, "\(p)")
+        }
     }
 
     func testLimiterHoldsCeiling() {

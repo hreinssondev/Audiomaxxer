@@ -189,6 +189,8 @@ struct ContentView: View {
             GraphicPanel(layer: binding)
         case .autoEq:
             AutoEqPanel(layer: layer, choose: { sheet = .autoEq }, remove: { model.clearAutoEq() })
+        case .crossfeed:
+            CrossfeedPanel(layer: binding)
         }
     }
 
@@ -290,7 +292,8 @@ struct LayerPicker: View {
                 .presentationCompactAdaptation(.popover)
             }
 
-            PresetButtons(layer: current)
+            // Crossfeed is only a choice of three, so there is nothing to save.
+            if current.kind != .crossfeed { PresetButtons(layer: current) }
         }
         .padding(.horizontal, 14)
         #if DEBUG
@@ -358,8 +361,11 @@ struct LayerMenuList: View {
             }
             Button("Cancel", role: .cancel) { resetting = nil }
         } message: {
-            Text(resetting?.kind == .parametric ? "All bands go back to the five flat starting bands. This can't be undone."
-                                                : "All bands go back to 0 dB. This can't be undone.")
+            switch resetting?.kind {
+            case .parametric: Text("All bands go back to the five flat starting bands. This can't be undone.")
+            case .crossfeed: Text("Crossfeed goes back to \(CrossfeedPreset.bs2bDefault.label).")
+            default: Text("All bands go back to 0 dB. This can't be undone.")
+            }
         }
     }
 
@@ -372,6 +378,9 @@ struct LayerMenuList: View {
             return "\(l.kind == .graphic10 ? 10 : 32) bands" + (l.isFlat ? " · flat" : "")
         case .autoEq:
             return l.autoEq?.headphone ?? "No headphone chosen"
+        case .crossfeed:
+            let p = l.crossfeedPreset
+            return "\(p.name) · \(Int(p.cutoffHz)) Hz, \(String(format: "%g", p.levelDB)) dB"
         }
     }
 }

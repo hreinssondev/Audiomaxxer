@@ -28,6 +28,7 @@ public enum LayerKind: String, Codable, CaseIterable, Sendable {
     case graphic10
     case graphic32
     case autoEq
+    case crossfeed
 
     public var label: String {
         switch self {
@@ -35,6 +36,7 @@ public enum LayerKind: String, Codable, CaseIterable, Sendable {
         case .graphic10: "10-band"
         case .graphic32: "32-band"
         case .autoEq: "AutoEq"
+        case .crossfeed: "Crossfeed"
         }
     }
 
@@ -61,6 +63,44 @@ public enum LayerKind: String, Codable, CaseIterable, Sendable {
     }
 
     public static let graphicRange: ClosedRange<Double> = -12...12
+}
+
+/// BS2B crossfeed settings: the three the Luxsin X8 offers (as in EQmaster), which are libbs2b's
+/// presets. `cutoffHz` is where the crossfed lowpass starts, `levelDB` how much quieter the
+/// crossfed bass is than the direct sound.
+public enum CrossfeedPreset: String, Codable, CaseIterable, Sendable {
+    case bs2bDefault, bs2bPopular, bs2bRelax
+
+    public var label: String {
+        switch self {
+        case .bs2bDefault: "BS2B default (700 Hz, 4.5 dB)"
+        case .bs2bPopular: "BS2B popular (700 Hz, 6 dB)"
+        case .bs2bRelax: "BS2B relax (650 Hz, 9.5 dB)"
+        }
+    }
+
+    public var name: String {
+        switch self {
+        case .bs2bDefault: "BS2B default"
+        case .bs2bPopular: "BS2B popular"
+        case .bs2bRelax: "BS2B relax"
+        }
+    }
+
+    public var cutoffHz: Double {
+        switch self {
+        case .bs2bDefault, .bs2bPopular: 700
+        case .bs2bRelax: 650
+        }
+    }
+
+    public var levelDB: Double {
+        switch self {
+        case .bs2bDefault: 4.5
+        case .bs2bPopular: 6
+        case .bs2bRelax: 9.5
+        }
+    }
 }
 
 /// Where an AutoEq layer came from.
@@ -92,6 +132,14 @@ public struct EQLayer: Codable, Identifiable, Hashable, Sendable {
     public var gains: [Double] = []
     /// Set for AutoEq layers.
     public var autoEq: AutoEqSource?
+    /// Set for the crossfeed layer (optional so layers saved before it still load).
+    public var crossfeed: CrossfeedPreset?
+
+    /// The crossfeed layer's preset; BS2B default until one is chosen.
+    public var crossfeedPreset: CrossfeedPreset {
+        get { crossfeed ?? .bs2bDefault }
+        set { crossfeed = newValue }
+    }
 
     public init(kind: LayerKind, name: String? = nil) {
         self.kind = kind
@@ -100,6 +148,9 @@ public struct EQLayer: Codable, Identifiable, Hashable, Sendable {
         case .parametric: bands = Self.defaultParametricBands
         case .graphic10, .graphic32: gains = Array(repeating: 0, count: kind.graphicFrequencies.count)
         case .autoEq: break
+        case .crossfeed:
+            crossfeed = .bs2bDefault
+            enabled = false  // changes the stereo image, so only when asked for
         }
     }
 
@@ -125,6 +176,7 @@ public struct EQLayer: Codable, Identifiable, Hashable, Sendable {
         case .parametric: bands = Self.defaultParametricBands
         case .graphic10, .graphic32: gains = Array(repeating: 0, count: kind.graphicFrequencies.count)
         case .autoEq: break
+        case .crossfeed: crossfeed = .bs2bDefault
         }
     }
 
@@ -159,6 +211,8 @@ public struct EQLayer: Codable, Identifiable, Hashable, Sendable {
                 guard i < fs.count, abs(gains[i]) >= 0.05 else { return nil }
                 return EQBand(type: .peak, frequency: fs[i], gain: gains[i], q: q)
             }
+        case .crossfeed:
+            return []  // not a filter: the engine runs it after the EQ
         }
     }
 }
@@ -245,8 +299,9 @@ public struct Profile: Codable, Identifiable, Hashable, Sendable {
 
     public var id = UUID()
     public var name: String
-    /// Always three EQs, in this order: the parametric EQ, the graphic EQ (10 or 32 bands) and
-    /// AutoEq (empty until a headphone is chosen). All enabled ones add up.
+    /// Always four, in this order: the parametric EQ, the graphic EQ (10 or 32 bands), AutoEq
+    /// (empty until a headphone is chosen) and crossfeed (off until switched on). All enabled
+    /// EQs add up; crossfeed runs after them.
     public var layers: [EQLayer]
     public var preamp = PreampSettings()
     /// Outputs that switch to this profile when they connect.
@@ -255,7 +310,7 @@ public struct Profile: Codable, Identifiable, Hashable, Sendable {
     public init(name: String) {
         self.name = name
         layers = [EQLayer(kind: .parametric), EQLayer(kind: .graphic10, name: Self.graphicName),
-                  EQLayer(kind: .autoEq)]
+                  EQLayer(kind: .autoEq), EQLayer(kind: .crossfeed)]
     }
 
     /// Brings any saved layer list into the shape described at `layers`. Earlier builds let you add
@@ -294,10 +349,19 @@ public struct Profile: Codable, Identifiable, Hashable, Sendable {
             ?? autos.first ?? EQLayer(kind: .autoEq)
         auto.name = LayerKind.autoEq.label
 
-        layers = [main, graphic, auto]
+        // Profiles saved before crossfeed existed get it, switched off.
+        var cross = all.first { $0.kind == .crossfeed } ?? EQLayer(kind: .crossfeed)
+        cross.name = LayerKind.crossfeed.label
+
+        layers = [main, graphic, auto, cross]
     }
 
-    /// The AutoEq layer (last once normalized).
+    /// The crossfeed to run, if its layer is on.
+    public var activeCrossfeed: CrossfeedPreset? {
+        layers.first { $0.kind == .crossfeed && $0.enabled }?.crossfeedPreset
+    }
+
+    /// The AutoEq layer.
     public var autoEqIndex: Int? { layers.firstIndex { $0.kind == .autoEq } }
 
     /// Every filter that is currently audible, in processing order.

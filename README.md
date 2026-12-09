@@ -28,6 +28,11 @@ and then plays on your speaker, AirPods or USB DAC.
 - **AutoEq**: search more than 8,000 headphone corrections from
   [AutoEq](https://github.com/jaakkopasanen/AutoEq) (oratory1990, crinacle, Rtings…).
   The catalogue is downloaded on first use and cached. One headphone per group.
+- **Crossfeed** (last in the EQ dropdown, off by default): BS2B crossfeed for headphones,
+  with the Luxsin X8's three types: BS2B default (700 Hz, 4.5 dB), popular (700 Hz, 6 dB)
+  and relax (650 Hz, 9.5 dB). Each ear also gets the other channel's bass, that many dB
+  lower and rolled off above the cut-off, so the stereo image sits more in front of you.
+  It runs after the EQs, before the pre-gain; mono bass keeps its level.
 - **Import** (in the ⋯ menu) Equalizer APO / `ParametricEQ.txt` text into the parametric EQ.
 - **Preamp**: set it by hand (−24 to +24 dB), or leave it on Auto (see below). A
   lookahead limiter (−0.3 dBFS) is the safety net.
@@ -153,6 +158,8 @@ the app's earlier name: the App Store Connect record is tied to the bundle ID, w
 - Inspired by [EffectDeck](https://github.com/satomasahiro2005/effectdeck).
 - Headphone data: [AutoEq](https://github.com/jaakkopasanen/AutoEq) by Jaakko Pasanen
   (MIT), fetched at runtime.
+- Crossfeed: the BS2B filters of [libbs2b](https://bs2b.sourceforge.net) by Boris Mikhaylov
+  (MIT), rewritten in C for the engine.
 
 ## License
 

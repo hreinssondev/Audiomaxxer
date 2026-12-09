@@ -9,13 +9,14 @@ struct EQPreset: Codable, Identifiable, Hashable {
     var layer: EQLayer
 
     enum Group: Hashable {
-        case parametric, graphic, autoEq
+        case parametric, graphic, autoEq, crossfeed
 
         init(_ kind: LayerKind) {
             switch kind {
             case .parametric: self = .parametric
             case .graphic10, .graphic32: self = .graphic
             case .autoEq: self = .autoEq
+            case .crossfeed: self = .crossfeed
             }
         }
 
@@ -24,6 +25,7 @@ struct EQPreset: Codable, Identifiable, Hashable {
             case .parametric: "Parametric"
             case .graphic: "Graphic EQ"
             case .autoEq: "AutoEq"
+            case .crossfeed: "Crossfeed"
             }
         }
     }
@@ -37,6 +39,7 @@ struct EQPreset: Codable, Identifiable, Hashable {
         case .graphic10: "10 bands"
         case .graphic32: "32 bands"
         case .autoEq: layer.autoEq?.headphone ?? "AutoEq"
+        case .crossfeed: layer.crossfeedPreset.name
         }
     }
 }
@@ -52,6 +55,7 @@ extension EQLayer {
         case .parametric: return bands.map(key) == o.bands.map(key)
         case .graphic10, .graphic32: return kind == o.kind && gains == o.gains
         case .autoEq: return autoEq == o.autoEq && bands.map(key) == o.bands.map(key)
+        case .crossfeed: return crossfeedPreset == o.crossfeedPreset
         }
     }
 
@@ -66,6 +70,8 @@ extension EQLayer {
         case .autoEq:
             bands = preset.bands
             autoEq = preset.autoEq
+        case .crossfeed:
+            crossfeed = preset.crossfeed
         }
         enabled = true
     }

@@ -75,9 +75,9 @@ struct ContentView: View {
         VStack(spacing: 12) {
             header.padding(.horizontal, 16)
 
-            PreGainBar(openSetup: { sheet = .preGain })
-
             LayerPicker(selected: layer.id, select: select)
+
+            PreGainBar(openSetup: { sheet = .preGain })
 
             EQGraph(layer: model.layerBinding(layer.id), total: totalBands, sampleRate: model.outputRate,
                     bypassed: model.bypass, selectedBand: $selectedBand)

@@ -1,7 +1,7 @@
 import DSPKit
 import SwiftUI
 
-/// One row above the EQ dropdown: the pre-gain slider and a button for the full pre-gain setup.
+/// One row under the EQ dropdown: the pre-gain slider and a button for the full pre-gain setup.
 /// The slider always shows the gain in use; moving it switches the profile to manual pre-gain.
 struct PreGainBar: View {
     @EnvironmentObject private var model: AppModel

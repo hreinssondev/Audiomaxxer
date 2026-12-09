@@ -3,8 +3,8 @@ import SwiftUI
 
 enum Theme {
     static let accent = Color(red: 0.30, green: 0.86, blue: 0.76)
-    /// Pure black, as in the first version (the system's dark background).
-    static let background = Color.black
+    /// Blue-tinted near-black (RGB 10, 13, 18), as in the user's favourite early screenshot.
+    static let background = Color(red: 10 / 255, green: 13 / 255, blue: 18 / 255)
     static let panel = Color(white: 0.105)
     static let panelHighlight = Color(white: 0.16)
     static let graphTop = Color(red: 0.075, green: 0.085, blue: 0.10)

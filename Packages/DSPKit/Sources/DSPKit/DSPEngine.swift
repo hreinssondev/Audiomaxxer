@@ -46,6 +46,8 @@ public final class DSPEngine: @unchecked Sendable {
     public struct Meters: Sendable {
         public var inputPeakDB: Double
         public var eqPeakDB: Double
+        /// The bass alone (below ~120 Hz) after the EQ, before the preamp.
+        public var eqBassPeakDB: Double
         public var outputPeakDB: Double
         public var limiterReductionDB: Double
         public var underruns: UInt32
@@ -59,7 +61,8 @@ public final class DSPEngine: @unchecked Sendable {
         var m = amx_meters()
         amx_read_meters(pointer, &m, reset ? 1 : 0)
         func db(_ x: Float) -> Double { x > 1e-9 ? 20 * log10(Double(x)) : -180 }
-        return Meters(inputPeakDB: db(m.inPeak), eqPeakDB: db(m.eqPeak), outputPeakDB: db(m.outPeak),
+        return Meters(inputPeakDB: db(m.inPeak), eqPeakDB: db(m.eqPeak), eqBassPeakDB: db(m.eqBassPeak),
+                      outputPeakDB: db(m.outPeak),
                       limiterReductionDB: -db(max(m.minGain, 1e-9)), underruns: m.underruns,
                       bufferedMs: Double(m.bufferedMs), targetMs: Double(m.targetMs),
                       driftPPM: Double(m.driftPPM), receiving: m.receiving != 0)

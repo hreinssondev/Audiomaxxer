@@ -59,10 +59,17 @@ and then plays on your speaker, AirPods or USB DAC.
 
 ## Distortion guard
 
-On by default, in manual and auto mode. Every 0.1 s it checks how far the gain pushes the
-EQ'd music past full scale. With the limiter on, up to 4 dB of peak limiting is accepted;
-without it, anything over the −0.3 dBFS ceiling clips. When the music goes further, the
-guard lowers the gain at once by exactly that much (a shield shows on the Gain row), and
+On by default, in manual and auto mode. It looks for big distortion, mainly bass, and
+ignores small and short overs. Every 0.1 s it checks how far the gain pushes the EQ'd
+music past full scale, for the bass alone (below ~120 Hz, metered separately) and for
+everything together:
+
+- Bass driving the limiter is what you hear (it turns fuzzy), so the bass may go 3.5 dB
+  into the limiter (Loud pushes peaks 3 dB in). Short treble and drum peaks may go 9 dB in.
+- Without the limiter it clips instead, so only 0.5 dB (bass) and 2 dB (all) are allowed.
+- A single 0.1 s spike is ignored: it acts only when two windows within half a second need it.
+
+Then it lowers the gain at once by what is needed (a shield shows on the Gain row), and
 after 3 seconds without needing more it gives the gain back at 0.5 dB/s. It only catches
 distortion the gain causes, not distortion in the recording or in the headphones.
 

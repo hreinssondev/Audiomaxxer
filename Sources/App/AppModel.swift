@@ -292,6 +292,7 @@ final class AppModel: ObservableObject {
         // Paused: feed silence so both settle while nothing is heard.
         let eqPeak = m.receiving ? m.eqPeakDB : -180
         let inPeak = m.receiving ? m.inputPeakDB : -180
+        let bassPeak = m.receiving ? m.eqBassPeakDB : -180
 
         if pre.mode == .auto, let t = pre.strategy.tuning, var a = adaptive[activeID] {
             a.update(eqPeakDB: eqPeak, inputPeakDB: inPeak, dt: 0.1, tuning: t)
@@ -300,7 +301,8 @@ final class AppModel: ObservableObject {
         }
 
         if pre.distortionGuard {
-            distortion.update(eqPeakDB: eqPeak, gainDB: wantedPreampDB, limiter: pre.limiterOn, dt: 0.1)
+            distortion.update(eqPeakDB: eqPeak, bassPeakDB: bassPeak, gainDB: wantedPreampDB,
+                              limiter: pre.limiterOn, dt: 0.1)
         } else if distortion.reductionDB > 0 {
             distortion.reset()
         }

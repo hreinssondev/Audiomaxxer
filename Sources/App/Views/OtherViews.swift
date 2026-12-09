@@ -89,6 +89,7 @@ struct DiagnosticsView: View {
                 Section("Levels (last 0.1 s)") {
                     LabeledContent("Input peak", value: dbfs(m.inputPeakDB))
                     LabeledContent("After EQ, before preamp", value: dbfs(m.eqPeakDB))
+                    LabeledContent("Bass after EQ (< 120 Hz)", value: dbfs(m.eqBassPeakDB))
                     LabeledContent("Output peak", value: dbfs(m.outputPeakDB))
                     LabeledContent("Limiter", value: String(format: "−%.1f dB", m.limiterReductionDB))
                 }

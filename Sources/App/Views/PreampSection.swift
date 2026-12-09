@@ -193,7 +193,7 @@ struct PreampPanel: View {
                             Text("Lowering the gain by \(String(format: "%.1f", model.guardDB)) dB to stop distortion")
                                 .foregroundStyle(.orange)
                         } else {
-                            Text("Lowers the gain when the sound would distort").foregroundStyle(.secondary)
+                            Text("Lowers the gain when the bass or loud peaks would distort badly").foregroundStyle(.secondary)
                         }
                     }
                     .font(.caption)

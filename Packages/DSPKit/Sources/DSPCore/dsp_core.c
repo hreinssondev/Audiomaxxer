@@ -234,6 +234,49 @@ static void chain_run(chain_t *c, const float *inL, const float *inR, float *out
 }
 
 // ---------------------------------------------------------------------------
+// Bass meter: 2nd-order Butterworth low-pass at 120 Hz on the EQ'd, pre-gain
+// signal, per channel. Metering only (the audio is not touched); the distortion
+// guard uses it to tell bass driving the limiter (audible) from short treble peaks.
+
+typedef struct {
+    double b0, b1, b2, a1, a2;
+    double z1[2], z2[2];
+} bassmeter_t;
+
+static void bassmeter_init(bassmeter_t *m, double sr) {
+    memset(m, 0, sizeof(*m));
+    const double w0 = 2.0 * M_PI * 120.0 / sr;
+    const double c = cos(w0), alpha = sin(w0) / (2.0 * 0.7071067811865476);
+    const double a0 = 1.0 + alpha;
+    m->b0 = (1.0 - c) / 2.0 / a0;
+    m->b1 = (1.0 - c) / a0;
+    m->b2 = m->b0;
+    m->a1 = -2.0 * c / a0;
+    m->a2 = (1.0 - alpha) / a0;
+}
+
+/// Peak |lowpass(x)| over the block, max of both channels.
+static float bassmeter_run(bassmeter_t *m, const float *l, const float *r, uint32_t n) {
+    double pk = 0;
+    const float *ch[2] = { l, r };
+    for (int c = 0; c < 2; c++) {
+        double z1 = m->z1[c], z2 = m->z2[c];
+        for (uint32_t i = 0; i < n; i++) {
+            const double x = ch[c][i];
+            const double y = m->b0 * x + z1;
+            z1 = m->b1 * x - m->a1 * y + z2;
+            z2 = m->b2 * x - m->a2 * y;
+            const double a = fabs(y);
+            if (a > pk) pk = a;
+        }
+        // Flush tiny state so silence never runs into denormals.
+        m->z1[c] = fabs(z1) < 1e-20 ? 0 : z1;
+        m->z2[c] = fabs(z2) < 1e-20 ? 0 : z2;
+    }
+    return (float)pk;
+}
+
+// ---------------------------------------------------------------------------
 // Lookahead limiter: min-hold over the lookahead window, box-smoothed attack
 // (reaches the needed gain exactly when the peak leaves the delay line),
 // exponential release. Stereo-linked.
@@ -332,6 +375,7 @@ struct amx_engine {
     uint32_t fadePos, fadeLen;
 
     limiter_t lim;
+    bassmeter_t bass;
     amx_resampler *rs;
 
     // source
@@ -353,7 +397,7 @@ struct amx_engine {
     float *al, *ar, *bl, *br;
 
     // meters
-    atomic_f32 mIn, mEq, mOut, mMinGain, mBufMs, mTargetMs, mPPM;
+    atomic_f32 mIn, mEq, mBass, mOut, mMinGain, mBufMs, mTargetMs, mPPM;
     _Atomic uint32_t mUnderruns;
     _Atomic int32_t mReceiving;
 };
@@ -380,6 +424,7 @@ amx_engine *amx_create(double inRate, double outRate, uint32_t maxFrames) {
     atomic_init(&e->middle, 1);
     e->back = 2;
     e->fadeLen = (uint32_t)lround(0.020 * outRate);
+    bassmeter_init(&e->bass, outRate);
 
     e->rs = amx_resampler_create(inRate, outRate, e->maxIn);
     e->in = calloc((size_t)e->maxIn * 2, sizeof(float));
@@ -466,6 +511,7 @@ static void process_block(amx_engine *e, float *l, float *r, uint32_t n) {
     }
     float eqPk = 0;
     for (uint32_t i = 0; i < n; i++) eqPk = f_max(eqPk, f_max(fabsf(ml[i]), fabsf(mr[i])));
+    const float bassPk = bassmeter_run(&e->bass, ml, mr, n);
 
     const float ga = e->a.gain;
     if (!e->fading) {
@@ -503,6 +549,7 @@ static void process_block(amx_engine *e, float *l, float *r, uint32_t n) {
 
     af_max(&e->mIn, inPk);
     af_max(&e->mEq, eqPk);
+    af_max(&e->mBass, bassPk);
     af_max(&e->mOut, outPk);
     af_min(&e->mMinGain, minGain);
 }
@@ -609,11 +656,13 @@ void amx_read_meters(amx_engine *e, amx_meters *out, int32_t reset) {
     if (reset) {
         out->inPeak = af_exchange(&e->mIn, 0);
         out->eqPeak = af_exchange(&e->mEq, 0);
+        out->eqBassPeak = af_exchange(&e->mBass, 0);
         out->outPeak = af_exchange(&e->mOut, 0);
         out->minGain = af_exchange(&e->mMinGain, 1.0f);
     } else {
         out->inPeak = af_load(&e->mIn);
         out->eqPeak = af_load(&e->mEq);
+        out->eqBassPeak = af_load(&e->mBass);
         out->outPeak = af_load(&e->mOut);
         out->minGain = af_load(&e->mMinGain);
     }

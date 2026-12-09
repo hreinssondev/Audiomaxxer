@@ -206,6 +206,23 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(m.eqPeakDB, 20 * log10(0.5), accuracy: 0.1)
     }
 
+    func testBassMeterSeesBassNotTreble() {
+        func bassDB(_ f: Double) -> Double {
+            let eng = DSPEngine(outputRate: 48000)!
+            eng.apply(bands: [], preampDB: 0, limiter: false)
+            var l = sine(f, amp: 0.5, n: 48000, sr: 48000), r = l
+            // Warm up first: an abruptly starting sine rings the low-pass once.
+            var wl = Array(l[..<24000]), wr = wl
+            amx_process(eng.pointer, &wl, &wr, UInt32(wl.count))
+            _ = eng.readMeters(reset: true)
+            l = Array(l[24000...]); r = l
+            amx_process(eng.pointer, &l, &r, UInt32(l.count))
+            return eng.readMeters().eqBassPeakDB
+        }
+        XCTAssertEqual(bassDB(50), 20 * log10(0.5), accuracy: 0.5)   // passes
+        XCTAssertLessThan(bassDB(2000), 20 * log10(0.5) - 40)         // well below
+    }
+
     func testLimiterHoldsCeiling() {
         let eng = DSPEngine(outputRate: 48000)!
         eng.apply(bands: [], preampDB: 0, limiter: true, ceilingDB: -0.3)
@@ -383,32 +400,51 @@ final class AutoPreampTests: XCTestCase {
 }
 
 final class DistortionGuardTests: XCTestCase {
-    func testDropsAtOnceHoldsThenGivesBack() {
+    /// Feeds the same window `times` times.
+    func feed(_ g: inout DistortionGuard, eq: Double, bass: Double, gain: Double,
+              limiter: Bool = true, times: Int = 1) {
+        for _ in 0..<times { g.update(eqPeakDB: eq, bassPeakDB: bass, gainDB: gain, limiter: limiter, dt: 0.1) }
+    }
+
+    func testIgnoresASingleSpike() {
         var g = DistortionGuard()
-        // +24 dB manual gain on music peaking at −6 dBFS after the EQ: 18 dB over full scale.
-        g.update(eqPeakDB: -6, gainDB: 24, limiter: true, dt: 0.1)
-        XCTAssertEqual(g.reductionDB, 18 + 0.3 - 4, accuracy: 0.01)  // down to 4 dB of limiting
+        feed(&g, eq: 0, bass: 0, gain: 24)              // one 0.1 s window far over
+        feed(&g, eq: -40, bass: -40, gain: 24, times: 50)
+        XCTAssertEqual(g.reductionDB, 0)
+    }
+
+    func testBassCountsMoreThanTreble() {
+        // +10 dB gain, peaks at −3 dBFS after the EQ: 7.3 dB into the limiter.
+        var treble = DistortionGuard()
+        feed(&treble, eq: -3, bass: -20, gain: 10, times: 20)
+        XCTAssertEqual(treble.reductionDB, 0)              // short peaks: left alone
+        var bass = DistortionGuard()
+        feed(&bass, eq: -3, bass: -3, gain: 10, times: 2)
+        XCTAssertEqual(bass.reductionDB, 7.3 - 3.5, accuracy: 0.01)  // bass: down to 3.5 dB
+    }
+
+    func testDropsHoldsThenGivesBack() {
+        var g = DistortionGuard()
+        // +24 dB manual gain on bassy music (bass at −8, everything at −6 dBFS after the EQ).
+        feed(&g, eq: -6, bass: -8, gain: 24, times: 2)
+        XCTAssertEqual(g.reductionDB, 16.3 - 3.5, accuracy: 0.01)
         // Quiet passage: held for 3 s, then given back at 0.5 dB/s.
-        for _ in 0..<29 { g.update(eqPeakDB: -40, gainDB: 24, limiter: true, dt: 0.1) }
-        XCTAssertEqual(g.reductionDB, 14.3, accuracy: 0.01)
-        for _ in 0..<(10 * 40) { g.update(eqPeakDB: -40, gainDB: 24, limiter: true, dt: 0.1) }
+        feed(&g, eq: -40, bass: -40, gain: 24, times: 29)
+        XCTAssertEqual(g.reductionDB, 12.8, accuracy: 0.01)
+        feed(&g, eq: -40, bass: -40, gain: 24, times: 10 * 40)
         XCTAssertEqual(g.reductionDB, 0, accuracy: 0.01)
     }
 
-    func testWithoutLimiterAnyOvershootCounts() {
+    func testWithoutLimiterSmallAllowances() {
         var g = DistortionGuard()
-        g.update(eqPeakDB: -1, gainDB: 2, limiter: false, dt: 0.1)
-        XCTAssertEqual(g.reductionDB, 1.3, accuracy: 0.01)
+        feed(&g, eq: -1, bass: -1, gain: 2, limiter: false, times: 2)  // 1.3 dB of bass clipping
+        XCTAssertEqual(g.reductionDB, 1.3 - 0.5, accuracy: 0.01)
     }
 
-    func testLeavesLoudAndCleanGainAlone() {
+    func testLeavesLoudAlone() {
         var g = DistortionGuard()
-        // Loud puts the learned peak at +3 dBFS: within what the guard allows.
-        g.update(eqPeakDB: -2, gainDB: 5, limiter: true, dt: 0.1)
+        // Loud puts the learned peak at +3 dBFS, even when it is all bass.
+        feed(&g, eq: -2, bass: -2, gain: 5, times: 100)
         XCTAssertEqual(g.reductionDB, 0)
-        // Never more than needed while the music stays loud.
-        g.update(eqPeakDB: 0, gainDB: 10, limiter: true, dt: 0.1)
-        for _ in 0..<(10 * 60) { g.update(eqPeakDB: -2, gainDB: 10, limiter: true, dt: 0.1) }
-        XCTAssertEqual(g.reductionDB, 4.3, accuracy: 0.01)
     }
 }

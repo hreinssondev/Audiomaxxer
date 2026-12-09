@@ -35,6 +35,7 @@ typedef struct {
 typedef struct {
     float inPeak;        ///< max |x| entering the EQ since the last reset
     float eqPeak;        ///< max |y| after the filters, before the preamp
+    float eqBassPeak;    ///< the same for the bass alone (low-passed at 120 Hz, metering only)
     float outPeak;       ///< max |y| leaving the engine
     float minGain;       ///< lowest limiter gain (1 = no reduction)
     uint32_t underruns;  ///< times the jitter buffer ran dry (total)

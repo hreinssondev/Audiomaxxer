@@ -93,10 +93,9 @@ struct EQGraph: View {
     /// All enabled EQs together; always drawn, as a dashed white line on top.
     var total: [EQBand]
     var sampleRate: Double
+    /// Dims the curves. The "EQ off" pill on top is drawn by `ContentView`.
     var bypassed: Bool
     @Binding var selectedBand: Int
-    /// Called when the "EQ off" pill is tapped.
-    var turnOn: () -> Void = {}
 
     private enum DragState {
         case band(index: Int, startFrequency: Double, startGain: Double)
@@ -131,26 +130,6 @@ struct EQGraph: View {
         .sensoryFeedback(.selection, trigger: selectedBand)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(layer.name) frequency response")
-        // After the graph's accessibility element, so VoiceOver reaches it as its own button.
-        .overlay {
-            if bypassed {
-                // Tapping the pill (the power icon or the text) turns the EQ back on.
-                Button(action: turnOn) {
-                    Label {
-                        Text("EQ off")
-                    } icon: {
-                        Image(systemName: "power").foregroundStyle(Theme.accent)
-                    }
-                    .font(.subheadline.weight(.semibold))
-                    .padding(.horizontal, 14).padding(.vertical, 8)
-                    .background(Capsule().fill(.black.opacity(0.7)))
-                    .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("EQ off")
-                .accessibilityHint("Turns the EQ on")
-            }
-        }
     }
 
     // MARK: - Drawing

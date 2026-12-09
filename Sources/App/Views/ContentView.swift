@@ -40,6 +40,18 @@ struct ContentView: View {
 
     var body: some View {
         eqPage
+        // While the EQ is off, only the "EQ off" pill can be touched.
+        .allowsHitTesting(!model.bypass)
+        .accessibilityHidden(model.bypass)
+        .overlayPreferenceValue(GraphBoundsKey.self) { anchor in
+            if model.bypass, let anchor {
+                GeometryReader { g in
+                    let r = g[anchor]
+                    eqOffButton.position(x: r.midX, y: r.midY)
+                }
+                .transition(.opacity)
+            }
+        }
         .background(Theme.background.ignoresSafeArea())
         #if DEBUG
         // For screenshots on a device: `devicectl device process launch … -- -openPreGain` (etc.)
@@ -68,9 +80,9 @@ struct ContentView: View {
             PreGainBar(openSetup: { sheet = .preGain })
 
             EQGraph(layer: model.layerBinding(layer.id), total: totalBands, sampleRate: model.outputRate,
-                    bypassed: model.bypass, selectedBand: $selectedBand,
-                    turnOn: { model.bypass = false })
+                    bypassed: model.bypass, selectedBand: $selectedBand)
                 .frame(height: 280)
+                .anchorPreference(key: GraphBoundsKey.self, value: .bounds) { $0 }
                 .padding(.horizontal, 10)
 
             ScrollView {
@@ -86,6 +98,21 @@ struct ContentView: View {
         }
         .padding(.top, 6)
         .background(Theme.background.ignoresSafeArea())
+    }
+
+    /// Shown on the graph while the EQ is off; tapping it (or a margin around it) turns it on.
+    private var eqOffButton: some View {
+        Button { model.bypass = false } label: {
+            Label("EQ off", systemImage: "power")
+                .font(.subheadline.weight(.semibold))
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .background(Capsule().fill(.black.opacity(0.7)))
+                .padding(20)  // tap margin
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("EQ off")
+        .accessibilityHint("Turns the EQ on")
     }
 
     private func select(_ id: UUID) {
@@ -440,5 +467,13 @@ struct StatusLine: View {
         if receiving { return "Processing · \(io.routeName)" }
         if io.extensionConnected { return "Waiting for audio · \(io.routeName)" }
         return "Currently not selected as output"
+    }
+}
+
+/// Where the EQ graph is, so the "EQ off" pill can sit on it above everything else.
+private struct GraphBoundsKey: PreferenceKey {
+    static let defaultValue: Anchor<CGRect>? = nil
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = value ?? nextValue()
     }
 }

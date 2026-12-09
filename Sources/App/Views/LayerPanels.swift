@@ -13,27 +13,22 @@ struct ParametricPanel: View {
             bandStrip
             if layer.bands.indices.contains(selectedBand) {
                 BandCard(band: bandBinding(selectedBand), index: selectedBand,
-                         canDelete: layer.bands.count > 1) {
-                    layer.bands.remove(at: selectedBand)
-                    selectedBand = min(selectedBand, layer.bands.count - 1)
-                }
+                         canDelete: layer.bands.count > 1, canReset: !isDefault,
+                         onDelete: {
+                             layer.bands.remove(at: selectedBand)
+                             selectedBand = min(selectedBand, layer.bands.count - 1)
+                         },
+                         onReset: { confirmReset = true })
             }
-            HStack {
-                Spacer()
-                Button("Reset", systemImage: "arrow.counterclockwise") { confirmReset = true }
-                    .disabled(isDefault)
+        }
+        .alert("Reset the parametric EQ?", isPresented: $confirmReset) {
+            Button("Reset", role: .destructive) {
+                layer.reset()
+                selectedBand = 0
             }
-            .font(.footnote)
-            .padding(.horizontal, 4)
-            .alert("Reset the parametric EQ?", isPresented: $confirmReset) {
-                Button("Reset", role: .destructive) {
-                    layer.reset()
-                    selectedBand = 0
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("All bands go back to the five flat starting bands. This can't be undone.")
-            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("All bands go back to the five flat starting bands. This can't be undone.")
         }
     }
 
@@ -149,7 +144,11 @@ struct BandCard: View {
     @Binding var band: EQBand
     let index: Int
     let canDelete: Bool
+    /// The whole parametric EQ differs from its starting bands.
+    let canReset: Bool
     var onDelete: () -> Void
+    /// Asks to reset the whole parametric EQ (the panel confirms).
+    var onReset: () -> Void
 
     var body: some View {
         let color = Theme.band(index)
@@ -161,9 +160,11 @@ struct BandCard: View {
                         nudge: { v, d in Snap.q(v * pow(1.05, Double(d))) },
                         snap: Snap.q)
 
-            HStack {
+            HStack(spacing: 18) {
                 Button("Flat", systemImage: "minus") { band.gain = 0 }
                     .disabled(!band.type.hasGain || band.gain == 0)
+                Button("Reset", systemImage: "arrow.counterclockwise", action: onReset)
+                    .disabled(!canReset)
                 Spacer()
                 if canDelete {
                     Button("Remove band", systemImage: "trash", role: .destructive, action: onDelete)

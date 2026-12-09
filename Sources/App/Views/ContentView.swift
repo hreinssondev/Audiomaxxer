@@ -77,13 +77,13 @@ struct ContentView: View {
 
             LayerPicker(selected: layer.id, select: select)
 
-            PreGainBar(openSetup: { sheet = .preGain })
-
             EQGraph(layer: model.layerBinding(layer.id), total: totalBands, sampleRate: model.outputRate,
                     bypassed: model.bypass, selectedBand: $selectedBand)
                 .frame(height: 280)
                 .anchorPreference(key: GraphBoundsKey.self, value: .bounds) { $0 }
                 .padding(.horizontal, 10)
+
+            PreGainBar(openSetup: { sheet = .preGain })
 
             ScrollView {
                 VStack(spacing: 14) {

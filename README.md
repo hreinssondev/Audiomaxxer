@@ -21,7 +21,7 @@ and then plays on your speaker, AirPods or USB DAC.
 - **Save | Load** beside the EQ dropdown: name and keep the selected EQ as it is, then
   switch between saved ones (kept per EQ type, shared by all groups; long-press to rename
   or delete).
-- **Gain** under the EQ dropdown: a slider for manual pre-gain (it shows what auto is applying
+- **Gain** under the EQ graph: a slider for manual pre-gain (it shows what auto is applying
   until you move it), and a button for the full pre-gain setup.
 - **Graphic EQs**: set the bands with the faders (the graph only shows the curve). ±12 dB in
   0.5 dB steps.

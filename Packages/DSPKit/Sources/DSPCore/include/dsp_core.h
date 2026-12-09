@@ -32,7 +32,7 @@ typedef struct {
     float gain;                              ///< linear preamp, applied after the filters
     int32_t limiter;                         ///< 1 = lookahead limiter on
     float ceiling;                           ///< limiter ceiling, linear
-    int32_t bassLimiter;                     ///< 1 = bass limiter on (only with the limiter)
+    int32_t bassLimiter;                     ///< 1 = bass limiter on (independent of `limiter`)
     float bassCeiling;                       ///< bass band ceiling, linear
 } amx_params;
 

@@ -654,7 +654,7 @@ static void process_block(amx_engine *e, float *l, float *r, uint32_t n) {
     // phase never jump; switching it off only lets its gain return to 1.
     xover_run(&e->xo, l, r, e->al, e->ar, e->bl, e->br, n);
     const float bassGain = limiter_run(&e->blim, e->al, e->ar, n,
-                                       cur->limiter && cur->bassLimiter, cur->bassCeiling);
+                                       cur->bassLimiter, cur->bassCeiling);
     const uint32_t BL = e->blim.L;
     for (uint32_t i = 0; i < n; i++) {
         const float hl = e->hdl[e->hdi], hr = e->hdr[e->hdi];

@@ -240,9 +240,9 @@ final class EngineTests: XCTestCase {
         // A bass note 6 dB over full scale with a quiet 2 kHz tone on top, 3 s.
         let bass = sine(50, amp: 2.0, n: 3 * 48000, sr: sr), tone = sine(2000, amp: 0.1, n: 3 * 48000, sr: sr)
         let input = zip(bass, tone).map { $0 + $1 }
-        func run(bassLimiter: Bool) -> (bass: Double, harmonic: Double, tone: Double) {
+        func run(bassLimiter: Bool, limiter: Bool = true) -> (bass: Double, harmonic: Double, tone: Double) {
             let eng = DSPEngine(outputRate: sr)!
-            eng.apply(bands: [], preampDB: 0, limiter: true, bassLimiter: bassLimiter)
+            eng.apply(bands: [], preampDB: 0, limiter: limiter, bassLimiter: bassLimiter)
             var l = input, r = input
             amx_process(eng.pointer, &l, &r, UInt32(l.count))
             let s = l[96000..<144000]  // the last second, settled
@@ -259,6 +259,11 @@ final class EngineTests: XCTestCase {
         // Off: the fast limiter squashes everything: more distortion, the tone turned down too.
         XCTAssertGreaterThan(off.harmonic / off.bass, 3 * on.harmonic / on.bass)
         XCTAssertLessThan(off.tone, 0.07)
+        // It works without the limiter too.
+        let alone = run(bassLimiter: true, limiter: false)
+        XCTAssertEqual(alone.bass, ceiling + leak, accuracy: 0.01)
+        XCTAssertLessThan(20 * log10(alone.harmonic / alone.bass), -40)
+        XCTAssertEqual(alone.tone, 0.1, accuracy: 0.005)
     }
 
     func testLimiterHoldsCeiling() {
@@ -490,12 +495,15 @@ final class DistortionGuardTests: XCTestCase {
         }
         XCTAssertGreaterThan(plain.reductionDB, 0)
         XCTAssertEqual(withBass.reductionDB, 0)  // the bass limiter handles it
-        // Without the limiter the bass limiter doesn't run, so it doesn't count.
-        var noLimiter = DistortionGuard()
+        // Without the limiter the bass limiter still runs, so the bass keeps its room; only the
+        // clipping allowance for everything together is left.
+        var noLimiter = DistortionGuard(), neither = DistortionGuard()
         for _ in 0..<2 {
             noLimiter.update(eqPeakDB: -3, bassPeakDB: -3, gainDB: 14, limiter: false, bassLimiter: true, dt: 0.1)
+            neither.update(eqPeakDB: -3, bassPeakDB: -3, gainDB: 14, limiter: false, dt: 0.1)
         }
-        XCTAssertGreaterThan(noLimiter.reductionDB, 10)
+        XCTAssertEqual(noLimiter.reductionDB, -3 + 14.3 - DistortionGuard.allowedPeakClipDB, accuracy: 1e-9)
+        XCTAssertEqual(neither.reductionDB, -3 + 14.3 - DistortionGuard.allowedBassClipDB, accuracy: 1e-9)
     }
 
     func testLeavesLoudAlone() {

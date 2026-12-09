@@ -30,7 +30,7 @@ public final class DSPEngine: @unchecked Sendable {
     public static let bassCeilingDB = -2.0
 
     /// Pushes a filter set. `bands` are designed at this engine's output rate. The bass limiter
-    /// only works together with the limiter.
+    /// works with or without the limiter.
     public func apply(bands: [EQBand], preampDB: Double, limiter: Bool, bassLimiter: Bool = false,
                       ceilingDB: Double = -0.3) {
         var p = amx_params()

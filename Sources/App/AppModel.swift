@@ -267,7 +267,7 @@ final class AppModel: ObservableObject {
         guard let d = io.dsp else { return }
         // EQ off is neutral: no bass limiting then.
         d.apply(bands: bypass ? [] : (lastBands ?? p.activeBands), preampDB: pre, limiter: p.preamp.limiterOn,
-                bassLimiter: !bypass && p.preamp.bassLimiterOn)
+                bassLimiter: !bypass && p.preamp.bassLimiter)
     }
 
     // MARK: - Tick (10 Hz)
@@ -309,7 +309,7 @@ final class AppModel: ObservableObject {
 
         if pre.distortionGuard {
             distortion.update(eqPeakDB: eqPeak, bassPeakDB: bassPeak, gainDB: wantedPreampDB,
-                              limiter: pre.limiterOn, bassLimiter: pre.bassLimiterOn, dt: 0.1)
+                              limiter: pre.limiterOn, bassLimiter: pre.bassLimiter, dt: 0.1)
         } else if distortion.reductionDB > 0 {
             distortion.reset()
         }

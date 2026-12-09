@@ -203,7 +203,7 @@ public struct PreampSettings: Codable, Hashable, Sendable {
     public var strategy: AutoPreampStrategy = .loud
     public var manualDB: Double = 0
     public var limiter = true
-    /// Turn loud bass down on its own, slowly and cleanly (works with the limiter).
+    /// Turn loud bass down on its own, slowly and cleanly (with or without the limiter).
     public var bassLimiter = true
     /// Lower the gain while it would distort (see `DistortionGuard`).
     public var distortionGuard = true
@@ -227,9 +227,6 @@ public struct PreampSettings: Codable, Hashable, Sendable {
 
     /// Loud relies on the limiter, so it is always on there.
     public var limiterOn: Bool { limiter || (mode == .auto && strategy == .loud) }
-
-    /// The bass limiter works only together with the limiter.
-    public var bassLimiterOn: Bool { limiterOn && bassLimiter }
 }
 
 public struct PinnedOutput: Codable, Hashable, Sendable {

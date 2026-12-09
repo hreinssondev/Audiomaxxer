@@ -61,7 +61,7 @@ The limiter works in manual mode too (Limiter switch in the gain setup).
 
 ## Bass limiter
 
-On by default; part of the limiter, so it only works while the limiter is on. It splits
+On by default, in manual and auto mode, with or without the limiter. It splits
 the music at 120 Hz (Linkwitz-Riley crossover, so the two halves add back up flat) and
 keeps the bass half under −2 dBFS on its own, before the main limiter. It looks 10 ms
 ahead (a whole bass wave) and lets go over 300 ms, so a loud bass note is turned down

@@ -13,7 +13,8 @@ import Foundation
 /// - **Everything together** may go `allowedPeakDB` into the limiter: short treble and drum
 ///   peaks limited that much are hard to hear.
 /// - Without the limiter it clips instead, so the allowances are small
-///   (`allowedBassClipDB`, `allowedPeakClipDB`).
+///   (`allowedBassClipDB`, `allowedPeakClipDB`). The bass limiter works without the limiter
+///   too, so with it the bass keeps `allowedBassWithBassLimiterDB`.
 /// - A single 0.1 s spike is ignored: it acts on the second-highest of the last `window`
 ///   metering windows, so it needs two of them within half a second.
 ///
@@ -41,13 +42,13 @@ public struct DistortionGuard: Hashable, Sendable {
 
     /// Feed one metering window. `eqPeakDB` and `bassPeakDB` are the post-EQ, pre-gain peaks
     /// (dBFS) of everything and of the bass alone; `gainDB` is the gain before the guard.
-    /// `bassLimiter` only counts together with `limiter`. Returns the reduction to apply now.
+    /// Returns the reduction to apply now.
     @discardableResult
     public mutating func update(eqPeakDB: Double, bassPeakDB: Double, gainDB: Double,
                                 limiter: Bool, bassLimiter: Bool = false, dt: TimeInterval) -> Double {
         let over = gainDB - Self.ceilingDB  // how far a 0 dBFS peak would go over the ceiling
-        let bassAllowed = !limiter ? Self.allowedBassClipDB
-            : bassLimiter ? Self.allowedBassWithBassLimiterDB : Self.allowedBassDB
+        let bassAllowed = bassLimiter ? Self.allowedBassWithBassLimiterDB
+            : limiter ? Self.allowedBassDB : Self.allowedBassClipDB
         let needed = max(0,
                          bassPeakDB + over - bassAllowed,
                          eqPeakDB + over - (limiter ? Self.allowedPeakDB : Self.allowedPeakClipDB))

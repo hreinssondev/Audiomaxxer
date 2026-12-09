@@ -92,6 +92,7 @@ struct DiagnosticsView: View {
                     LabeledContent("Bass after EQ (< 120 Hz)", value: dbfs(m.eqBassPeakDB))
                     LabeledContent("Output peak", value: dbfs(m.outputPeakDB))
                     LabeledContent("Limiter", value: String(format: "−%.1f dB", m.limiterReductionDB))
+                    LabeledContent("Bass limiter", value: String(format: "−%.1f dB", m.bassLimiterReductionDB))
                 }
             }
             if let a = model.adaptiveState {

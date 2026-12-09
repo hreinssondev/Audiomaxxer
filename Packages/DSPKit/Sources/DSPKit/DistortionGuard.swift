@@ -7,7 +7,9 @@ import Foundation
 ///
 /// - **Bass** (below ~120 Hz) driving the limiter is what is heard: the limiter's gain then
 ///   follows the bass waveform and it turns fuzzy. Up to `allowedBassDB` is accepted (more
-///   than Loud's 3 dB push).
+///   than Loud's 3 dB push). With the bass limiter the bass is turned down on its own and
+///   cleanly instead, so it may go much further (`allowedBassWithBassLimiterDB`) before the
+///   guard lowers everything.
 /// - **Everything together** may go `allowedPeakDB` into the limiter: short treble and drum
 ///   peaks limited that much are hard to hear.
 /// - Without the limiter it clips instead, so the allowances are small
@@ -21,6 +23,7 @@ import Foundation
 public struct DistortionGuard: Hashable, Sendable {
     public static let ceilingDB = -0.3
     public static let allowedBassDB = 6.0
+    public static let allowedBassWithBassLimiterDB = 15.0
     public static let allowedPeakDB = 12.0
     public static let allowedBassClipDB = 0.5
     public static let allowedPeakClipDB = 2.0
@@ -38,13 +41,15 @@ public struct DistortionGuard: Hashable, Sendable {
 
     /// Feed one metering window. `eqPeakDB` and `bassPeakDB` are the post-EQ, pre-gain peaks
     /// (dBFS) of everything and of the bass alone; `gainDB` is the gain before the guard.
-    /// Returns the reduction to apply now.
+    /// `bassLimiter` only counts together with `limiter`. Returns the reduction to apply now.
     @discardableResult
     public mutating func update(eqPeakDB: Double, bassPeakDB: Double, gainDB: Double,
-                                limiter: Bool, dt: TimeInterval) -> Double {
+                                limiter: Bool, bassLimiter: Bool = false, dt: TimeInterval) -> Double {
         let over = gainDB - Self.ceilingDB  // how far a 0 dBFS peak would go over the ceiling
+        let bassAllowed = !limiter ? Self.allowedBassClipDB
+            : bassLimiter ? Self.allowedBassWithBassLimiterDB : Self.allowedBassDB
         let needed = max(0,
-                         bassPeakDB + over - (limiter ? Self.allowedBassDB : Self.allowedBassClipDB),
+                         bassPeakDB + over - bassAllowed,
                          eqPeakDB + over - (limiter ? Self.allowedPeakDB : Self.allowedPeakClipDB))
         recent.append(needed)
         if recent.count > Self.window { recent.removeFirst() }

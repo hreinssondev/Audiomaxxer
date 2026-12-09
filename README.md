@@ -57,6 +57,17 @@ and then plays on your speaker, AirPods or USB DAC.
   but the limiter can be heard on dense music, and there is some pumping between
   quiet and loud sections. The limiter is always on with Loud.
 
+The limiter works in manual mode too (Limiter switch in the gain setup).
+
+## Bass limiter
+
+On by default; part of the limiter, so it only works while the limiter is on. It splits
+the music at 120 Hz (Linkwitz-Riley crossover, so the two halves add back up flat) and
+keeps the bass half under −2 dBFS on its own, before the main limiter. It looks 10 ms
+ahead (a whole bass wave) and lets go over 300 ms, so a loud bass note is turned down
+smoothly for as long as it lasts, without the fuzz the fast limiter makes on bass. The
+vocals, drums and everything above 120 Hz keep their level. It adds 10 ms of latency.
+
 ## Distortion guard
 
 On by default, in manual and auto mode. It looks for big distortion, mainly bass, and
@@ -65,7 +76,8 @@ music past full scale, for the bass alone (below ~120 Hz, metered separately) an
 everything together:
 
 - Bass driving the limiter is what you hear (it turns fuzzy), so the bass may go 6 dB
-  into the limiter. Short treble and drum peaks may go 12 dB in.
+  into the limiter, or 15 dB with the bass limiter (which turns it down cleanly).
+  Short treble and drum peaks may go 12 dB in.
 - Without the limiter it clips instead, so only 0.5 dB (bass) and 2 dB (all) are allowed.
 - A single 0.1 s spike is ignored: it acts only when two windows within half a second need it.
 
@@ -91,7 +103,7 @@ any app ──► "Audiomaxxer" output (Media Device Extension)
                ▼
 Audiomaxxer app ── jitter buffer + drift-correcting windowed-sinc resampler
                ── biquad cascade (all EQ layers, up to 256 sections, crossfaded on change)
-               ── preamp ── lookahead limiter ──► AVAudioEngine ──► speaker / AirPods / DAC
+               ── preamp ── bass limiter ── lookahead limiter ──► AVAudioEngine ──► speaker / AirPods / DAC
 ```
 
 - The extension can't play audio itself, so the app does it. The app runs in the

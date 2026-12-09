@@ -180,6 +180,7 @@ final class AutoEqTests: XCTestCase {
         XCTAssertEqual(p.preamp.manualDB, -4)
         XCTAssertEqual(p.preamp.strategy, .safe)
         XCTAssertTrue(p.preamp.distortionGuard)  // saved before the guard existed
+        XCTAssertTrue(p.preamp.bassLimiter)      // and before the bass limiter
         XCTAssertEqual(p.pinnedOutputs.first?.name, "AirPods")
 
         // And the new format round-trips.
@@ -221,6 +222,43 @@ final class EngineTests: XCTestCase {
         }
         XCTAssertEqual(bassDB(50), 20 * log10(0.5), accuracy: 0.5)   // passes
         XCTAssertLessThan(bassDB(2000), 20 * log10(0.5) - 40)         // well below
+    }
+
+    /// Amplitude of the `f` Hz component of `x` (whole cycles in `x` for an exact bin).
+    func amplitude(_ x: ArraySlice<Float>, _ f: Double, sr: Double) -> Double {
+        var re = 0.0, im = 0.0
+        for (k, v) in x.enumerated() {
+            let ph = 2 * .pi * f * Double(k) / sr
+            re += Double(v) * cos(ph)
+            im -= Double(v) * sin(ph)
+        }
+        return 2 * (re * re + im * im).squareRoot() / Double(x.count)
+    }
+
+    func testBassLimiterKeepsBassCleanAndTheRestAsLoud() {
+        let sr = 48000.0
+        // A bass note 6 dB over full scale with a quiet 2 kHz tone on top, 3 s.
+        let bass = sine(50, amp: 2.0, n: 3 * 48000, sr: sr), tone = sine(2000, amp: 0.1, n: 3 * 48000, sr: sr)
+        let input = zip(bass, tone).map { $0 + $1 }
+        func run(bassLimiter: Bool) -> (bass: Double, harmonic: Double, tone: Double) {
+            let eng = DSPEngine(outputRate: sr)!
+            eng.apply(bands: [], preampDB: 0, limiter: true, bassLimiter: bassLimiter)
+            var l = input, r = input
+            amx_process(eng.pointer, &l, &r, UInt32(l.count))
+            let s = l[96000..<144000]  // the last second, settled
+            return (amplitude(s, 50, sr: sr), amplitude(s, 150, sr: sr), amplitude(s, 2000, sr: sr))
+        }
+        let on = run(bassLimiter: true), off = run(bassLimiter: false)
+        let ceiling = pow(10, DSPEngine.bassCeilingDB / 20)
+        // The crossover lets x⁴/(1+x⁴) of 50 Hz through the upper band (x = 50/120), unlimited.
+        let x4: Double = pow(50.0 / 120.0, 4.0), leak = 2.0 * x4 / (1 + x4)
+        // On: the bass band is held at its ceiling, cleanly, and the tone keeps its level.
+        XCTAssertEqual(on.bass, ceiling + leak, accuracy: 0.01)
+        XCTAssertLessThan(20 * log10(on.harmonic / on.bass), -40)
+        XCTAssertEqual(on.tone, 0.1, accuracy: 0.005)
+        // Off: the fast limiter squashes everything: more distortion, the tone turned down too.
+        XCTAssertGreaterThan(off.harmonic / off.bass, 3 * on.harmonic / on.bass)
+        XCTAssertLessThan(off.tone, 0.07)
     }
 
     func testLimiterHoldsCeiling() {
@@ -441,6 +479,23 @@ final class DistortionGuardTests: XCTestCase {
         var g = DistortionGuard()
         feed(&g, eq: -1, bass: -1, gain: 2, limiter: false, times: 2)  // 1.3 dB of bass clipping
         XCTAssertEqual(g.reductionDB, 1.3 - 0.5, accuracy: 0.01)
+    }
+
+    func testBassLimiterGivesTheBassMoreRoom() {
+        // +14 dB gain, bass at −3 dBFS after the EQ: 11.3 dB over.
+        var plain = DistortionGuard(), withBass = DistortionGuard()
+        for _ in 0..<2 {
+            plain.update(eqPeakDB: -3, bassPeakDB: -3, gainDB: 14, limiter: true, dt: 0.1)
+            withBass.update(eqPeakDB: -3, bassPeakDB: -3, gainDB: 14, limiter: true, bassLimiter: true, dt: 0.1)
+        }
+        XCTAssertGreaterThan(plain.reductionDB, 0)
+        XCTAssertEqual(withBass.reductionDB, 0)  // the bass limiter handles it
+        // Without the limiter the bass limiter doesn't run, so it doesn't count.
+        var noLimiter = DistortionGuard()
+        for _ in 0..<2 {
+            noLimiter.update(eqPeakDB: -3, bassPeakDB: -3, gainDB: 14, limiter: false, bassLimiter: true, dt: 0.1)
+        }
+        XCTAssertGreaterThan(noLimiter.reductionDB, 10)
     }
 
     func testLeavesLoudAlone() {

@@ -185,6 +185,26 @@ struct PreampPanel: View {
             .tint(Theme.accent)
             .disabled(loud)
 
+            // Part of the limiter, so only shown while it is on.
+            if pre.wrappedValue.limiterOn {
+                Toggle(isOn: pre.bassLimiter) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Bass limiter").font(.subheadline)
+                        Group {
+                            if pre.wrappedValue.bassLimiter && model.bassLimiterActive && !model.bypass {
+                                Text("Turning loud bass down now").foregroundStyle(Theme.accent)
+                            } else {
+                                Text("Turns loud bass notes down on their own, cleanly; the rest stays as loud")
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .font(.caption)
+                    }
+                }
+                .tint(Theme.accent)
+                .padding(.leading, 14)
+            }
+
             Toggle(isOn: pre.distortionGuard) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Distortion guard").font(.subheadline)

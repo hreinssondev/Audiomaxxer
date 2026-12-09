@@ -26,8 +26,13 @@ public final class DSPEngine: @unchecked Sendable {
 
     public func setMuted(_ muted: Bool) { amx_set_muted(pointer, muted ? 1 : 0) }
 
-    /// Pushes a filter set. `bands` are designed at this engine's output rate.
-    public func apply(bands: [EQBand], preampDB: Double, limiter: Bool, ceilingDB: Double = -0.3) {
+    /// The bass limiter keeps the bass band (below ~120 Hz) under this, dBFS.
+    public static let bassCeilingDB = -2.0
+
+    /// Pushes a filter set. `bands` are designed at this engine's output rate. The bass limiter
+    /// only works together with the limiter.
+    public func apply(bands: [EQBand], preampDB: Double, limiter: Bool, bassLimiter: Bool = false,
+                      ceilingDB: Double = -0.3) {
         var p = amx_params()
         let coeffs = EQCurve(bands: Array(bands.prefix(Int(AMX_MAX_BIQUADS))), sampleRate: outputRate).coefficients
         p.count = UInt32(coeffs.count)
@@ -40,6 +45,8 @@ public final class DSPEngine: @unchecked Sendable {
         p.gain = Float(pow(10, preampDB / 20))
         p.limiter = limiter ? 1 : 0
         p.ceiling = Float(pow(10, ceilingDB / 20))
+        p.bassLimiter = bassLimiter ? 1 : 0
+        p.bassCeiling = Float(pow(10, Self.bassCeilingDB / 20))
         amx_set_params(pointer, &p)
     }
 
@@ -50,6 +57,8 @@ public final class DSPEngine: @unchecked Sendable {
         public var eqBassPeakDB: Double
         public var outputPeakDB: Double
         public var limiterReductionDB: Double
+        /// How far the bass limiter turned the bass down.
+        public var bassLimiterReductionDB: Double
         public var underruns: UInt32
         public var bufferedMs: Double
         public var targetMs: Double
@@ -63,12 +72,13 @@ public final class DSPEngine: @unchecked Sendable {
         func db(_ x: Float) -> Double { x > 1e-9 ? 20 * log10(Double(x)) : -180 }
         return Meters(inputPeakDB: db(m.inPeak), eqPeakDB: db(m.eqPeak), eqBassPeakDB: db(m.eqBassPeak),
                       outputPeakDB: db(m.outPeak),
-                      limiterReductionDB: -db(max(m.minGain, 1e-9)), underruns: m.underruns,
+                      limiterReductionDB: -db(max(m.minGain, 1e-9)),
+                      bassLimiterReductionDB: -db(max(m.bassMinGain, 1e-9)), underruns: m.underruns,
                       bufferedMs: Double(m.bufferedMs), targetMs: Double(m.targetMs),
                       driftPPM: Double(m.driftPPM), receiving: m.receiving != 0)
     }
 
-    /// Total added latency in ms (jitter buffer target + resampler + limiter), for display.
+    /// Total added latency in ms (jitter buffer target + resampler + limiters), for display.
     public func latencyMs(targetMs: Double) -> Double {
         targetMs + 32 / inputRate * 1000 + Double(amx_limiter_latency(pointer)) / outputRate * 1000
     }

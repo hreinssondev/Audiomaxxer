@@ -23,6 +23,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var curvePeakDB: Double = 0
     /// Limiter was working during the last second.
     @Published private(set) var limiterActive = false
+    /// The bass limiter turned the bass down (by more than 0.5 dB) during the last second.
+    @Published private(set) var bassLimiterActive = false
     /// How much the distortion guard is lowering the gain now, dB (0 when it isn't).
     @Published private(set) var guardDB: Double = 0
 
@@ -37,6 +39,7 @@ final class AppModel: ObservableObject {
     private var timer: Timer?
     private var saveTask: Task<Void, Never>?
     private var limiterHold = 0
+    private var bassLimiterHold = 0
     private var ticks = 0
 
     private struct Saved: Codable {
@@ -262,7 +265,9 @@ final class AppModel: ObservableObject {
         let pre = bypass ? 0 : wantedPreampDB - guardReduction
         preampDB = pre
         guard let d = io.dsp else { return }
-        d.apply(bands: bypass ? [] : (lastBands ?? p.activeBands), preampDB: pre, limiter: p.preamp.limiterOn)
+        // EQ off is neutral: no bass limiting then.
+        d.apply(bands: bypass ? [] : (lastBands ?? p.activeBands), preampDB: pre, limiter: p.preamp.limiterOn,
+                bassLimiter: !bypass && p.preamp.bassLimiterOn)
     }
 
     // MARK: - Tick (10 Hz)
@@ -286,6 +291,8 @@ final class AppModel: ObservableObject {
 
         if m.limiterReductionDB > 0.1 { limiterHold = 10 } else if limiterHold > 0 { limiterHold -= 1 }
         if limiterActive != (limiterHold > 0) { limiterActive = limiterHold > 0 }
+        if m.bassLimiterReductionDB > 0.5 { bassLimiterHold = 10 } else if bassLimiterHold > 0 { bassLimiterHold -= 1 }
+        if bassLimiterActive != (bassLimiterHold > 0) { bassLimiterActive = bassLimiterHold > 0 }
 
         guard !bypass else { return }
         let pre = active.preamp
@@ -302,7 +309,7 @@ final class AppModel: ObservableObject {
 
         if pre.distortionGuard {
             distortion.update(eqPeakDB: eqPeak, bassPeakDB: bassPeak, gainDB: wantedPreampDB,
-                              limiter: pre.limiterOn, dt: 0.1)
+                              limiter: pre.limiterOn, bassLimiter: pre.bassLimiterOn, dt: 0.1)
         } else if distortion.reductionDB > 0 {
             distortion.reset()
         }

@@ -3,7 +3,9 @@
 //  Render path, all at the output device's sample rate:
 //
 //    link (48 kHz, interleaved) ─► jitter buffer + drift-correcting sinc resampler
-//      ─► biquad cascade (crossfaded on every change) ─► preamp gain ─► lookahead limiter
+//      ─► biquad cascade (crossfaded on every change) ─► preamp gain
+//      ─► bass limiter (120 Hz crossover; the bass band limited slowly on its own)
+//      ─► lookahead limiter
 //
 //  Parameters are handed from one writer thread (the UI) to the render thread through a
 //  lock-free triple buffer. Meters go the other way through atomics.
@@ -30,6 +32,8 @@ typedef struct {
     float gain;                              ///< linear preamp, applied after the filters
     int32_t limiter;                         ///< 1 = lookahead limiter on
     float ceiling;                           ///< limiter ceiling, linear
+    int32_t bassLimiter;                     ///< 1 = bass limiter on (only with the limiter)
+    float bassCeiling;                       ///< bass band ceiling, linear
 } amx_params;
 
 typedef struct {
@@ -38,6 +42,7 @@ typedef struct {
     float eqBassPeak;    ///< the same for the bass alone (low-passed at 120 Hz, metering only)
     float outPeak;       ///< max |y| leaving the engine
     float minGain;       ///< lowest limiter gain (1 = no reduction)
+    float bassMinGain;   ///< lowest bass limiter gain (1 = no reduction)
     uint32_t underruns;  ///< times the jitter buffer ran dry (total)
     float bufferedMs;    ///< smoothed jitter-buffer fill
     float targetMs;      ///< current jitter-buffer target
@@ -76,7 +81,7 @@ void amx_process(amx_engine *e, float *l, float *r, uint32_t frames);
 /// Any thread. `reset` = 1 clears the peak maxima after reading them.
 void amx_read_meters(amx_engine *e, amx_meters *out, int32_t reset);
 
-/// Lookahead of the limiter in output frames (reported latency).
+/// Lookahead of both limiters (bass and full band) in output frames (reported latency).
 uint32_t amx_limiter_latency(const amx_engine *e);
 
 // ---- Resampler (exposed for tests) ----

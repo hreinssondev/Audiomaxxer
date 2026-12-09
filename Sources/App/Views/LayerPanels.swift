@@ -161,7 +161,7 @@ struct BandCard: View {
                         snap: Snap.q)
 
             HStack(spacing: 18) {
-                Button("Flat", systemImage: "minus") { band.gain = 0 }
+                Button("Flatten", systemImage: "minus") { band.gain = 0 }
                     .disabled(!band.type.hasGain || band.gain == 0)
                 Button("Reset", systemImage: "arrow.counterclockwise", action: onReset)
                     .disabled(!canReset)

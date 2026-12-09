@@ -68,7 +68,8 @@ struct ContentView: View {
             PreGainBar(openSetup: { sheet = .preGain })
 
             EQGraph(layer: model.layerBinding(layer.id), total: totalBands, sampleRate: model.outputRate,
-                    bypassed: model.bypass, selectedBand: $selectedBand)
+                    bypassed: model.bypass, selectedBand: $selectedBand,
+                    turnOn: { model.bypass = false })
                 .frame(height: 280)
                 .padding(.horizontal, 10)
 

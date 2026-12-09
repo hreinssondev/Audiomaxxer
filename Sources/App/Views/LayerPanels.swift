@@ -162,7 +162,7 @@ struct BandCard: View {
                         snap: Snap.q)
 
             HStack {
-                Button("Flatten", systemImage: "minus") { band.gain = 0 }
+                Button("Flat", systemImage: "minus") { band.gain = 0 }
                     .disabled(!band.type.hasGain || band.gain == 0)
                 Spacer()
                 if canDelete {

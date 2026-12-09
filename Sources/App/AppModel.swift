@@ -28,6 +28,8 @@ final class AppModel: ObservableObject {
 
     private var adaptive: [UUID: AdaptivePreamp] = [:]
     private var lastBands: [EQBand]?
+    /// The active profile's auto strategy at the last change, to notice when it is switched.
+    private var lastStrategy: (id: UUID, strategy: AutoPreampStrategy)?
     private var lastRouteUID = ""
     private var timer: Timer?
     private var saveTask: Task<Void, Never>?
@@ -191,7 +193,7 @@ final class AppModel: ObservableObject {
 
     /// Forget what the adaptive preamp learned for the active profile (starts from Safe again).
     func relearnPreamp() {
-        adaptive[activeID] = AdaptivePreamp(curvePeakDB: curvePeakDB)
+        adaptive[activeID] = AdaptivePreamp(curvePeakDB: curvePeakDB, tuning: tuning)
         push()
         scheduleSave()
     }
@@ -216,15 +218,25 @@ final class AppModel: ObservableObject {
             lastBands = bands
             curvePeakDB = EQCurve(bands: bands, sampleRate: outputRate).peakDB
             if var a = adaptive[activeID] {
-                a.curveChanged(to: curvePeakDB)
+                a.curveChanged(to: curvePeakDB, tuning: tuning)
                 adaptive[activeID] = a
             } else {
-                adaptive[activeID] = AdaptivePreamp(curvePeakDB: curvePeakDB)
+                adaptive[activeID] = AdaptivePreamp(curvePeakDB: curvePeakDB, tuning: tuning)
             }
         }
+        // Switching between Adaptive and Loud is meant to be heard: go to the new level at once.
+        let strategy = active.preamp.strategy
+        if let last = lastStrategy, last.id == activeID, last.strategy != strategy, var a = adaptive[activeID] {
+            a.settle(tuning)
+            adaptive[activeID] = a
+        }
+        lastStrategy = (activeID, strategy)
         push()
         scheduleSave()
     }
+
+    /// The learning settings of the active profile's auto strategy (Adaptive's for Safe/manual).
+    private var tuning: AdaptivePreamp.Tuning { active.preamp.strategy.tuning ?? .adaptive }
 
     /// The preamp the active profile wants right now.
     private var wantedPreampDB: Double {
@@ -234,7 +246,7 @@ final class AppModel: ObservableObject {
         case .auto:
             switch pre.strategy {
             case .safe: return AdaptivePreamp.safeDB(curvePeakDB)
-            case .adaptive: return adaptive[activeID]?.appliedDB ?? AdaptivePreamp.safeDB(curvePeakDB)
+            case .adaptive, .loud: return adaptive[activeID]?.appliedDB ?? AdaptivePreamp.safeDB(curvePeakDB)
             }
         }
     }
@@ -244,7 +256,7 @@ final class AppModel: ObservableObject {
         let pre = bypass ? 0 : wantedPreampDB
         preampDB = pre
         guard let d = io.dsp else { return }
-        d.apply(bands: bypass ? [] : (lastBands ?? p.activeBands), preampDB: pre, limiter: p.preamp.limiter)
+        d.apply(bands: bypass ? [] : (lastBands ?? p.activeBands), preampDB: pre, limiter: p.preamp.limiterOn)
     }
 
     // MARK: - Tick (10 Hz)
@@ -270,11 +282,11 @@ final class AppModel: ObservableObject {
         if limiterActive != (limiterHold > 0) { limiterActive = limiterHold > 0 }
 
         let pre = active.preamp
-        guard !bypass, pre.mode == .auto, pre.strategy == .adaptive, var a = adaptive[activeID] else { return }
+        guard !bypass, pre.mode == .auto, let t = pre.strategy.tuning, var a = adaptive[activeID] else { return }
         if m.receiving {
-            a.update(eqPeakDB: m.eqPeakDB, inputPeakDB: m.inputPeakDB, dt: 0.1)
+            a.update(eqPeakDB: m.eqPeakDB, inputPeakDB: m.inputPeakDB, dt: 0.1, tuning: t)
         } else {
-            a.update(eqPeakDB: -180, inputPeakDB: -180, dt: 0.1)  // paused: settle while inaudible
+            a.update(eqPeakDB: -180, inputPeakDB: -180, dt: 0.1, tuning: t)  // paused: settle while inaudible
         }
         adaptive[activeID] = a
         if abs(a.appliedDB - preampDB) > 0.05 { push() }

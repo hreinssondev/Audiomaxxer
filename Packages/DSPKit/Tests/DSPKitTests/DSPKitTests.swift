@@ -350,4 +350,32 @@ final class AutoPreampTests: XCTestCase {
         XCTAssertLessThanOrEqual(a.appliedDB, 0)
         XCTAssertGreaterThanOrEqual(a.appliedDB, a.safeDB)
     }
+
+    func testLoudDrivesIntoLimiterAndRaisesQuietMusic() {
+        let t = AdaptivePreamp.Tuning.loud
+        var a = AdaptivePreamp(curvePeakDB: 0, tuning: t)  // flat EQ
+        XCTAssertEqual(a.appliedDB, 3, accuracy: 0.01)    // peaks 3 dB into the limiter
+        // A quiet master (peaks at −10 dBFS) for 5 minutes: raised up to the +12 dB cap.
+        for _ in 0..<(10 * 300) { a.update(eqPeakDB: -10, inputPeakDB: -10, dt: 0.1, tuning: t) }
+        XCTAssertEqual(a.appliedDB, 12, accuracy: 0.01)
+        // A loud peak brings it down at once.
+        a.update(eqPeakDB: 0, inputPeakDB: 0, dt: 0.1, tuning: t)
+        XCTAssertEqual(a.appliedDB, 3, accuracy: 0.01)
+    }
+
+    func testLoudNeverBelowSafeAndLouderThanAdaptive() {
+        let a = AdaptivePreamp(curvePeakDB: 8, tuning: .loud)
+        XCTAssertEqual(a.appliedDB, -5, accuracy: 0.01)  // 3 − 8, above Safe's −8
+        XCTAssertGreaterThan(a.targetDB(.loud), a.targetDB(.adaptive))
+    }
+
+    func testLoudKeepsLimiterOnAndManualRange() {
+        var p = PreampSettings()
+        XCTAssertEqual(p.strategy, .loud)
+        p.limiter = false
+        XCTAssertTrue(p.limiterOn)
+        p.mode = .manual
+        XCTAssertFalse(p.limiterOn)
+        XCTAssertEqual(PreampSettings.manualRange, -24...24)
+    }
 }

@@ -170,25 +170,43 @@ public enum PreampMode: String, Codable, CaseIterable, Sendable {
 }
 
 public enum AutoPreampStrategy: String, Codable, CaseIterable, Sendable {
-    /// Learns how much headroom your music actually needs with this EQ; limiter as backstop.
-    case adaptive
     /// Reserves the full boost of the curve. Can never clip, quietest.
     case safe
+    /// Learns how much headroom your music actually needs with this EQ; limiter as backstop.
+    case adaptive
+    /// Adaptive, but drives the peaks into the limiter and raises quiet music. Loudest.
+    case loud
 
     public var label: String {
         switch self {
-        case .adaptive: "Adaptive"
         case .safe: "Safe"
+        case .adaptive: "Adaptive"
+        case .loud: "Loud"
+        }
+    }
+
+    /// The learning settings, for the strategies that learn.
+    public var tuning: AdaptivePreamp.Tuning? {
+        switch self {
+        case .safe: nil
+        case .adaptive: .adaptive
+        case .loud: .loud
         }
     }
 }
 
 public struct PreampSettings: Codable, Hashable, Sendable {
+    /// Manual pre-gain range, dB.
+    public static let manualRange: ClosedRange<Double> = -24...24
+
     public var mode: PreampMode = .auto
-    public var strategy: AutoPreampStrategy = .adaptive
+    public var strategy: AutoPreampStrategy = .loud
     public var manualDB: Double = 0
     public var limiter = true
     public init() {}
+
+    /// Loud relies on the limiter, so it is always on there.
+    public var limiterOn: Bool { limiter || (mode == .auto && strategy == .loud) }
 }
 
 public struct PinnedOutput: Codable, Hashable, Sendable {

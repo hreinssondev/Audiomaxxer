@@ -7,7 +7,7 @@ struct PreGainBar: View {
     @EnvironmentObject private var model: AppModel
     var openSetup: () -> Void
 
-    private static let range = -24.0...6.0
+    private static let range = PreampSettings.manualRange
     private var pre: Binding<PreampSettings> { model.activeBinding.preamp }
     private var isAuto: Bool { pre.wrappedValue.mode == .auto }
     /// What the slider shows: the manual value, or what auto mode is applying now.
@@ -143,7 +143,7 @@ struct PreampPanel: View {
                     ForEach(AutoPreampStrategy.allCases, id: \.self) { Text($0.label).tag($0) }
                 }
                 .pickerStyle(.segmented)
-                if pre.wrappedValue.strategy == .adaptive, let a = model.adaptiveState {
+                if pre.wrappedValue.strategy != .safe, let a = model.adaptiveState {
                     HStack {
                         Text("Safe would be \(dbText(a.safeDB))").font(.subheadline).foregroundStyle(.secondary)
                         Spacer()
@@ -151,23 +151,27 @@ struct PreampPanel: View {
                     }
                 }
             } else {
-                ParamSlider(title: "Gain", value: pre.manualDB, range: -24...6,
+                ParamSlider(title: "Gain", value: pre.manualDB, range: PreampSettings.manualRange,
                             text: dbText(pre.wrappedValue.manualDB), tint: Theme.accent,
-                            nudge: { v, d in Snap.gain(v + 0.1 * Double(d), range: -24...6) },
-                            snap: { Snap.gain($0, range: -24...6) })
+                            nudge: { v, d in Snap.gain(v + 0.1 * Double(d), range: PreampSettings.manualRange) },
+                            snap: { Snap.gain($0, range: PreampSettings.manualRange) })
                 if pre.wrappedValue.manualDB + model.curvePeakDB > 0.05 {
                     Text("Your EQ boosts up to \(dbText(model.curvePeakDB)); with this pre-gain loud music can go over full scale.\(pre.wrappedValue.limiter ? " The limiter catches it." : "")")
                         .font(.footnote).foregroundStyle(.orange)
                 }
             }
 
-            Toggle(isOn: pre.limiter) {
+            // Loud drives the music into the limiter, so it is always on there.
+            let loud = pre.wrappedValue.mode == .auto && pre.wrappedValue.strategy == .loud
+            Toggle(isOn: loud ? .constant(true) : pre.limiter) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Limiter").font(.subheadline)
-                    Text("Ceiling −0.3 dBFS").font(.caption).foregroundStyle(.secondary)
+                    Text(loud ? "Ceiling −0.3 dBFS · always on with Loud" : "Ceiling −0.3 dBFS")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
             }
             .tint(Theme.accent)
+            .disabled(loud)
 
             Text(footer).font(.caption).foregroundStyle(.secondary)
         }
@@ -182,8 +186,10 @@ struct PreampPanel: View {
             s = "Adaptive starts at the safe value and learns how much headroom your music really needs with this EQ. It lowers the level at once when needed and raises it only slowly or between tracks. The limiter catches the first peaks."
         case (.auto, .safe):
             s = "Safe reserves the EQ's full boost, so nothing can ever clip."
+        case (.auto, .loud):
+            s = "Loud learns like Adaptive but pushes the loudest peaks about 3 dB into the limiter and raises quiet music by up to 12 dB. Louder, but you may hear the limiter on dense music."
         default:
-            s = "Set the gain yourself."
+            s = "Set the gain yourself, from −24 to +24 dB."
         }
         if model.preampDB < -0.5 {
             s += String(format: " Everything is %.1f dB quieter than without EQ: turn the volume up to match.", -model.preampDB)

@@ -29,8 +29,8 @@ and then plays on your speaker, AirPods or USB DAC.
   [AutoEq](https://github.com/jaakkopasanen/AutoEq) (oratory1990, crinacle, Rtings…).
   The catalogue is downloaded on first use and cached. One headphone per group.
 - **Import** (in the ⋯ menu) Equalizer APO / `ParametricEQ.txt` text into the parametric EQ.
-- **Preamp**: set it by hand, or leave it on Auto (see below). A lookahead limiter
-  (−0.3 dBFS) is the safety net.
+- **Preamp**: set it by hand (−24 to +24 dB), or leave it on Auto (see below). A
+  lookahead limiter (−0.3 dBFS) is the safety net.
 - **Groups per output**: in ⋯ → Groups, pin a group to your AirPods or DAC, and
   Audiomaxxer switches to it when that output connects.
 
@@ -38,7 +38,7 @@ and then plays on your speaker, AirPods or USB DAC.
 
 - **Safe** reserves the full boost of the EQ curve. A +8 dB bass shelf costs 8 dB of
   level on everything. Nothing can clip.
-- **Adaptive** (the default) measures what your music actually does through this EQ.
+- **Adaptive** measures what your music actually does through this EQ.
   Real music is rarely at full scale exactly where the curve peaks, so it usually
   needs far less headroom than Safe reserves.
   - It starts at the Safe value and remembers the highest level the EQ'd signal has
@@ -51,6 +51,11 @@ and then plays on your speaker, AirPods or USB DAC.
     or in a gap between tracks, so you don't hear it pump.
   - When you change the EQ, the learned level shifts by the change in the curve's
     peak. What it learned is kept per group.
+- **Loud** (the default) learns the same way with riskier settings: it pushes the
+  loudest peaks about 3 dB into the limiter, raises quiet music by up to +12 dB,
+  relaxes after a 10-second hold at 6 dB per minute, and rises at 0.3 dB/s. Louder,
+  but the limiter can be heard on dense music, and there is some pumping between
+  quiet and loud sections. The limiter is always on with Loud.
 
 ## How it works
 

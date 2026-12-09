@@ -414,23 +414,25 @@ final class DistortionGuardTests: XCTestCase {
     }
 
     func testBassCountsMoreThanTreble() {
-        // +10 dB gain, peaks at −3 dBFS after the EQ: 7.3 dB into the limiter.
+        // +14 dB gain, peaks at −3 dBFS after the EQ: 11.3 dB into the limiter.
         var treble = DistortionGuard()
-        feed(&treble, eq: -3, bass: -20, gain: 10, times: 20)
+        feed(&treble, eq: -3, bass: -20, gain: 14, times: 20)
         XCTAssertEqual(treble.reductionDB, 0)              // short peaks: left alone
         var bass = DistortionGuard()
-        feed(&bass, eq: -3, bass: -3, gain: 10, times: 2)
-        XCTAssertEqual(bass.reductionDB, 7.3 - 3.5, accuracy: 0.01)  // bass: down to 3.5 dB
+        feed(&bass, eq: -3, bass: -3, gain: 14, times: 2)
+        // Bass: down to what it allows.
+        XCTAssertEqual(bass.reductionDB, 11.3 - DistortionGuard.allowedBassDB, accuracy: 0.01)
     }
 
     func testDropsHoldsThenGivesBack() {
         var g = DistortionGuard()
         // +24 dB manual gain on bassy music (bass at −8, everything at −6 dBFS after the EQ).
+        let need = 16.3 - DistortionGuard.allowedBassDB
         feed(&g, eq: -6, bass: -8, gain: 24, times: 2)
-        XCTAssertEqual(g.reductionDB, 16.3 - 3.5, accuracy: 0.01)
+        XCTAssertEqual(g.reductionDB, need, accuracy: 0.01)
         // Quiet passage: held for 3 s, then given back at 0.5 dB/s.
         feed(&g, eq: -40, bass: -40, gain: 24, times: 29)
-        XCTAssertEqual(g.reductionDB, 12.8, accuracy: 0.01)
+        XCTAssertEqual(g.reductionDB, need, accuracy: 0.01)
         feed(&g, eq: -40, bass: -40, gain: 24, times: 10 * 40)
         XCTAssertEqual(g.reductionDB, 0, accuracy: 0.01)
     }

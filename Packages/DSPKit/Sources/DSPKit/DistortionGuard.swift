@@ -6,8 +6,8 @@ import Foundation
 /// Only big, lasting distortion counts; small and short overs are left alone:
 ///
 /// - **Bass** (below ~120 Hz) driving the limiter is what is heard: the limiter's gain then
-///   follows the bass waveform and it turns fuzzy. Up to `allowedBassDB` is accepted (Loud
-///   pushes the loudest peaks 3 dB in).
+///   follows the bass waveform and it turns fuzzy. Up to `allowedBassDB` is accepted (more
+///   than Loud's 3 dB push).
 /// - **Everything together** may go `allowedPeakDB` into the limiter: short treble and drum
 ///   peaks limited that much are hard to hear.
 /// - Without the limiter it clips instead, so the allowances are small
@@ -20,8 +20,8 @@ import Foundation
 /// is in the recording or in the headphones.
 public struct DistortionGuard: Hashable, Sendable {
     public static let ceilingDB = -0.3
-    public static let allowedBassDB = 3.5
-    public static let allowedPeakDB = 9.0
+    public static let allowedBassDB = 6.0
+    public static let allowedPeakDB = 12.0
     public static let allowedBassClipDB = 0.5
     public static let allowedPeakClipDB = 2.0
     public static let window = 5

@@ -23,10 +23,13 @@ final class AppModel: ObservableObject {
     @Published private(set) var curvePeakDB: Double = 0
     /// Limiter was working during the last second.
     @Published private(set) var limiterActive = false
+    /// How much the distortion guard is lowering the gain now, dB (0 when it isn't).
+    @Published private(set) var guardDB: Double = 0
 
     let io = AudioIO.shared
 
     private var adaptive: [UUID: AdaptivePreamp] = [:]
+    private var distortion = DistortionGuard()
     private var lastBands: [EQBand]?
     /// The active profile's auto strategy at the last change, to notice when it is switched.
     private var lastStrategy: (id: UUID, strategy: AutoPreampStrategy)?
@@ -251,9 +254,12 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// What the distortion guard takes off the wanted gain now.
+    private var guardReduction: Double { active.preamp.distortionGuard ? distortion.reductionDB : 0 }
+
     private func push() {
         let p = active
-        let pre = bypass ? 0 : wantedPreampDB
+        let pre = bypass ? 0 : wantedPreampDB - guardReduction
         preampDB = pre
         guard let d = io.dsp else { return }
         d.apply(bands: bypass ? [] : (lastBands ?? p.activeBands), preampDB: pre, limiter: p.preamp.limiterOn)
@@ -281,16 +287,27 @@ final class AppModel: ObservableObject {
         if m.limiterReductionDB > 0.1 { limiterHold = 10 } else if limiterHold > 0 { limiterHold -= 1 }
         if limiterActive != (limiterHold > 0) { limiterActive = limiterHold > 0 }
 
+        guard !bypass else { return }
         let pre = active.preamp
-        guard !bypass, pre.mode == .auto, let t = pre.strategy.tuning, var a = adaptive[activeID] else { return }
-        if m.receiving {
-            a.update(eqPeakDB: m.eqPeakDB, inputPeakDB: m.inputPeakDB, dt: 0.1, tuning: t)
-        } else {
-            a.update(eqPeakDB: -180, inputPeakDB: -180, dt: 0.1, tuning: t)  // paused: settle while inaudible
+        // Paused: feed silence so both settle while nothing is heard.
+        let eqPeak = m.receiving ? m.eqPeakDB : -180
+        let inPeak = m.receiving ? m.inputPeakDB : -180
+
+        if pre.mode == .auto, let t = pre.strategy.tuning, var a = adaptive[activeID] {
+            a.update(eqPeakDB: eqPeak, inputPeakDB: inPeak, dt: 0.1, tuning: t)
+            adaptive[activeID] = a
+            if ticks % 300 == 0 { scheduleSave() }  // keep what was learned
         }
-        adaptive[activeID] = a
-        if abs(a.appliedDB - preampDB) > 0.05 { push() }
-        if ticks % 300 == 0 { scheduleSave() }  // keep what was learned
+
+        if pre.distortionGuard {
+            distortion.update(eqPeakDB: eqPeak, gainDB: wantedPreampDB, limiter: pre.limiterOn, dt: 0.1)
+        } else if distortion.reductionDB > 0 {
+            distortion.reset()
+        }
+        let shown = (guardReduction * 10).rounded() / 10
+        if guardDB != shown { guardDB = shown }
+
+        if abs(wantedPreampDB - guardReduction - preampDB) > 0.05 { push() }
     }
 
     // MARK: - Persistence

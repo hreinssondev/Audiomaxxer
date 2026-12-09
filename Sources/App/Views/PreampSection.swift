@@ -12,6 +12,8 @@ struct PreGainBar: View {
     private var isAuto: Bool { pre.wrappedValue.mode == .auto }
     /// What the slider shows: the manual value, or what auto mode is applying now.
     private var shown: Double { isAuto ? (model.bypass ? 0 : model.preampDB) : pre.wrappedValue.manualDB }
+    /// The distortion guard is lowering the gain by a noticeable amount.
+    private var guarding: Bool { !model.bypass && model.guardDB >= 0.5 }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -19,7 +21,8 @@ struct PreGainBar: View {
             Button(action: toggleMode) { label }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Gain")
-                .accessibilityValue(isAuto ? "Auto" : dbText(shown))
+                .accessibilityValue((isAuto ? "Auto" : dbText(shown))
+                    + (guarding ? ", distortion guard lowering it by \(String(format: "%.1f", model.guardDB)) dB" : ""))
                 .accessibilityHint(isAuto ? "Switches to manual gain" : "Switches to automatic gain")
 
             // Dimmed while auto sets the gain; dragging it takes over (switches to manual).
@@ -50,7 +53,16 @@ struct PreGainBar: View {
 
     private var label: some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text("Gain").font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 3) {
+                Text("Gain").foregroundStyle(.secondary)
+                // The distortion guard is turning the gain down right now.
+                if guarding {
+                    Image(systemName: "shield.lefthalf.filled").foregroundStyle(.orange)
+                        .transition(.opacity)
+                }
+            }
+            .font(.caption)
+            .animation(.easeOut(duration: 0.2), value: guarding)
             if isAuto {
                 // On auto the value is auto's to set, so it just says so.
                 // The text lines up with "Gain"; its pill reaches out past it.
@@ -172,6 +184,23 @@ struct PreampPanel: View {
             }
             .tint(Theme.accent)
             .disabled(loud)
+
+            Toggle(isOn: pre.distortionGuard) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Distortion guard").font(.subheadline)
+                    Group {
+                        if pre.wrappedValue.distortionGuard && model.guardDB > 0 {
+                            Text("Lowering the gain by \(String(format: "%.1f", model.guardDB)) dB to stop distortion")
+                                .foregroundStyle(.orange)
+                        } else {
+                            Text("Lowers the gain when the sound would distort").foregroundStyle(.secondary)
+                        }
+                    }
+                    .font(.caption)
+                    .contentTransition(.numericText())
+                }
+            }
+            .tint(Theme.accent)
 
             Text(footer).font(.caption).foregroundStyle(.secondary)
         }

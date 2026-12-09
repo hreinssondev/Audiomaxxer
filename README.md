@@ -57,6 +57,15 @@ and then plays on your speaker, AirPods or USB DAC.
   but the limiter can be heard on dense music, and there is some pumping between
   quiet and loud sections. The limiter is always on with Loud.
 
+## Distortion guard
+
+On by default, in manual and auto mode. Every 0.1 s it checks how far the gain pushes the
+EQ'd music past full scale. With the limiter on, up to 4 dB of peak limiting is accepted;
+without it, anything over the −0.3 dBFS ceiling clips. When the music goes further, the
+guard lowers the gain at once by exactly that much (a shield shows on the Gain row), and
+after 3 seconds without needing more it gives the gain back at 0.5 dB/s. It only catches
+distortion the gain causes, not distortion in the recording or in the headphones.
+
 ## How it works
 
 ```

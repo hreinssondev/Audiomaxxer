@@ -178,6 +178,8 @@ final class AutoEqTests: XCTestCase {
         XCTAssertEqual(p.layers[2].autoEq?.headphone, "HD 600")
         XCTAssertEqual(p.layers[1].gains[2], 1.5)
         XCTAssertEqual(p.preamp.manualDB, -4)
+        XCTAssertEqual(p.preamp.strategy, .safe)
+        XCTAssertTrue(p.preamp.distortionGuard)  // saved before the guard existed
         XCTAssertEqual(p.pinnedOutputs.first?.name, "AirPods")
 
         // And the new format round-trips.
@@ -377,5 +379,36 @@ final class AutoPreampTests: XCTestCase {
         p.mode = .manual
         XCTAssertFalse(p.limiterOn)
         XCTAssertEqual(PreampSettings.manualRange, -24...24)
+    }
+}
+
+final class DistortionGuardTests: XCTestCase {
+    func testDropsAtOnceHoldsThenGivesBack() {
+        var g = DistortionGuard()
+        // +24 dB manual gain on music peaking at −6 dBFS after the EQ: 18 dB over full scale.
+        g.update(eqPeakDB: -6, gainDB: 24, limiter: true, dt: 0.1)
+        XCTAssertEqual(g.reductionDB, 18 + 0.3 - 4, accuracy: 0.01)  // down to 4 dB of limiting
+        // Quiet passage: held for 3 s, then given back at 0.5 dB/s.
+        for _ in 0..<29 { g.update(eqPeakDB: -40, gainDB: 24, limiter: true, dt: 0.1) }
+        XCTAssertEqual(g.reductionDB, 14.3, accuracy: 0.01)
+        for _ in 0..<(10 * 40) { g.update(eqPeakDB: -40, gainDB: 24, limiter: true, dt: 0.1) }
+        XCTAssertEqual(g.reductionDB, 0, accuracy: 0.01)
+    }
+
+    func testWithoutLimiterAnyOvershootCounts() {
+        var g = DistortionGuard()
+        g.update(eqPeakDB: -1, gainDB: 2, limiter: false, dt: 0.1)
+        XCTAssertEqual(g.reductionDB, 1.3, accuracy: 0.01)
+    }
+
+    func testLeavesLoudAndCleanGainAlone() {
+        var g = DistortionGuard()
+        // Loud puts the learned peak at +3 dBFS: within what the guard allows.
+        g.update(eqPeakDB: -2, gainDB: 5, limiter: true, dt: 0.1)
+        XCTAssertEqual(g.reductionDB, 0)
+        // Never more than needed while the music stays loud.
+        g.update(eqPeakDB: 0, gainDB: 10, limiter: true, dt: 0.1)
+        for _ in 0..<(10 * 60) { g.update(eqPeakDB: -2, gainDB: 10, limiter: true, dt: 0.1) }
+        XCTAssertEqual(g.reductionDB, 4.3, accuracy: 0.01)
     }
 }

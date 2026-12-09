@@ -203,7 +203,22 @@ public struct PreampSettings: Codable, Hashable, Sendable {
     public var strategy: AutoPreampStrategy = .loud
     public var manualDB: Double = 0
     public var limiter = true
+    /// Lower the gain while it would distort (see `DistortionGuard`).
+    public var distortionGuard = true
     public init() {}
+
+    private enum CodingKeys: String, CodingKey { case mode, strategy, manualDB, limiter, distortionGuard }
+
+    /// Settings saved before a field existed get its default.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = PreampSettings()
+        mode = try c.decodeIfPresent(PreampMode.self, forKey: .mode) ?? d.mode
+        strategy = try c.decodeIfPresent(AutoPreampStrategy.self, forKey: .strategy) ?? d.strategy
+        manualDB = try c.decodeIfPresent(Double.self, forKey: .manualDB) ?? d.manualDB
+        limiter = try c.decodeIfPresent(Bool.self, forKey: .limiter) ?? d.limiter
+        distortionGuard = try c.decodeIfPresent(Bool.self, forKey: .distortionGuard) ?? d.distortionGuard
+    }
 
     /// Loud relies on the limiter, so it is always on there.
     public var limiterOn: Bool { limiter || (mode == .auto && strategy == .loud) }

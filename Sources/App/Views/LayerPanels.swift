@@ -37,29 +37,23 @@ struct ParametricPanel: View {
         }
     }
 
-    /// The band buttons share the width up to the + button. When they no longer fit at
-    /// `minChip` wide the row scrolls, and a new band is scrolled into view at the right.
+    /// The band buttons all have the same fixed size; when they don't fit, the row scrolls,
+    /// and a new band is scrolled into view at the right.
     private var bandStrip: some View {
         HStack(alignment: .top, spacing: 6) {
-            GeometryReader { g in
-                let n = CGFloat(max(layer.bands.count, 1))
-                let fit = (g.size.width - 6 * (n - 1)) / n
-                let w = max(fit, Self.minChip)
-                ScrollViewReader { proxy in
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(alignment: .top, spacing: 6) {
-                            ForEach(Array(layer.bands.enumerated()), id: \.element.id) { i, b in
-                                chip(i, b, width: w).id(b.id)
-                            }
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: 6) {
+                        ForEach(Array(layer.bands.enumerated()), id: \.element.id) { i, b in
+                            chip(i, b, width: Self.chipWidth).id(b.id)
                         }
-                        .animation(.snappy(duration: 0.25), value: selectedBand)
-                        .animation(.snappy(duration: 0.25), value: layer.bands.count)
                     }
-                    .scrollDisabled(fit >= Self.minChip)
-                    .onChange(of: layer.bands.count) { old, new in
-                        guard new > old, let last = layer.bands.last?.id else { return }
-                        withAnimation(.snappy) { proxy.scrollTo(last, anchor: .trailing) }
-                    }
+                    .animation(.snappy(duration: 0.25), value: selectedBand)
+                    .animation(.snappy(duration: 0.25), value: layer.bands.count)
+                }
+                .onChange(of: layer.bands.count) { old, new in
+                    guard new > old, let last = layer.bands.last?.id else { return }
+                    withAnimation(.snappy) { proxy.scrollTo(last, anchor: .trailing) }
                 }
             }
             .frame(height: 52)
@@ -79,7 +73,7 @@ struct ParametricPanel: View {
         }
     }
 
-    private static let minChip: CGFloat = 46
+    private static let chipWidth: CGFloat = 50
 
     /// Number and frequency. On the selected band the number turns into its on/off switch.
     private func chip(_ i: Int, _ b: EQBand, width: CGFloat) -> some View {

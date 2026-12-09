@@ -1,0 +1,617 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		020C75925E62560753F40155 /* PresetViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43AFE106A06D960A3AE67C69 /* PresetViews.swift */; };
+		0879486DB573398062F10961 /* AudiomaxxerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19073517710963D42CFB75EF /* AudiomaxxerApp.swift */; };
+		2A78DBE1D48598251946A391 /* CoreAudio.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F020C5507F3306D9C56140D9 /* CoreAudio.framework */; };
+		341CEB158B175C9B88387458 /* LocalLink.m in Sources */ = {isa = PBXBuildFile; fileRef = 6B2CF1162F93A7FF35D2D4BE /* LocalLink.m */; };
+		384A8FBB32C08B1F72B71DB3 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 80ECE52B5F4F27FCD849D232 /* AVFoundation.framework */; };
+		46523D94BBB74C64C30BF1EF /* AutoEqSearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFCC5637980DEF42F7DF1264 /* AutoEqSearchView.swift */; };
+		486C435444E015DE7DCEA7AA /* ExtensionFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8CF7F13CEFC3446D988DE6EE /* ExtensionFoundation.framework */; };
+		577CF2153AD7E371764A69EA /* AudiomaxxerExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = D23F5DE9F9B2CB1B9135713E /* AudiomaxxerExtension.swift */; };
+		6FA3112406FD1C3E0A6A8803 /* OtherViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80E943669F1BF355D54F4FEF /* OtherViews.swift */; };
+		72C82A708B19B7A169F4329F /* LayerPanels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 441DDCC8074F7F9635BC4D64 /* LayerPanels.swift */; };
+		87981E1EB0771DBAF04FEF75 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38C701D8FEA8854BFCE50DF7 /* AppModel.swift */; };
+		9692D14253DB768B90687F9D /* AudioToolbox.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6218B8E8416F3A35F5FF3B23 /* AudioToolbox.framework */; };
+		ABEAFDDA283C3A037C92EF0A /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F03AE1BED82C7E48036C845 /* ContentView.swift */; };
+		B356A8AA9B7C6BB51D05101B /* AudioIO.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9841DB64AAE1E4D921026CD2 /* AudioIO.swift */; };
+		B6A96D29AF223125498F10FE /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 80ECE52B5F4F27FCD849D232 /* AVFoundation.framework */; };
+		B6B8F9A5E00D118FBC675198 /* EQGraph.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7F6CCCE210CFABF18DB4D75 /* EQGraph.swift */; };
+		BC0479DD20E21492C6E85E18 /* AutoEqCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA96A3BBE534725A92856EF1 /* AutoEqCatalog.swift */; };
+		C823897052DA092A85BED130 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 9BB8337DC88D837F19FA6038 /* AppIcon.icon */; };
+		C941BFD9A46A01CA64AA9710 /* MediaDevice.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 62E7857C3DB64B648A1E6DD7 /* MediaDevice.framework */; };
+		CA192816CE51D15B09821B76 /* AudiomaxxerExtension.appex in Embed ExtensionKit Extensions */ = {isa = PBXBuildFile; fileRef = 3F1C60D2CC7AB71B25A62959 /* AudiomaxxerExtension.appex */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		D42F20E09305E54A8E940A28 /* LocalLink.m in Sources */ = {isa = PBXBuildFile; fileRef = 6B2CF1162F93A7FF35D2D4BE /* LocalLink.m */; };
+		D4E06848467A8BAD9006B11D /* MDPDriver.m in Sources */ = {isa = PBXBuildFile; fileRef = 6DE05783F640249D8AA57BD0 /* MDPDriver.m */; };
+		D5F26271F016391C30664CEE /* PreampSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3AE0EA9181717580FF5713EE /* PreampSection.swift */; };
+		DAA091948D9D9152FC0AC371 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DD7E5F2DD8D2609D7E72DAF /* Theme.swift */; };
+		E32FB949A34FC5710D678B25 /* Presets.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD27A94F2E02CE9ACBACC18F /* Presets.swift */; };
+		E81E7FD68A40837E666A4AF6 /* Network.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = DFFA9BDA024FC840CC0E8669 /* Network.framework */; };
+		F7A1D91B1F472AA7A1D15983 /* DSPKit in Frameworks */ = {isa = PBXBuildFile; productRef = 2B1E3517C683634B3ADA1B05 /* DSPKit */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		5DD9F6AEB86AD4210618C339 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A1BB24C0D4EC1C171AB26143 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C795CD2F4C6C3F2ABFA878E9;
+			remoteInfo = AudiomaxxerExtension;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		1469634A89E7652EF523B24A /* Embed ExtensionKit Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(EXTENSIONS_FOLDER_PATH)";
+			dstSubfolderSpec = 16;
+			files = (
+				CA192816CE51D15B09821B76 /* AudiomaxxerExtension.appex in Embed ExtensionKit Extensions */,
+			);
+			name = "Embed ExtensionKit Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		0DD7E5F2DD8D2609D7E72DAF /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		19073517710963D42CFB75EF /* AudiomaxxerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudiomaxxerApp.swift; sourceTree = "<group>"; };
+		38C701D8FEA8854BFCE50DF7 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
+		3AE0EA9181717580FF5713EE /* PreampSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreampSection.swift; sourceTree = "<group>"; };
+		3F1C60D2CC7AB71B25A62959 /* AudiomaxxerExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.extensionkit-extension"; includeInIndex = 0; path = AudiomaxxerExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		43AFE106A06D960A3AE67C69 /* PresetViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresetViews.swift; sourceTree = "<group>"; };
+		441DDCC8074F7F9635BC4D64 /* LayerPanels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayerPanels.swift; sourceTree = "<group>"; };
+		530AA90EB3A64C9C33D26523 /* Extension-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Extension-Bridging-Header.h"; sourceTree = "<group>"; };
+		6218B8E8416F3A35F5FF3B23 /* AudioToolbox.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AudioToolbox.framework; path = System/Library/Frameworks/AudioToolbox.framework; sourceTree = SDKROOT; };
+		62E7857C3DB64B648A1E6DD7 /* MediaDevice.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MediaDevice.framework; path = System/Library/Frameworks/MediaDevice.framework; sourceTree = SDKROOT; };
+		6B2CF1162F93A7FF35D2D4BE /* LocalLink.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LocalLink.m; sourceTree = "<group>"; };
+		6DE05783F640249D8AA57BD0 /* MDPDriver.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = MDPDriver.m; sourceTree = "<group>"; };
+		6E6562365F0DA9A58BC2892C /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
+		6F03AE1BED82C7E48036C845 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		80E943669F1BF355D54F4FEF /* OtherViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OtherViews.swift; sourceTree = "<group>"; };
+		80ECE52B5F4F27FCD849D232 /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = System/Library/Frameworks/AVFoundation.framework; sourceTree = SDKROOT; };
+		837F82639EEBB21AF00B68E6 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		86A29A0F180F6249106203BC /* LocalLink.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LocalLink.h; sourceTree = "<group>"; };
+		8AA3B65AAB9CAAB5DE33C582 /* Audiomaxxer.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Audiomaxxer.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		8CF7F13CEFC3446D988DE6EE /* ExtensionFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ExtensionFoundation.framework; path = System/Library/Frameworks/ExtensionFoundation.framework; sourceTree = SDKROOT; };
+		9841DB64AAE1E4D921026CD2 /* AudioIO.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioIO.swift; sourceTree = "<group>"; };
+		9BB8337DC88D837F19FA6038 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = AppIcon.icon; sourceTree = "<group>"; };
+		9EA081C0E8D791D559F93C6F /* MDPDriver.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MDPDriver.h; sourceTree = "<group>"; };
+		A7F6CCCE210CFABF18DB4D75 /* EQGraph.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EQGraph.swift; sourceTree = "<group>"; };
+		AA20902EB0D3D0D206444CBF /* DSPKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = DSPKit; path = Packages/DSPKit; sourceTree = SOURCE_ROOT; };
+		AD27A94F2E02CE9ACBACC18F /* Presets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Presets.swift; sourceTree = "<group>"; };
+		AFCC5637980DEF42F7DF1264 /* AutoEqSearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoEqSearchView.swift; sourceTree = "<group>"; };
+		B9B523FFBFBC4566C7FC05A5 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		BA96A3BBE534725A92856EF1 /* AutoEqCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoEqCatalog.swift; sourceTree = "<group>"; };
+		D23F5DE9F9B2CB1B9135713E /* AudiomaxxerExtension.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudiomaxxerExtension.swift; sourceTree = "<group>"; };
+		DFF05A0D0C546E6EBCB6D310 /* App-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "App-Bridging-Header.h"; sourceTree = "<group>"; };
+		DFFA9BDA024FC840CC0E8669 /* Network.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Network.framework; path = System/Library/Frameworks/Network.framework; sourceTree = SDKROOT; };
+		E56AF97C657286EFE076EC7D /* Extension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Extension.entitlements; sourceTree = "<group>"; };
+		F020C5507F3306D9C56140D9 /* CoreAudio.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreAudio.framework; path = System/Library/Frameworks/CoreAudio.framework; sourceTree = SDKROOT; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		12CFEF809539D4E917303AAB /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F7A1D91B1F472AA7A1D15983 /* DSPKit in Frameworks */,
+				B6A96D29AF223125498F10FE /* AVFoundation.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A228EC0047BE1EC9E0FA5CC7 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C941BFD9A46A01CA64AA9710 /* MediaDevice.framework in Frameworks */,
+				2A78DBE1D48598251946A391 /* CoreAudio.framework in Frameworks */,
+				9692D14253DB768B90687F9D /* AudioToolbox.framework in Frameworks */,
+				384A8FBB32C08B1F72B71DB3 /* AVFoundation.framework in Frameworks */,
+				E81E7FD68A40837E666A4AF6 /* Network.framework in Frameworks */,
+				486C435444E015DE7DCEA7AA /* ExtensionFoundation.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		2807410E41C334C4D251F809 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				AFCC5637980DEF42F7DF1264 /* AutoEqSearchView.swift */,
+				6F03AE1BED82C7E48036C845 /* ContentView.swift */,
+				A7F6CCCE210CFABF18DB4D75 /* EQGraph.swift */,
+				441DDCC8074F7F9635BC4D64 /* LayerPanels.swift */,
+				80E943669F1BF355D54F4FEF /* OtherViews.swift */,
+				3AE0EA9181717580FF5713EE /* PreampSection.swift */,
+				43AFE106A06D960A3AE67C69 /* PresetViews.swift */,
+				0DD7E5F2DD8D2609D7E72DAF /* Theme.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		39D8D2969ED0CE94866B08FD /* Extension */ = {
+			isa = PBXGroup;
+			children = (
+				D23F5DE9F9B2CB1B9135713E /* AudiomaxxerExtension.swift */,
+				530AA90EB3A64C9C33D26523 /* Extension-Bridging-Header.h */,
+				E56AF97C657286EFE076EC7D /* Extension.entitlements */,
+				B9B523FFBFBC4566C7FC05A5 /* Info.plist */,
+				9EA081C0E8D791D559F93C6F /* MDPDriver.h */,
+				6DE05783F640249D8AA57BD0 /* MDPDriver.m */,
+			);
+			path = Extension;
+			sourceTree = "<group>";
+		};
+		45ED9E96B1AA005BE537A626 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				D88D3E4135482ED301BCA907 /* App */,
+				39D8D2969ED0CE94866B08FD /* Extension */,
+				822BCDE97B0254B67E19351C /* Shared */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		49BDE3213F33F4EFFBEC5F02 /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				AA20902EB0D3D0D206444CBF /* DSPKit */,
+			);
+			path = Packages;
+			sourceTree = "<group>";
+		};
+		5497D8478AFB89443DF09948 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				6218B8E8416F3A35F5FF3B23 /* AudioToolbox.framework */,
+				80ECE52B5F4F27FCD849D232 /* AVFoundation.framework */,
+				F020C5507F3306D9C56140D9 /* CoreAudio.framework */,
+				8CF7F13CEFC3446D988DE6EE /* ExtensionFoundation.framework */,
+				62E7857C3DB64B648A1E6DD7 /* MediaDevice.framework */,
+				DFFA9BDA024FC840CC0E8669 /* Network.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		822BCDE97B0254B67E19351C /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				86A29A0F180F6249106203BC /* LocalLink.h */,
+				6B2CF1162F93A7FF35D2D4BE /* LocalLink.m */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		D88D3E4135482ED301BCA907 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				DFF05A0D0C546E6EBCB6D310 /* App-Bridging-Header.h */,
+				6E6562365F0DA9A58BC2892C /* App.entitlements */,
+				9BB8337DC88D837F19FA6038 /* AppIcon.icon */,
+				38C701D8FEA8854BFCE50DF7 /* AppModel.swift */,
+				9841DB64AAE1E4D921026CD2 /* AudioIO.swift */,
+				19073517710963D42CFB75EF /* AudiomaxxerApp.swift */,
+				BA96A3BBE534725A92856EF1 /* AutoEqCatalog.swift */,
+				837F82639EEBB21AF00B68E6 /* Info.plist */,
+				AD27A94F2E02CE9ACBACC18F /* Presets.swift */,
+				2807410E41C334C4D251F809 /* Views */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		E0403F0C70E790DF2E3B7AB2 = {
+			isa = PBXGroup;
+			children = (
+				49BDE3213F33F4EFFBEC5F02 /* Packages */,
+				45ED9E96B1AA005BE537A626 /* Sources */,
+				5497D8478AFB89443DF09948 /* Frameworks */,
+				E897433803FD40BB06CDD760 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		E897433803FD40BB06CDD760 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				8AA3B65AAB9CAAB5DE33C582 /* Audiomaxxer.app */,
+				3F1C60D2CC7AB71B25A62959 /* AudiomaxxerExtension.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A7EE316843A7DAC7CD6D7B20 /* Audiomaxxer */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DF71957ECA90EA2FFBF2132E /* Build configuration list for PBXNativeTarget "Audiomaxxer" */;
+			buildPhases = (
+				596C519ADE66079C73829BEF /* Sources */,
+				8196BAAF687951E2D1EB8381 /* Resources */,
+				12CFEF809539D4E917303AAB /* Frameworks */,
+				1469634A89E7652EF523B24A /* Embed ExtensionKit Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				0F88E93D4C9248EB4813E3C1 /* PBXTargetDependency */,
+			);
+			name = Audiomaxxer;
+			packageProductDependencies = (
+				2B1E3517C683634B3ADA1B05 /* DSPKit */,
+			);
+			productName = Audiomaxxer;
+			productReference = 8AA3B65AAB9CAAB5DE33C582 /* Audiomaxxer.app */;
+			productType = "com.apple.product-type.application";
+		};
+		C795CD2F4C6C3F2ABFA878E9 /* AudiomaxxerExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AF90980353673369E5CFA790 /* Build configuration list for PBXNativeTarget "AudiomaxxerExtension" */;
+			buildPhases = (
+				BD25D17E885AF75205240B49 /* Sources */,
+				A228EC0047BE1EC9E0FA5CC7 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = AudiomaxxerExtension;
+			packageProductDependencies = (
+			);
+			productName = AudiomaxxerExtension;
+			productReference = 3F1C60D2CC7AB71B25A62959 /* AudiomaxxerExtension.appex */;
+			productType = "com.apple.product-type.extensionkit-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A1BB24C0D4EC1C171AB26143 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					A7EE316843A7DAC7CD6D7B20 = {
+						DevelopmentTeam = 8FB39RNRQQ;
+						ProvisioningStyle = Automatic;
+					};
+					C795CD2F4C6C3F2ABFA878E9 = {
+						DevelopmentTeam = 8FB39RNRQQ;
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = CDB25EBCD15FF1F32F4F7BBA /* Build configuration list for PBXProject "Audiomaxxer" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = E0403F0C70E790DF2E3B7AB2;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				68A212D66031B66FEC15662A /* XCLocalSwiftPackageReference "Packages/DSPKit" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = E897433803FD40BB06CDD760 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A7EE316843A7DAC7CD6D7B20 /* Audiomaxxer */,
+				C795CD2F4C6C3F2ABFA878E9 /* AudiomaxxerExtension */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		8196BAAF687951E2D1EB8381 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C823897052DA092A85BED130 /* AppIcon.icon in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		596C519ADE66079C73829BEF /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				87981E1EB0771DBAF04FEF75 /* AppModel.swift in Sources */,
+				B356A8AA9B7C6BB51D05101B /* AudioIO.swift in Sources */,
+				0879486DB573398062F10961 /* AudiomaxxerApp.swift in Sources */,
+				BC0479DD20E21492C6E85E18 /* AutoEqCatalog.swift in Sources */,
+				46523D94BBB74C64C30BF1EF /* AutoEqSearchView.swift in Sources */,
+				ABEAFDDA283C3A037C92EF0A /* ContentView.swift in Sources */,
+				B6B8F9A5E00D118FBC675198 /* EQGraph.swift in Sources */,
+				72C82A708B19B7A169F4329F /* LayerPanels.swift in Sources */,
+				341CEB158B175C9B88387458 /* LocalLink.m in Sources */,
+				6FA3112406FD1C3E0A6A8803 /* OtherViews.swift in Sources */,
+				D5F26271F016391C30664CEE /* PreampSection.swift in Sources */,
+				020C75925E62560753F40155 /* PresetViews.swift in Sources */,
+				E32FB949A34FC5710D678B25 /* Presets.swift in Sources */,
+				DAA091948D9D9152FC0AC371 /* Theme.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BD25D17E885AF75205240B49 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				577CF2153AD7E371764A69EA /* AudiomaxxerExtension.swift in Sources */,
+				D42F20E09305E54A8E940A28 /* LocalLink.m in Sources */,
+				D4E06848467A8BAD9006B11D /* MDPDriver.m in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		0F88E93D4C9248EB4813E3C1 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C795CD2F4C6C3F2ABFA878E9 /* AudiomaxxerExtension */;
+			targetProxy = 5DD9F6AEB86AD4210618C339 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		0211D8BC51164E819A26FFB2 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Sources/Extension/Extension.entitlements;
+				INFOPLIST_FILE = Sources/Extension/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.hreinsson.SoundMaXXer.Extension;
+				PRODUCT_NAME = AudiomaxxerExtension;
+				SDKROOT = iphoneos;
+				SWIFT_OBJC_BRIDGING_HEADER = "Sources/Extension/Extension-Bridging-Header.h";
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		1C1B45B850D10F7A7DC03AE3 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Sources/App/App.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = Sources/App/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.hreinsson.SoundMaXXer;
+				PRODUCT_NAME = Audiomaxxer;
+				SDKROOT = iphoneos;
+				SWIFT_OBJC_BRIDGING_HEADER = "Sources/App/App-Bridging-Header.h";
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		1C7530618160B2430751C1A7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 2;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = 8FB39RNRQQ;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		8D03535BDA3651D401591179 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 2;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = 8FB39RNRQQ;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		F35C8120D6A259FE33542A24 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Sources/Extension/Extension.entitlements;
+				INFOPLIST_FILE = Sources/Extension/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.hreinsson.SoundMaXXer.Extension;
+				PRODUCT_NAME = AudiomaxxerExtension;
+				SDKROOT = iphoneos;
+				SWIFT_OBJC_BRIDGING_HEADER = "Sources/Extension/Extension-Bridging-Header.h";
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		F6B3136EBBED6F3BDD6B3782 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Sources/App/App.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = Sources/App/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.hreinsson.SoundMaXXer;
+				PRODUCT_NAME = Audiomaxxer;
+				SDKROOT = iphoneos;
+				SWIFT_OBJC_BRIDGING_HEADER = "Sources/App/App-Bridging-Header.h";
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		AF90980353673369E5CFA790 /* Build configuration list for PBXNativeTarget "AudiomaxxerExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0211D8BC51164E819A26FFB2 /* Debug */,
+				F35C8120D6A259FE33542A24 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		CDB25EBCD15FF1F32F4F7BBA /* Build configuration list for PBXProject "Audiomaxxer" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1C7530618160B2430751C1A7 /* Debug */,
+				8D03535BDA3651D401591179 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		DF71957ECA90EA2FFBF2132E /* Build configuration list for PBXNativeTarget "Audiomaxxer" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1C1B45B850D10F7A7DC03AE3 /* Debug */,
+				F6B3136EBBED6F3BDD6B3782 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		68A212D66031B66FEC15662A /* XCLocalSwiftPackageReference "Packages/DSPKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/DSPKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		2B1E3517C683634B3ADA1B05 /* DSPKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DSPKit;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = A1BB24C0D4EC1C171AB26143 /* Project object */;
+}

@@ -1,4 +1,4 @@
-//  Adapted for SoundMaXXer from ios27-media-device-passthrough by satomasahiro2005
+//  Adapted for Audiomaxxer from ios27-media-device-passthrough by satomasahiro2005
 //  (https://github.com/satomasahiro2005/ios27-media-device-passthrough, MIT-0).
 //  The original Japanese notes are kept: they record what was verified on device.
 
@@ -34,7 +34,7 @@ let log = Logger(subsystem: "com.hreinsson.SoundMaXXer", category: "extension")
 
 @main
 @available(iOS 27.0, *)
-final class SoundMaXXerExtension: MediaDeviceExtension, RealtimeSampleHandling {
+final class AudiomaxxerExtension: MediaDeviceExtension, RealtimeSampleHandling {
 
     // MARK: - MediaDeviceExtension
 
@@ -126,7 +126,7 @@ final class SoundMaXXerExtension: MediaDeviceExtension, RealtimeSampleHandling {
         log.notice("endpoints=\(eps.map { $0.debugDescription }.joined(separator: ","), privacy: .public)")
         return MediaOutputDevice(
             id: Self.deviceUUID,
-            displayName: "SoundMaXXer",
+            displayName: "Audiomaxxer",
             capabilities: [.realtimeAudioStreaming],
             canGroupWithCurrentlyActivatedDevices: false,
             deviceType: .hifiSpeaker,
@@ -147,7 +147,7 @@ final class SoundMaXXerExtension: MediaDeviceExtension, RealtimeSampleHandling {
     }()
 
     required init() {
-        log.notice("SoundMaXXerExtension init")
+        log.notice("AudiomaxxerExtension init")
     }
 
     func startDeviceDiscovery() {

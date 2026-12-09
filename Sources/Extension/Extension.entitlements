@@ -4,7 +4,7 @@
 <dict>
 	<!-- Must be an array with exactly this one protocol identifier (a bare string stops the
 	     extension from launching). It must match UTTypeIdentifier in Info.plist and
-	     kProtocolID in SoundMaXXerExtension.swift. Register it in the developer portal:
+	     kProtocolID in AudiomaxxerExtension.swift. Register it in the developer portal:
 	     Identifiers > + > Media Device Sharing Extension. -->
 	<key>com.apple.developer.media-device-extension</key>
 	<array>

@@ -1,4 +1,4 @@
-//  Adapted for SoundMaXXer from ios27-media-device-passthrough by satomasahiro2005
+//  Adapted for Audiomaxxer from ios27-media-device-passthrough by satomasahiro2005
 //  (https://github.com/satomasahiro2005/ios27-media-device-passthrough, MIT-0).
 //  The original Japanese notes are kept: they record what was verified on device.
 
@@ -422,7 +422,7 @@ static os_log_t MDPLinkLog(void) {
 }
 
 - (uint32_t)readInterleaved:(float *)out frames:(uint32_t)frames {
-    // SoundMaXXer: no re-anchoring here. The engine (DSPCore) decides when to start
+    // Audiomaxxer: no re-anchoring here. The engine (DSPCore) decides when to start
     // reading (it primes to its own target) and trims with -discardFrames:.
     // Only a ring overflow (reader more than the whole ring behind) jumps forward.
     uint64_t w = atomic_load_explicit(&_w, memory_order_acquire);
@@ -448,7 +448,7 @@ static os_log_t MDPLinkLog(void) {
 
 @end
 
-// ---- SoundMaXXer: C entry points for the render thread (see DSPCore smx_set_source) ----
+// ---- Audiomaxxer: C entry points for the render thread (see DSPCore amx_set_source) ----
 
 uint32_t MDPLinkPull(void *ctx, float *interleaved, uint32_t frames) {
     (void)ctx;

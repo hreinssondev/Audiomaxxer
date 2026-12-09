@@ -12,11 +12,11 @@ DEV_ID="${DEV_ID:-$(xcrun devicectl list devices 2>/dev/null | awk '$NF == "phys
 
 xcodegen generate
 if [ -n "$DEV_ID" ]; then DEST="id=$DEV_ID"; else DEST="generic/platform=iOS"; fi
-xcodebuild -project SoundMaXXer.xcodeproj -scheme SoundMaXXer -configuration Debug \
+xcodebuild -project Audiomaxxer.xcodeproj -scheme Audiomaxxer -configuration Debug \
   -destination "$DEST" -allowProvisioningUpdates -derivedDataPath build/dd build \
   | grep -E "error:|errSec|CodeSign failed|BUILD (SUCCEEDED|FAILED)" || true
 
-APP=build/dd/Build/Products/Debug-iphoneos/SoundMaXXer.app
+APP=build/dd/Build/Products/Debug-iphoneos/Audiomaxxer.app
 [ -d "$APP" ] || { echo "no app built"; exit 1; }
 if [ -n "$DEV_ID" ]; then
   xcrun devicectl device install app --device "$DEV_ID" "$APP" | grep -E "App installed|error" || true

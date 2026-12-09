@@ -1,4 +1,4 @@
-//  Adapted for SoundMaXXer from ios27-media-device-passthrough by satomasahiro2005
+//  Adapted for Audiomaxxer from ios27-media-device-passthrough by satomasahiro2005
 //  (https://github.com/satomasahiro2005/ios27-media-device-passthrough, MIT-0).
 //  The original Japanese notes are kept: they record what was verified on device.
 
@@ -431,7 +431,7 @@ static OSStatus MDP_GetPropertyData(AudioServerPlugInDriverRef d, AudioObjectID 
                 case kAudioObjectPropertyClass:     PUT(AudioClassID, kAudioPlugInClassID);
                 case kAudioObjectPropertyOwner:     PUT(AudioObjectID, kAudioObjectUnknown);
                 case kAudioObjectPropertyManufacturer:
-                    PUT(CFStringRef, (CFStringRef)CFRetain(CFSTR("SoundMaXXer")));
+                    PUT(CFStringRef, (CFStringRef)CFRetain(CFSTR("Audiomaxxer")));
                 case kAudioObjectPropertyOwnedObjects:
                 case kAudioPlugInPropertyDeviceList:
                     if (inDataSize < sizeof(AudioObjectID)) { *outDataSize = 0; return noErr; }
@@ -455,9 +455,9 @@ static OSStatus MDP_GetPropertyData(AudioServerPlugInDriverRef d, AudioObjectID 
                 case kAudioObjectPropertyClass:     PUT(AudioClassID, kAudioDeviceClassID);
                 case kAudioObjectPropertyOwner:     PUT(AudioObjectID, kObjectID_PlugIn);
                 case kAudioObjectPropertyName:
-                    PUT(CFStringRef, (CFStringRef)CFRetain(CFSTR("SoundMaXXer")));
+                    PUT(CFStringRef, (CFStringRef)CFRetain(CFSTR("Audiomaxxer")));
                 case kAudioObjectPropertyManufacturer:
-                    PUT(CFStringRef, (CFStringRef)CFRetain(CFSTR("SoundMaXXer")));
+                    PUT(CFStringRef, (CFStringRef)CFRetain(CFSTR("Audiomaxxer")));
                 case kAudioDevicePropertyDeviceUID:
                     PUT(CFStringRef, gDeviceUID ? (CFStringRef)CFRetain(gDeviceUID)
                                                 : (CFStringRef)CFRetain(CFSTR("")));

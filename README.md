@@ -1,10 +1,10 @@
-# SoundMaXXer
+# Audiomaxxer
 
 A system-wide equalizer for iPhone and iPad, using the **Media Device Extension**
 API in iOS 27.
 
-SoundMaXXer shows up as an audio output in Control Center. Choose it, and the audio
-from any app (Apple Music, Spotify, Tidal, podcasts…) runs through SoundMaXXer's EQ
+Audiomaxxer shows up as an audio output in Control Center. Choose it, and the audio
+from any app (Apple Music, Spotify, Tidal, podcasts…) runs through Audiomaxxer's EQ
 and then plays on your speaker, AirPods or USB DAC.
 
 ## Features
@@ -32,7 +32,7 @@ and then plays on your speaker, AirPods or USB DAC.
 - **Preamp**: set it by hand, or leave it on Auto (see below). A lookahead limiter
   (−0.3 dBFS) is the safety net.
 - **Groups per output**: in ⋯ → Groups, pin a group to your AirPods or DAC, and
-  SoundMaXXer switches to it when that output connects.
+  Audiomaxxer switches to it when that output connects.
 
 ## Automatic preamp
 
@@ -55,12 +55,12 @@ and then plays on your speaker, AirPods or USB DAC.
 ## How it works
 
 ```
-any app ──► "SoundMaXXer" output (Media Device Extension)
+any app ──► "Audiomaxxer" output (Media Device Extension)
                │  AudioServerPlugIn: system mix at 48 kHz, float32 stereo
                ▼
             TCP 127.0.0.1:47231 (the extension may connect out, but may not listen)
                ▼
-SoundMaXXer app ── jitter buffer + drift-correcting windowed-sinc resampler
+Audiomaxxer app ── jitter buffer + drift-correcting windowed-sinc resampler
                ── biquad cascade (all EQ layers, up to 256 sections, crossfaded on change)
                ── preamp ── lookahead limiter ──► AVAudioEngine ──► speaker / AirPods / DAC
 ```
@@ -78,7 +78,7 @@ SoundMaXXer app ── jitter buffer + drift-correcting windowed-sinc resampler
 
 - Requires iOS 27 and a real device; the simulator has no media device extensions.
 - Audio is resampled to 48 kHz, so playback is not bit-perfect.
-- After a reboot, choose SoundMaXXer in the output picker again.
+- After a reboot, choose Audiomaxxer in the output picker again.
 - Apps that show video (YouTube, Spotify Canvas) may refuse the output or drop it.
   Turn Canvas off in Spotify.
 - If the app isn't running, iOS returns to the previous output after a few seconds.
@@ -97,8 +97,11 @@ To build under your own team, change `DEVELOPMENT_TEAM` and the bundle IDs in
 `project.yml`. Change the protocol identifier `media-device-protocol.com.hreinsson.soundmaxxer`
 in three places together: `Sources/Extension/Extension.entitlements`, the
 `UTExportedTypeDeclarations` in `Sources/Extension/Info.plist`, and `kProtocolID` in
-`SoundMaXXerExtension.swift`. Choose the `UTTypeDescription` once and don't change it:
+`AudiomaxxerExtension.swift`. Choose the `UTTypeDescription` once and don't change it:
 iOS caches it, and a changed value stops working until the device reboots.
+
+The bundle IDs, the protocol identifier and its `UTTypeDescription` still say SoundMaXXer,
+the app's earlier name: the App Store Connect record is tied to the bundle ID, which can't change.
 
 ## Credits
 

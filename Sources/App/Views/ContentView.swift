@@ -165,7 +165,7 @@ struct ContentView: View {
     }
 
     private var loopbackWarning: some View {
-        Label("SoundMaXXer's own output is set to the SoundMaXXer device, so it is muted. In Control Center, choose your headphones or speaker for this app.",
+        Label("Audiomaxxer's own output is set to the Audiomaxxer device, so it is muted. In Control Center, choose your headphones or speaker for this app.",
               systemImage: "exclamationmark.triangle.fill")
             .font(.footnote)
             .foregroundStyle(.orange)

@@ -1,10 +1,10 @@
-# SoundMaXXer — system-wide EQ for iOS 27 (Media Device Extension)
+# Audiomaxxer — system-wide EQ for iOS 27 (Media Device Extension)
 #
 #   xcodegen generate
 #
 # The .xcodeproj is generated from this file; edit this, not the project.
 
-name: SoundMaXXer
+name: Audiomaxxer
 options:
   bundleIdPrefix: com.hreinsson
   deploymentTarget:
@@ -23,12 +23,12 @@ settings:
     CLANG_ENABLE_OBJC_ARC: YES
     TARGETED_DEVICE_FAMILY: "1,2"
     MARKETING_VERSION: "0.1.0"
-    CURRENT_PROJECT_VERSION: "1"
+    CURRENT_PROJECT_VERSION: "2"
 
 targets:
 
   # The app: owns the 127.0.0.1 listener, runs the DSP and plays to the real output.
-  SoundMaXXer:
+  Audiomaxxer:
     type: application
     platform: iOS
     sources:
@@ -37,7 +37,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.hreinsson.SoundMaXXer
-        PRODUCT_NAME: SoundMaXXer
+        PRODUCT_NAME: Audiomaxxer
         INFOPLIST_FILE: Sources/App/Info.plist
         # Key present with an EMPTY array: a non-empty value breaks the app's audio session.
         CODE_SIGN_ENTITLEMENTS: Sources/App/App.entitlements
@@ -46,13 +46,13 @@ targets:
     dependencies:
       - package: DSPKit
       - sdk: AVFoundation.framework
-      - target: SoundMaXXerExtension
+      - target: AudiomaxxerExtension
         embed: true
         codeSign: true
 
   # The Media Device Extension: appears in the route picker, publishes an AudioServerPlugIn
   # and forwards the system audio it receives to the app over TCP.
-  SoundMaXXerExtension:
+  AudiomaxxerExtension:
     type: extensionkit-extension
     platform: iOS
     sources:
@@ -61,7 +61,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.hreinsson.SoundMaXXer.Extension
-        PRODUCT_NAME: SoundMaXXerExtension
+        PRODUCT_NAME: AudiomaxxerExtension
         INFOPLIST_FILE: Sources/Extension/Info.plist
         CODE_SIGN_ENTITLEMENTS: Sources/Extension/Extension.entitlements
         SWIFT_OBJC_BRIDGING_HEADER: Sources/Extension/Extension-Bridging-Header.h
@@ -74,9 +74,9 @@ targets:
       - sdk: ExtensionFoundation.framework
 
 schemes:
-  SoundMaXXer:
+  Audiomaxxer:
     build:
       targets:
-        SoundMaXXer: all
+        Audiomaxxer: all
     run:
       config: Debug

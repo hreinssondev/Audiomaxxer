@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct SoundMaXXerApp: App {
+struct AudiomaxxerApp: App {
     @StateObject private var model = AppModel.shared
 
     var body: some Scene {

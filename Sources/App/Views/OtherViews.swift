@@ -114,18 +114,18 @@ struct SetupView: View {
         NavigationStack {
             List {
                 Section("Turn it on") {
-                    step(1, "Open SoundMaXXer once. It keeps running in the background — leave it there (don't swipe it away).")
+                    step(1, "Open Audiomaxxer once. It keeps running in the background — leave it there (don't swipe it away).")
                     step(2, "Start music in any app (Apple Music, Spotify, Tidal, podcasts…).")
-                    step(3, "Open Control Center, long-press the music player, tap the AirPlay icon and choose “SoundMaXXer”. Or use the AirPlay button inside the music app.")
-                    step(4, "Sound now plays through SoundMaXXer to your current output (speaker, AirPods, USB DAC). The status card turns green.")
+                    step(3, "Open Control Center, long-press the music player, tap the AirPlay icon and choose “Audiomaxxer”. Or use the AirPlay button inside the music app.")
+                    step(4, "Sound now plays through Audiomaxxer to your current output (speaker, AirPods, USB DAC). The status card turns green.")
                 }
                 Section("Good to know") {
                     note("The volume buttons work as usual: they set the volume of your headphones or speaker.")
-                    note("To switch headphones, change SoundMaXXer's own output: it follows the normal iPhone output (connect AirPods, plug in a DAC).")
-                    note("After restarting the iPhone, choose SoundMaXXer again in step 3.")
+                    note("To switch headphones, change Audiomaxxer's own output: it follows the normal iPhone output (connect AirPods, plug in a DAC).")
+                    note("After restarting the iPhone, choose Audiomaxxer again in step 3.")
                     note("Audio is processed at 48 kHz. Hi-res sources are resampled.")
                     note("Apps showing video (YouTube, Spotify Canvas) may refuse the output; turn Canvas off in Spotify.")
-                    note("If SoundMaXXer isn't running, iOS falls back to your previous output after a few seconds.")
+                    note("If Audiomaxxer isn't running, iOS falls back to your previous output after a few seconds.")
                 }
             }
             .navigationTitle("Setup")
@@ -146,9 +146,9 @@ struct SetupView: View {
     }
 }
 
-/// Opened from the status line: how to choose SoundMaXXer as the output, with a live status that
+/// Opened from the status line: how to choose Audiomaxxer as the output, with a live status that
 /// turns green once audio arrives. iOS only lets the output be picked in Control Center (an
-/// in-app route picker drags SoundMaXXer's own audio onto its device and loops), so this guides.
+/// in-app route picker drags Audiomaxxer's own audio onto its device and loops), so this guides.
 struct OutputGuideView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var io: AudioIO
@@ -160,7 +160,7 @@ struct OutputGuideView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    Text("Choose SoundMaXXer as the output in Control Center. Your music then plays through the EQ to your current headphones or speaker.")
+                    Text("Choose Audiomaxxer as the output in Control Center. Your music then plays through the EQ to your current headphones or speaker.")
                         .font(.subheadline).foregroundStyle(.secondary)
 
                     VStack(alignment: .leading, spacing: 14) {
@@ -168,13 +168,13 @@ struct OutputGuideView: View {
                         step(2, "switch.2", "Open Control Center", "Swipe down from the top-right corner.")
                         step(3, "hand.tap", "Long-press the music player", nil)
                         step(4, "airplay.audio", "Tap the AirPlay icon", "Or use the AirPlay button in the music app.")
-                        step(5, "checkmark.circle", "Choose “SoundMaXXer”", nil)
+                        step(5, "checkmark.circle", "Choose “Audiomaxxer”", nil)
                     }
                     .card(padding: 16)
 
                     status
 
-                    Text("Leave SoundMaXXer running in the background. After restarting the iPhone, choose it again.")
+                    Text("Leave Audiomaxxer running in the background. After restarting the iPhone, choose it again.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 .padding(16)
@@ -206,9 +206,9 @@ struct OutputGuideView: View {
     private var status: some View {
         let (color, title, detail): (Color, String, String) =
             !io.running ? (.red, "Not running", io.status)
-            : receiving ? (.green, "Working", "Sound goes through SoundMaXXer to \(io.routeName).")
-            : io.extensionConnected ? (.yellow, "SoundMaXXer is chosen", "Waiting for audio: start playback.")
-            : (.gray, "Waiting for you to choose SoundMaXXer", "This turns green when it's working.")
+            : receiving ? (.green, "Working", "Sound goes through Audiomaxxer to \(io.routeName).")
+            : io.extensionConnected ? (.yellow, "Audiomaxxer is chosen", "Waiting for audio: start playback.")
+            : (.gray, "Waiting for you to choose Audiomaxxer", "This turns green when it's working.")
         return HStack(spacing: 12) {
             Circle().fill(color).frame(width: 10, height: 10)
                 .shadow(color: color.opacity(0.8), radius: receiving ? 4 : 0)

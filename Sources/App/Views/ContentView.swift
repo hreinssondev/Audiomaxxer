@@ -10,9 +10,11 @@ struct ContentView: View {
     @State private var selectedLayerID: UUID?
     @State private var selectedBand = 0
     @State private var sheet: Sheet?
+    /// A built-in setup waiting for "Load" in its confirmation.
+    @State private var loading: Premade?
 
     enum Sheet: Identifiable {
-        case profiles, diagnostics, setup, preGain, outputGuide
+        case profiles, preGain, outputGuide
         /// Pick a headphone for the AutoEq tab.
         case autoEq
         case importText(layer: UUID)
@@ -20,8 +22,6 @@ struct ContentView: View {
         var id: String {
             switch self {
             case .profiles: "profiles"
-            case .diagnostics: "diagnostics"
-            case .setup: "setup"
             case .preGain: "preGain"
             case .outputGuide: "outputGuide"
             case .autoEq: "autoEq"
@@ -66,6 +66,20 @@ struct ContentView: View {
             sheetContent(s)
                 .environmentObject(model)
                 .environmentObject(io)
+        }
+        .alert("Load \(loading?.name ?? "")?",
+               isPresented: Binding(get: { loading != nil }, set: { if !$0 { loading = nil } })) {
+            Button("Load") {
+                if let p = loading {
+                    model.load(p)
+                    selectedLayerID = nil
+                    selectedBand = 0
+                }
+                loading = nil
+            }
+            Button("Cancel", role: .cancel) { loading = nil }
+        } message: {
+            Text("Replaces \(model.active.name)'s EQs, gain and crossfeed. This can't be undone.")
         }
     }
 
@@ -163,8 +177,9 @@ struct ContentView: View {
                 } label: {
                     Label { Text("Groups"); Text(model.active.name) } icon: { Image(systemName: "square.stack") }
                 }
-                Button("Diagnostics", systemImage: "waveform.path.ecg") { sheet = .diagnostics }
-                Button("Setup", systemImage: "questionmark.circle") { sheet = .setup }
+                ForEach(Premade.all) { p in
+                    Button(p.name, systemImage: "wand.and.stars") { loading = p }
+                }
                 Divider()
                 // Equalizer APO / ParametricEQ.txt text, into the parametric EQ.
                 Button("Import", systemImage: "square.and.arrow.down") {
@@ -212,10 +227,6 @@ struct ContentView: View {
         switch s {
         case .profiles:
             NavigationStack { ProfilesView().doneButton() }
-        case .diagnostics:
-            NavigationStack { DiagnosticsView().doneButton() }
-        case .setup:
-            SetupView()
         case .preGain:
             PreGainSheet()
         case .outputGuide:

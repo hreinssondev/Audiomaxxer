@@ -10,6 +10,7 @@
 		020C75925E62560753F40155 /* PresetViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43AFE106A06D960A3AE67C69 /* PresetViews.swift */; };
 		0879486DB573398062F10961 /* AudiomaxxerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19073517710963D42CFB75EF /* AudiomaxxerApp.swift */; };
 		2A78DBE1D48598251946A391 /* CoreAudio.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F020C5507F3306D9C56140D9 /* CoreAudio.framework */; };
+		2BC8CB79DCE960441300CD05 /* Premades.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73C62755BBEB33981BDD65EC /* Premades.swift */; };
 		341CEB158B175C9B88387458 /* LocalLink.m in Sources */ = {isa = PBXBuildFile; fileRef = 6B2CF1162F93A7FF35D2D4BE /* LocalLink.m */; };
 		384A8FBB32C08B1F72B71DB3 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 80ECE52B5F4F27FCD849D232 /* AVFoundation.framework */; };
 		46523D94BBB74C64C30BF1EF /* AutoEqSearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFCC5637980DEF42F7DF1264 /* AutoEqSearchView.swift */; };
@@ -75,6 +76,7 @@
 		6DE05783F640249D8AA57BD0 /* MDPDriver.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = MDPDriver.m; sourceTree = "<group>"; };
 		6E6562365F0DA9A58BC2892C /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
 		6F03AE1BED82C7E48036C845 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		73C62755BBEB33981BDD65EC /* Premades.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Premades.swift; sourceTree = "<group>"; };
 		80E943669F1BF355D54F4FEF /* OtherViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OtherViews.swift; sourceTree = "<group>"; };
 		80ECE52B5F4F27FCD849D232 /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = System/Library/Frameworks/AVFoundation.framework; sourceTree = SDKROOT; };
 		837F82639EEBB21AF00B68E6 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -202,6 +204,7 @@
 				19073517710963D42CFB75EF /* AudiomaxxerApp.swift */,
 				BA96A3BBE534725A92856EF1 /* AutoEqCatalog.swift */,
 				837F82639EEBB21AF00B68E6 /* Info.plist */,
+				73C62755BBEB33981BDD65EC /* Premades.swift */,
 				AD27A94F2E02CE9ACBACC18F /* Presets.swift */,
 				2807410E41C334C4D251F809 /* Views */,
 			);
@@ -339,6 +342,7 @@
 				341CEB158B175C9B88387458 /* LocalLink.m in Sources */,
 				6FA3112406FD1C3E0A6A8803 /* OtherViews.swift in Sources */,
 				D5F26271F016391C30664CEE /* PreampSection.swift in Sources */,
+				2BC8CB79DCE960441300CD05 /* Premades.swift in Sources */,
 				020C75925E62560753F40155 /* PresetViews.swift in Sources */,
 				E32FB949A34FC5710D678B25 /* Presets.swift in Sources */,
 				DAA091948D9D9152FC0AC371 /* Theme.swift in Sources */,

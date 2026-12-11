@@ -34,6 +34,8 @@ and then plays on your speaker, AirPods or USB DAC.
   lower and rolled off above the cut-off, so the stereo image sits more in front of you.
   It runs after the EQs, before the pre-gain; mono bass keeps its level.
 - **Import** (in the ⋯ menu) Equalizer APO / `ParametricEQ.txt` text into the parametric EQ.
+- **Pre-made 1** (in the ⋯ menu): a built-in setup (EQs, gain and crossfeed) that replaces the
+  active group's, after a confirmation.
 - **Preamp**: set it by hand (−24 to +24 dB), or leave it on Auto (see below). A
   lookahead limiter (−0.3 dBFS) is the safety net.
 - **Groups per output**: in ⋯ → Groups, pin a group to your AirPods or DAC, and

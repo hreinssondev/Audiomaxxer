@@ -122,7 +122,22 @@ final class AppModel: ObservableObject {
         activeID = p.id
     }
 
-    // MARK: - Layers of the active profile (parametric, graphic, AutoEq)
+    /// Loads a built-in setup into the active group: its EQs, gain settings and crossfeed. The
+    /// group keeps its name and outputs. Turns the EQ on, so it is heard.
+    func load(_ premade: Premade) {
+        var p = active
+        p.layers = premade.layers.map { l in
+            var l = l
+            l.id = UUID()
+            for i in l.bands.indices { l.bands[i].id = UUID() }
+            return l
+        }
+        p.preamp = premade.preamp
+        active = p
+        bypass = false
+    }
+
+    // MARK: - Layers of the active profile (parametric, graphic, AutoEq, crossfeed)
 
     /// Puts a headphone's correction into the profile's AutoEq layer and turns it on.
     func setAutoEq(_ chosen: EQLayer) {

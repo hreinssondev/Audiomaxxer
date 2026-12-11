@@ -114,7 +114,8 @@ struct EQGraph: View {
                 .gesture(dragGesture(geo))
                 .simultaneousGesture(pinchGesture)
         }
-        .overlay(alignment: .top) {
+        // Top left, clear of the gain shown in the top right corner.
+        .overlay(alignment: .topLeading) {
             if let readout {
                 Text(readout)
                     .font(.footnote.monospacedDigit().weight(.semibold))
@@ -122,6 +123,7 @@ struct EQGraph: View {
                     .background(Capsule().fill(.black.opacity(0.75)))
                     .overlay(Capsule().stroke(.white.opacity(0.12)))
                     .padding(.top, 8)
+                    .padding(.leading, 22)
                     .transition(.opacity)
                     .allowsHitTesting(false)
             }
@@ -182,7 +184,7 @@ struct EQGraph: View {
         // Everything together
         plotCtx.stroke(curvePath(total, geo), with: .color(.white.opacity(0.85 * dim)),
                        style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round, dash: [5, 3]))
-        drawLegend(&ctx, geo, dim: dim)
+        drawSelectedGain(&ctx, geo, alpha: layerAlpha)
 
         // Points
         guard layer.kind == .parametric else { return }
@@ -204,18 +206,16 @@ struct EQGraph: View {
         }
     }
 
-    /// "- - Combined" in the top right corner, naming the dashed line.
-    private func drawLegend(_ ctx: inout GraphicsContext, _ geo: GraphGeometry, dim: Double) {
-        let label = ctx.resolve(Text("Combined").font(.system(size: 9, weight: .medium))
-            .foregroundStyle(.white.opacity(0.55 * dim)))
-        let size = label.measure(in: CGSize(width: 200, height: 20))
-        let right = geo.plot.maxX - 6, mid = geo.plot.minY + 9
-        ctx.draw(label, at: CGPoint(x: right, y: mid), anchor: .trailing)
-        var line = Path()
-        line.move(to: CGPoint(x: right - size.width - 22, y: mid))
-        line.addLine(to: CGPoint(x: right - size.width - 6, y: mid))
-        ctx.stroke(line, with: .color(.white.opacity(0.85 * dim)),
-                   style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [4, 3]))
+    /// The selected parametric band's gain in the top right corner, in its colour (pass filters,
+    /// which have none, show their type). Redrawn with every change, so it follows a drag.
+    private func drawSelectedGain(_ ctx: inout GraphicsContext, _ geo: GraphGeometry, alpha: Double) {
+        guard layer.kind == .parametric, layer.bands.indices.contains(selectedBand) else { return }
+        let b = layer.bands[selectedBand]
+        let text = b.type.hasGain ? dbText(b.gain) : b.type.shortLabel
+        let color = b.enabled ? Theme.band(selectedBand) : Color.gray
+        ctx.draw(Text(text).font(.system(size: 15, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(color.opacity(alpha)),
+                 at: CGPoint(x: geo.plot.maxX - 6, y: geo.plot.minY + 11), anchor: .trailing)
     }
 
     private func point(_ b: EQBand, _ geo: GraphGeometry) -> CGPoint {
@@ -289,9 +289,8 @@ struct EQGraph: View {
     private func bandReadout(_ i: Int) -> String {
         guard layer.bands.indices.contains(i) else { return "" }
         let b = layer.bands[i]
-        var s = "\(i + 1)  \(b.type.shortLabel)   \(freq(b.frequency))"
-        if b.type.hasGain { s += "   \(dbText(b.gain))" }
-        return s + String(format: "   Q %.2f", b.q)
+        // The gain is shown in the top right corner.
+        return "\(i + 1)  \(b.type.shortLabel)   \(freq(b.frequency))" + String(format: "   Q %.2f", b.q)
     }
 }
 

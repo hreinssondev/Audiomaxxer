@@ -25,8 +25,10 @@ final class AppModel: ObservableObject {
     @Published private(set) var limiterActive = false
     /// The bass limiter turned the bass down (by more than 0.5 dB) during the last second.
     @Published private(set) var bassLimiterActive = false
-    /// How much the distortion guard is lowering the gain now, dB (0 when it isn't).
+    /// How much the distortion guard is turning the bass down now, dB (0 when it isn't).
     @Published private(set) var guardDB: Double = 0
+    /// The guard's cut as last sent to the engine.
+    private var pushedGuardCut: Double = 0
 
     let io = AudioIO.shared
 
@@ -272,17 +274,21 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// What the distortion guard takes off the wanted gain now.
-    private var guardReduction: Double { active.preamp.distortionGuard ? distortion.reductionDB : 0 }
+    /// The distortion guard's bass cut now, dB (0 while it is off).
+    private var guardCut: Double { active.preamp.distortionGuard ? distortion.appliedCutDB : 0 }
 
     private func push() {
         let p = active
-        let pre = bypass ? 0 : wantedPreampDB - guardReduction
+        let pre = bypass ? 0 : wantedPreampDB
         preampDB = pre
+        pushedGuardCut = guardCut
         guard let d = io.dsp else { return }
-        // EQ off is neutral: no bass limiting then.
-        d.apply(bands: bypass ? [] : (lastBands ?? p.activeBands), preampDB: pre, limiter: p.preamp.limiterOn,
-                bassLimiter: !bypass && p.preamp.bassLimiter, crossfeed: bypass ? nil : p.activeCrossfeed)
+        // The guard's bass cut runs after the EQ's own filters; the gain stays as set.
+        let shelf = p.preamp.distortionGuard ? distortion.shelf.map { [$0] } ?? [] : []
+        // EQ off is neutral: no bass limiting, crossfeed or guard then.
+        d.apply(bands: bypass ? [] : (lastBands ?? p.activeBands) + shelf, preampDB: pre,
+                limiter: p.preamp.limiterOn, bassLimiter: !bypass && p.preamp.bassLimiter,
+                crossfeed: bypass ? nil : p.activeCrossfeed)
     }
 
     // MARK: - Tick (10 Hz)
@@ -323,15 +329,14 @@ final class AppModel: ObservableObject {
         }
 
         if pre.distortionGuard {
-            distortion.update(eqPeakDB: eqPeak, bassPeakDB: bassPeak, gainDB: wantedPreampDB,
+            distortion.update(bassPeakDB: bassPeak, gainDB: wantedPreampDB,
                               limiter: pre.limiterOn, bassLimiter: pre.bassLimiter, dt: 0.1)
-        } else if distortion.reductionDB > 0 {
+        } else if distortion.bassCutDB > 0 {
             distortion.reset()
         }
-        let shown = (guardReduction * 10).rounded() / 10
-        if guardDB != shown { guardDB = shown }
+        if guardDB != guardCut { guardDB = guardCut }
 
-        if abs(wantedPreampDB - guardReduction - preampDB) > 0.05 { push() }
+        if abs(wantedPreampDB - preampDB) > 0.05 || guardCut != pushedGuardCut { push() }
     }
 
     // MARK: - Persistence

@@ -12,7 +12,7 @@ struct PreGainBar: View {
     private var isAuto: Bool { pre.wrappedValue.mode == .auto }
     /// What the slider shows: the manual value, or what auto mode is applying now.
     private var shown: Double { isAuto ? (model.bypass ? 0 : model.preampDB) : pre.wrappedValue.manualDB }
-    /// The distortion guard is lowering the gain by a noticeable amount.
+    /// The distortion guard is turning the bass down by a noticeable amount.
     private var guarding: Bool { !model.bypass && model.guardDB >= 0.5 }
 
     var body: some View {
@@ -22,7 +22,7 @@ struct PreGainBar: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Gain")
                 .accessibilityValue((isAuto ? "Auto" : dbText(shown))
-                    + (guarding ? ", distortion guard lowering it by \(String(format: "%.1f", model.guardDB)) dB" : ""))
+                    + (guarding ? ", distortion guard turning the bass down by \(String(format: "%g", model.guardDB)) dB" : ""))
                 .accessibilityHint(isAuto ? "Switches to manual gain" : "Switches to automatic gain")
 
             // Dimmed while auto sets the gain; dragging it takes over (switches to manual).
@@ -55,7 +55,7 @@ struct PreGainBar: View {
         VStack(alignment: .leading, spacing: 1) {
             HStack(spacing: 3) {
                 Text("Gain").foregroundStyle(.secondary)
-                // The distortion guard is turning the gain down right now.
+                // The distortion guard is turning the bass down right now (the gain stays).
                 if guarding {
                     Image(systemName: "shield.lefthalf.filled").foregroundStyle(.orange)
                         .transition(.opacity)
@@ -207,10 +207,11 @@ struct PreampPanel: View {
                     Text("Distortion guard").font(.subheadline)
                     Group {
                         if pre.wrappedValue.distortionGuard && model.guardDB > 0 {
-                            Text("Lowering the gain by \(String(format: "%.1f", model.guardDB)) dB to stop distortion")
+                            Text("Turning the bass down by \(String(format: "%g", model.guardDB)) dB to stop distortion")
                                 .foregroundStyle(.orange)
                         } else {
-                            Text("Lowers the gain when the bass or loud peaks would distort badly").foregroundStyle(.secondary)
+                            Text("Turns the bass down a little (up to \(Int(DistortionGuard.maxCutDB)) dB) when it would distort badly; the gain stays as set")
+                                .foregroundStyle(.secondary)
                         }
                     }
                     .font(.caption)

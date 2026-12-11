@@ -486,73 +486,79 @@ final class AutoPreampTests: XCTestCase {
 }
 
 final class DistortionGuardTests: XCTestCase {
-    /// Feeds the same window `times` times.
-    func feed(_ g: inout DistortionGuard, eq: Double, bass: Double, gain: Double,
-              limiter: Bool = true, times: Int = 1) {
-        for _ in 0..<times { g.update(eqPeakDB: eq, bassPeakDB: bass, gainDB: gain, limiter: limiter, dt: 0.1) }
+    /// Feeds the same window `times` times. `bass` is the bass peak without the guard's cut; the
+    /// guard is fed what the meter would show with its current cut in place.
+    func feed(_ g: inout DistortionGuard, bass: Double, gain: Double, limiter: Bool = true,
+              bassLimiter: Bool = false, times: Int = 1) {
+        for _ in 0..<times {
+            g.update(bassPeakDB: bass - g.appliedCutDB, gainDB: gain, limiter: limiter,
+                     bassLimiter: bassLimiter, dt: 0.1)
+        }
     }
 
     func testIgnoresASingleSpike() {
         var g = DistortionGuard()
-        feed(&g, eq: 0, bass: 0, gain: 24)              // one 0.1 s window far over
-        feed(&g, eq: -40, bass: -40, gain: 24, times: 50)
-        XCTAssertEqual(g.reductionDB, 0)
+        feed(&g, bass: 0, gain: 24)              // one 0.1 s window far over
+        feed(&g, bass: -40, gain: 24, times: 50)
+        XCTAssertEqual(g.bassCutDB, 0)
+        XCTAssertNil(g.shelf)
     }
 
-    func testBassCountsMoreThanTreble() {
-        // +14 dB gain, peaks at −3 dBFS after the EQ: 11.3 dB into the limiter.
-        var treble = DistortionGuard()
-        feed(&treble, eq: -3, bass: -20, gain: 14, times: 20)
-        XCTAssertEqual(treble.reductionDB, 0)              // short peaks: left alone
-        var bass = DistortionGuard()
-        feed(&bass, eq: -3, bass: -3, gain: 14, times: 2)
-        // Bass: down to what it allows.
-        XCTAssertEqual(bass.reductionDB, 11.3 - DistortionGuard.allowedBassDB, accuracy: 0.01)
-    }
-
-    func testDropsHoldsThenGivesBack() {
+    func testCutsTheBassByWhatGoesBeyondTheAllowance() throws {
+        // +14 dB gain, bass at −3 dBFS after the EQ: 11.3 dB into the limiter.
         var g = DistortionGuard()
-        // +24 dB manual gain on bassy music (bass at −8, everything at −6 dBFS after the EQ).
-        let need = 16.3 - DistortionGuard.allowedBassDB
-        feed(&g, eq: -6, bass: -8, gain: 24, times: 2)
-        XCTAssertEqual(g.reductionDB, need, accuracy: 0.01)
+        feed(&g, bass: -3, gain: 14, times: 20)
+        let need = 11.3 - DistortionGuard.allowedBassDB
+        XCTAssertEqual(g.bassCutDB, need, accuracy: 0.3, "steady: the cut it measures through is added back")
+        let shelf = try XCTUnwrap(g.shelf)
+        XCTAssertEqual(shelf.type, .lowShelf)
+        XCTAssertEqual(shelf.frequency, DistortionGuard.shelfHz)
+        XCTAssertEqual(shelf.gain, -g.appliedCutDB)
+        // Bass well within the allowance: left alone.
+        var calm = DistortionGuard()
+        feed(&calm, bass: -10, gain: 14, times: 20)
+        XCTAssertEqual(calm.bassCutDB, 0)
+    }
+
+    func testCutIsCapped() {
+        var g = DistortionGuard()
+        feed(&g, bass: -3, gain: 24, times: 20)  // 21.3 dB into the limiter
+        XCTAssertEqual(g.bassCutDB, DistortionGuard.maxCutDB)
+    }
+
+    func testCutsHoldsThenGivesBack() {
+        var g = DistortionGuard()
+        let need = 14.3 - DistortionGuard.allowedBassDB  // +16 dB gain, bass at −2
+        feed(&g, bass: -2, gain: 16, times: 2)
+        XCTAssertEqual(g.bassCutDB, need, accuracy: 0.01)
         // Quiet passage: held for 3 s, then given back at 0.5 dB/s.
-        feed(&g, eq: -40, bass: -40, gain: 24, times: 29)
-        XCTAssertEqual(g.reductionDB, need, accuracy: 0.01)
-        feed(&g, eq: -40, bass: -40, gain: 24, times: 10 * 40)
-        XCTAssertEqual(g.reductionDB, 0, accuracy: 0.01)
+        feed(&g, bass: -40, gain: 16, times: 29)
+        XCTAssertEqual(g.bassCutDB, need, accuracy: 0.01)
+        feed(&g, bass: -40, gain: 16, times: 10 * 20)
+        XCTAssertEqual(g.bassCutDB, 0, accuracy: 0.01)
     }
 
-    func testWithoutLimiterSmallAllowances() {
-        var g = DistortionGuard()
-        feed(&g, eq: -1, bass: -1, gain: 2, limiter: false, times: 2)  // 1.3 dB of bass clipping
-        XCTAssertEqual(g.reductionDB, 1.3 - 0.5, accuracy: 0.01)
-    }
-
-    func testBassLimiterGivesTheBassMoreRoom() {
-        // +14 dB gain, bass at −3 dBFS after the EQ: 11.3 dB over.
-        var plain = DistortionGuard(), withBass = DistortionGuard()
-        for _ in 0..<2 {
-            plain.update(eqPeakDB: -3, bassPeakDB: -3, gainDB: 14, limiter: true, dt: 0.1)
-            withBass.update(eqPeakDB: -3, bassPeakDB: -3, gainDB: 14, limiter: true, bassLimiter: true, dt: 0.1)
+    func testAllowances() {
+        // +2 dB gain without the limiter: bass at −1 clips by 1.3 dB, which is accepted.
+        var slight = DistortionGuard()
+        feed(&slight, bass: -1, gain: 2, limiter: false, times: 5)
+        XCTAssertEqual(slight.bassCutDB, 0)
+        // At +1.5 dBFS after the EQ it clips by 3.8 dB: the 1.3 beyond the allowance is cut.
+        var clip = DistortionGuard()
+        feed(&clip, bass: 1.5, gain: 2, limiter: false, times: 5)
+        XCTAssertEqual(clip.bassCutDB, 3.8 - DistortionGuard.allowedBassClipDB, accuracy: 0.3)
+        // The bass limiter gives the most room, with or without the limiter.
+        for limiter in [true, false] {
+            var g = DistortionGuard()
+            feed(&g, bass: -3, gain: 14, limiter: limiter, bassLimiter: true, times: 5)
+            XCTAssertEqual(g.bassCutDB, 0, "limiter \(limiter)")
         }
-        XCTAssertGreaterThan(plain.reductionDB, 0)
-        XCTAssertEqual(withBass.reductionDB, 0)  // the bass limiter handles it
-        // Without the limiter the bass limiter still runs, so the bass keeps its room; only the
-        // clipping allowance for everything together is left.
-        var noLimiter = DistortionGuard(), neither = DistortionGuard()
-        for _ in 0..<2 {
-            noLimiter.update(eqPeakDB: -3, bassPeakDB: -3, gainDB: 14, limiter: false, bassLimiter: true, dt: 0.1)
-            neither.update(eqPeakDB: -3, bassPeakDB: -3, gainDB: 14, limiter: false, dt: 0.1)
-        }
-        XCTAssertEqual(noLimiter.reductionDB, -3 + 14.3 - DistortionGuard.allowedPeakClipDB, accuracy: 1e-9)
-        XCTAssertEqual(neither.reductionDB, -3 + 14.3 - DistortionGuard.allowedBassClipDB, accuracy: 1e-9)
     }
 
     func testLeavesLoudAlone() {
         var g = DistortionGuard()
         // Loud puts the learned peak at +3 dBFS, even when it is all bass.
-        feed(&g, eq: -2, bass: -2, gain: 5, times: 100)
-        XCTAssertEqual(g.reductionDB, 0)
+        feed(&g, bass: -2, gain: 5, times: 100)
+        XCTAssertEqual(g.bassCutDB, 0)
     }
 }

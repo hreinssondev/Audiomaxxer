@@ -77,28 +77,28 @@ vocals, drums and everything above 120 Hz keep their level. It adds 10 ms of lat
 
 ## Distortion guard
 
-On by default, in manual and auto mode. It looks for big distortion, mainly bass, and
-ignores small and short overs. Every 0.1 s it checks how far the gain pushes the EQ'd
-music past full scale, for the bass alone (below ~120 Hz, metered separately) and for
-everything together:
+On by default, in manual and auto mode. It keeps the gain as set and instead turns the
+bass down a little when a bass-heavy passage would distort badly. Every 0.1 s it checks
+how far the gain pushes the EQ'd bass (below ~120 Hz, metered separately) past full scale.
+Some distortion is allowed:
 
-- Bass driving the limiter is what you hear (it turns fuzzy), so the bass may go 6 dB
-  into the limiter, or 15 dB with the bass limiter (which turns it down cleanly).
-  Short treble and drum peaks may go 12 dB in.
-- Without the limiter it clips instead, so only 0.5 dB (bass) and 2 dB (all) are allowed.
+- The bass may go 9 dB into the limiter, 15 dB with the bass limiter (which turns it down
+  cleanly itself), or clip by 2.5 dB with neither.
 - A single 0.1 s spike is ignored: it acts only when two windows within half a second need it.
 
-Then it lowers the gain at once by what is needed (a shield shows on the Gain row), and
-after 3 seconds without needing more it gives the gain back at 0.5 dB/s. It only catches
-distortion the gain causes, not distortion in the recording or in the headphones.
+What goes beyond is taken off with a low shelf at 120 Hz after the EQ, at once, by at most
+6 dB (past that it is allowed to distort); a shield shows on the Gain row. After 3 seconds
+without needing more it gives the bass back at 0.5 dB/s. Mid and treble peaks are left to
+the limiter (or clip). It only catches distortion the gain causes, not distortion in the
+recording or in the headphones.
 
 **Guard vs. limiter.** The limiter is the last step and works on every single peak: it
 looks 1.5 ms ahead and turns just that peak down for a few milliseconds, so nothing ever
-goes over −0.3 dBFS while the rest of the music stays loud. The harder it has to work
-(lots of gain, lots of bass), the more those fast gain changes are heard as fuzz. The
-guard is a slow hand on the gain before it: it watches how hard the limiter is working
-and, when that is too much, turns the whole gain down for a few seconds. The limiter
-stops clipping; the guard stops the limiter from being overworked.
+goes over −0.3 dBFS while the rest of the music stays loud. The harder it has to work on
+bass, the more those fast gain changes are heard as fuzz. The guard is a slow hand on the
+bass before it: when a bass-heavy passage would push the limiter (or clipping) too far, it
+lowers just the bass for a few seconds. The limiter stops clipping; the guard keeps big
+bass from distorting.
 
 ## How it works
 

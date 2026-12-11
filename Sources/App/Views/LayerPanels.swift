@@ -225,7 +225,15 @@ struct ParamSlider: View {
             }
             HStack(spacing: 8) {
                 step("minus", -1)
-                Slider(value: position, in: 0...1).tint(tint)
+                SmallSlider(value: position, tint: tint)
+                    .accessibilityElement()
+                    .accessibilityLabel(title)
+                    .accessibilityValue(text)
+                    .accessibilityAdjustableAction { dir in
+                        let d = dir == .increment ? 1 : dir == .decrement ? -1 : 0
+                        guard d != 0 else { return }
+                        value = min(max(nudge(value, d), range.lowerBound), range.upperBound)
+                    }
                 step("plus", 1)
             }
         }
@@ -518,5 +526,43 @@ struct CrossfeedPanel: View {
                 .font(.caption).foregroundStyle(.secondary)
         }
         .card(padding: 16)
+    }
+}
+
+/// A slider with a small round thumb (the system one is a large capsule). Drag anywhere on it:
+/// the value moves with the finger from where it was, so a touch alone never jumps it.
+struct SmallSlider: View {
+    /// 0...1
+    @Binding var value: Double
+    var tint: Color
+    var thumb: CGFloat = 18
+    var track: CGFloat = 4
+
+    @State private var start: Double?
+
+    var body: some View {
+        GeometryReader { g in
+            let w = max(g.size.width - thumb, 1)
+            let x = CGFloat(min(max(value, 0), 1)) * w
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.white.opacity(0.12)).frame(height: track)
+                Capsule().fill(tint).frame(width: x + thumb / 2, height: track)
+                Circle().fill(.white)
+                    .frame(width: thumb, height: thumb)
+                    .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
+                    .scaleEffect(start == nil ? 1 : 1.25)
+                    .offset(x: x)
+            }
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 1)
+                .onChanged { v in
+                    if start == nil { start = value }
+                    value = min(max((start ?? value) + Double(v.translation.width / w), 0), 1)
+                }
+                .onEnded { _ in start = nil })
+        }
+        .frame(height: 30)
+        .animation(.easeOut(duration: 0.12), value: start == nil)
     }
 }

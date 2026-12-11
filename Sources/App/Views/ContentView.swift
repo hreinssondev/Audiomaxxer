@@ -1,7 +1,7 @@
 import DSPKit
 import SwiftUI
 
-/// The EQ screen: the EQ dropdown, pre-gain, the selected EQ's graph (with the combined curve)
+/// The EQ screen: the EQ dropdown, the gain, the selected EQ's graph (with the combined curve)
 /// and its controls.
 struct ContentView: View {
     @EnvironmentObject private var model: AppModel
@@ -14,7 +14,7 @@ struct ContentView: View {
     @State private var loading: Premade?
 
     enum Sheet: Identifiable {
-        case profiles, preGain, outputGuide
+        case profiles, outputGuide
         /// Pick a headphone for the AutoEq tab.
         case autoEq
         case importText(layer: UUID)
@@ -22,7 +22,6 @@ struct ContentView: View {
         var id: String {
             switch self {
             case .profiles: "profiles"
-            case .preGain: "preGain"
             case .outputGuide: "outputGuide"
             case .autoEq: "autoEq"
             case .importText(let id): "import\(id)"
@@ -52,10 +51,9 @@ struct ContentView: View {
         }
         .background(Theme.background.ignoresSafeArea())
         #if DEBUG
-        // For screenshots on a device: `devicectl device process launch … -- -openPreGain` (etc.)
+        // For screenshots on a device: `devicectl device process launch … -- -openOutputGuide` (etc.)
         .onAppear {
             let args = ProcessInfo.processInfo.arguments
-            if args.contains("-openPreGain") { sheet = .preGain }
             if args.contains("-openOutputGuide") { sheet = .outputGuide }
             if args.contains("-showGraphic") { selectedLayerID = model.active.layers.first { $0.kind.isGraphic }?.id }
         }
@@ -90,7 +88,7 @@ struct ContentView: View {
             LayerPicker(selected: layer.id, select: select)
                 .lockedWhileOff(model.bypass)
 
-            PreGainBar(openSetup: { sheet = .preGain })
+            PreGainBar()
                 .lockedWhileOff(model.bypass)
 
             EQGraph(layer: model.layerBinding(layer.id), total: totalBands, sampleRate: model.outputRate,
@@ -212,8 +210,6 @@ struct ContentView: View {
         switch s {
         case .profiles:
             NavigationStack { ProfilesView().doneButton() }
-        case .preGain:
-            PreGainSheet()
         case .outputGuide:
             OutputGuideView()
         case .autoEq:

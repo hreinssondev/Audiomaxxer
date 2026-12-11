@@ -184,10 +184,8 @@ final class AutoEqTests: XCTestCase {
         XCTAssertFalse(p.layers[2].enabled)
         XCTAssertEqual(p.layers[2].autoEq?.headphone, "HD 600")
         XCTAssertEqual(p.layers[1].gains[2], 1.5)
-        XCTAssertEqual(p.preamp.manualDB, -4)
-        XCTAssertEqual(p.preamp.strategy, .safe)
+        XCTAssertEqual(p.preamp.gainDB, -4)
         XCTAssertTrue(p.preamp.distortionGuard)  // saved before the guard existed
-        XCTAssertTrue(p.preamp.bassLimiter)      // and before the bass limiter
         XCTAssertEqual(p.pinnedOutputs.first?.name, "AirPods")
 
         // And the new format round-trips.
@@ -205,7 +203,7 @@ final class EngineTests: XCTestCase {
 
     func testFiltersGainAndFade() {
         let eng = DSPEngine(outputRate: 48000)!
-        eng.apply(bands: [EQBand(type: .peak, frequency: 1000, gain: 6, q: 1)], preampDB: -2, limiter: false)
+        eng.apply(bands: [EQBand(type: .peak, frequency: 1000, gain: 6, q: 1)], preampDB: -2)
         var l = sine(1000, amp: 0.25, n: 48000, sr: 48000), r = l
         amx_process(eng.pointer, &l, &r, UInt32(l.count))
         // +6 dB filter, −2 dB preamp => +4 dB
@@ -217,7 +215,7 @@ final class EngineTests: XCTestCase {
     func testBassMeterSeesBassNotTreble() {
         func bassDB(_ f: Double) -> Double {
             let eng = DSPEngine(outputRate: 48000)!
-            eng.apply(bands: [], preampDB: 0, limiter: false)
+            eng.apply(bands: [], preampDB: 0)
             var l = sine(f, amp: 0.5, n: 48000, sr: 48000), r = l
             // Warm up first: an abruptly starting sine rings the low-pass once.
             var wl = Array(l[..<24000]), wr = wl
@@ -242,35 +240,17 @@ final class EngineTests: XCTestCase {
         return 2 * (re * re + im * im).squareRoot() / Double(x.count)
     }
 
-    func testBassLimiterKeepsBassCleanAndTheRestAsLoud() {
-        let sr = 48000.0
-        // A bass note 6 dB over full scale with a quiet 2 kHz tone on top, 3 s.
-        let bass = sine(50, amp: 2.0, n: 3 * 48000, sr: sr), tone = sine(2000, amp: 0.1, n: 3 * 48000, sr: sr)
-        let input = zip(bass, tone).map { $0 + $1 }
-        func run(bassLimiter: Bool, limiter: Bool = true) -> (bass: Double, harmonic: Double, tone: Double) {
-            let eng = DSPEngine(outputRate: sr)!
-            eng.apply(bands: [], preampDB: 0, limiter: limiter, bassLimiter: bassLimiter)
-            var l = input, r = input
-            amx_process(eng.pointer, &l, &r, UInt32(l.count))
-            let s = l[96000..<144000]  // the last second, settled
-            return (amplitude(s, 50, sr: sr), amplitude(s, 150, sr: sr), amplitude(s, 2000, sr: sr))
-        }
-        let on = run(bassLimiter: true), off = run(bassLimiter: false)
-        let ceiling = pow(10, DSPEngine.bassCeilingDB / 20)
-        // The crossover lets x⁴/(1+x⁴) of 50 Hz through the upper band (x = 50/120), unlimited.
-        let x4: Double = pow(50.0 / 120.0, 4.0), leak = 2.0 * x4 / (1 + x4)
-        // On: the bass band is held at its ceiling, cleanly, and the tone keeps its level.
-        XCTAssertEqual(on.bass, ceiling + leak, accuracy: 0.01)
-        XCTAssertLessThan(20 * log10(on.harmonic / on.bass), -40)
-        XCTAssertEqual(on.tone, 0.1, accuracy: 0.005)
-        // Off: the fast limiter squashes everything: more distortion, the tone turned down too.
-        XCTAssertGreaterThan(off.harmonic / off.bass, 3 * on.harmonic / on.bass)
-        XCTAssertLessThan(off.tone, 0.07)
-        // It works without the limiter too.
-        let alone = run(bassLimiter: true, limiter: false)
-        XCTAssertEqual(alone.bass, ceiling + leak, accuracy: 0.01)
-        XCTAssertLessThan(20 * log10(alone.harmonic / alone.bass), -40)
-        XCTAssertEqual(alone.tone, 0.1, accuracy: 0.005)
+    func testNoLimiting() {
+        // Over full scale it is passed on as is (the output clips it), without any added delay.
+        let eng = DSPEngine(outputRate: 48000)!
+        eng.apply(bands: [], preampDB: 6)
+        var l = sine(200, amp: 0.8, n: 4800, sr: 48000), r = l
+        let x = l
+        amx_process(eng.pointer, &l, &r, UInt32(l.count))
+        let g = Float(pow(10, 6.0 / 20))
+        // After the 20 ms crossfade to the new settings.
+        for i in stride(from: 1000, to: 4800, by: 97) { XCTAssertEqual(l[i], x[i] * g, accuracy: 1e-4) }
+        XCTAssertGreaterThan(eng.readMeters().outputPeakDB, 3)
     }
 
     func testCrossfeedPresets() {
@@ -285,7 +265,7 @@ final class EngineTests: XCTestCase {
         /// Output amplitudes (left, right) at `f` for a sine in the left (or both) channel(s).
         func run(_ preset: CrossfeedPreset?, f: Double, mono: Bool = false) -> (l: Double, r: Double) {
             let eng = DSPEngine(outputRate: sr)!
-            eng.apply(bands: [], preampDB: 0, limiter: false, crossfeed: preset)
+            eng.apply(bands: [], preampDB: 0, crossfeed: preset)
             let x = sine(f, amp: 0.25, n: n, sr: sr)
             var l = x, r = mono ? x : [Float](repeating: 0, count: n)
             amx_process(eng.pointer, &l, &r, UInt32(n))
@@ -307,19 +287,6 @@ final class EngineTests: XCTestCase {
             XCTAssertEqual(mono.l, 0.25, accuracy: 0.01, "\(p)")
             XCTAssertEqual(mono.r, 0.25, accuracy: 0.01, "\(p)")
         }
-    }
-
-    func testLimiterHoldsCeiling() {
-        let eng = DSPEngine(outputRate: 48000)!
-        eng.apply(bands: [], preampDB: 0, limiter: true, ceilingDB: -0.3)
-        var l = sine(200, amp: 2.0, n: 48000, sr: 48000), r = l
-        // Sharp transient too.
-        l[30000] = 4; r[30000] = -4
-        amx_process(eng.pointer, &l, &r, UInt32(l.count))
-        let ceiling = Float(pow(10, -0.3 / 20))
-        XCTAssertLessThanOrEqual(peak(l[1500...]), ceiling + 1e-4)
-        XCTAssertLessThanOrEqual(peak(r[1500...]), ceiling + 1e-4)
-        XCTAssertGreaterThan(eng.readMeters().limiterReductionDB, 6)
     }
 
     func testResamplerIdentityAndRate() {
@@ -398,7 +365,7 @@ final class EngineTests: XCTestCase {
             let s = Unmanaged<Src>.fromOpaque(c!).takeUnretainedValue()
             s.r = min(s.buf.count, s.r + Int(frames) * 2)
         }, ctx)
-        eng.apply(bands: [], preampDB: 0, limiter: false)
+        eng.apply(bands: [], preampDB: 0)
 
         var produced = 0.0
         var l = [Float](repeating: 0, count: 256), r = l
@@ -419,80 +386,12 @@ final class EngineTests: XCTestCase {
     }
 }
 
-final class AutoPreampTests: XCTestCase {
-    func testStartsSafeAndLearns() {
-        var a = AdaptivePreamp(curvePeakDB: 8)
-        XCTAssertEqual(a.appliedDB, -8)
-        // Loud music whose EQ'd peaks only reach +2 dBFS.
-        for _ in 0..<(10 * 600) { a.update(eqPeakDB: 2, inputPeakDB: -1, dt: 0.1) }  // 10 min
-        XCTAssertEqual(a.learnedPeakDB, 2, accuracy: 0.01)
-        XCTAssertEqual(a.appliedDB, -2.5, accuracy: 0.01)
-    }
-
-    func testDropsInstantlyRisesSlowly() {
-        var a = AdaptivePreamp(curvePeakDB: 8)
-        for _ in 0..<(10 * 600) { a.update(eqPeakDB: 1, inputPeakDB: -1, dt: 0.1) }
-        XCTAssertEqual(a.appliedDB, -1.5, accuracy: 0.01)
-        a.update(eqPeakDB: 5, inputPeakDB: -0.5, dt: 0.1)
-        XCTAssertEqual(a.appliedDB, -5.5, accuracy: 0.01)
-        // Quiet passage: no decay, so no rise.
-        for _ in 0..<(10 * 300) { a.update(eqPeakDB: -15, inputPeakDB: -20, dt: 0.1) }
-        XCTAssertEqual(a.appliedDB, -5.5, accuracy: 0.01)
-    }
-
-    func testRisesInGap() {
-        var a = AdaptivePreamp(curvePeakDB: 6)
-        a.curveChanged(to: 2)  // EQ made flatter
-        XCTAssertEqual(a.appliedDB, -2, accuracy: 0.01)
-        a.curveChanged(to: 6)
-        XCTAssertEqual(a.appliedDB, -6, accuracy: 0.01)
-    }
-
-    func testNeverAboveZeroOrBelowSafe() {
-        var a = AdaptivePreamp(curvePeakDB: -2)  // pure cuts
-        XCTAssertEqual(a.appliedDB, 0)
-        a.update(eqPeakDB: 3, inputPeakDB: 3, dt: 0.1)  // hot source
-        XCTAssertLessThanOrEqual(a.appliedDB, 0)
-        XCTAssertGreaterThanOrEqual(a.appliedDB, a.safeDB)
-    }
-
-    func testLoudDrivesIntoLimiterAndRaisesQuietMusic() {
-        let t = AdaptivePreamp.Tuning.loud
-        var a = AdaptivePreamp(curvePeakDB: 0, tuning: t)  // flat EQ
-        XCTAssertEqual(a.appliedDB, 3, accuracy: 0.01)    // peaks 3 dB into the limiter
-        // A quiet master (peaks at −10 dBFS) for 5 minutes: raised up to the +12 dB cap.
-        for _ in 0..<(10 * 300) { a.update(eqPeakDB: -10, inputPeakDB: -10, dt: 0.1, tuning: t) }
-        XCTAssertEqual(a.appliedDB, 12, accuracy: 0.01)
-        // A loud peak brings it down at once.
-        a.update(eqPeakDB: 0, inputPeakDB: 0, dt: 0.1, tuning: t)
-        XCTAssertEqual(a.appliedDB, 3, accuracy: 0.01)
-    }
-
-    func testLoudNeverBelowSafeAndLouderThanAdaptive() {
-        let a = AdaptivePreamp(curvePeakDB: 8, tuning: .loud)
-        XCTAssertEqual(a.appliedDB, -5, accuracy: 0.01)  // 3 − 8, above Safe's −8
-        XCTAssertGreaterThan(a.targetDB(.loud), a.targetDB(.adaptive))
-    }
-
-    func testLoudKeepsLimiterOnAndManualRange() {
-        var p = PreampSettings()
-        XCTAssertEqual(p.strategy, .loud)
-        p.limiter = false
-        XCTAssertTrue(p.limiterOn)
-        p.mode = .manual
-        XCTAssertFalse(p.limiterOn)
-        XCTAssertEqual(PreampSettings.manualRange, -24...24)
-    }
-}
-
 final class DistortionGuardTests: XCTestCase {
     /// Feeds the same window `times` times. `bass` is the bass peak without the guard's cut; the
     /// guard is fed what the meter would show with its current cut in place.
-    func feed(_ g: inout DistortionGuard, bass: Double, gain: Double, limiter: Bool = true,
-              bassLimiter: Bool = false, times: Int = 1) {
+    func feed(_ g: inout DistortionGuard, bass: Double, gain: Double, times: Int = 1) {
         for _ in 0..<times {
-            g.update(bassPeakDB: bass - g.appliedCutDB, gainDB: gain, limiter: limiter,
-                     bassLimiter: bassLimiter, dt: 0.1)
+            g.update(bassPeakDB: bass - g.appliedCutDB, gainDB: gain, dt: 0.1)
         }
     }
 
@@ -505,60 +404,36 @@ final class DistortionGuardTests: XCTestCase {
     }
 
     func testCutsTheBassByWhatGoesBeyondTheAllowance() throws {
-        // +14 dB gain, bass at −3 dBFS after the EQ: 11.3 dB into the limiter.
+        // +6 dB gain, bass at −1 dBFS after the EQ: 5 dB over full scale.
         var g = DistortionGuard()
-        feed(&g, bass: -3, gain: 14, times: 20)
-        let need = 11.3 - DistortionGuard.allowedBassDB
+        feed(&g, bass: -1, gain: 6, times: 20)
+        let need = 5 - DistortionGuard.allowedDB
         XCTAssertEqual(g.bassCutDB, need, accuracy: 0.3, "steady: the cut it measures through is added back")
         let shelf = try XCTUnwrap(g.shelf)
         XCTAssertEqual(shelf.type, .lowShelf)
         XCTAssertEqual(shelf.frequency, DistortionGuard.shelfHz)
         XCTAssertEqual(shelf.gain, -g.appliedCutDB)
-        // Bass well within the allowance: left alone.
-        var calm = DistortionGuard()
-        feed(&calm, bass: -10, gain: 14, times: 20)
-        XCTAssertEqual(calm.bassCutDB, 0)
+        // Slight distortion is allowed: 2 dB over is left alone.
+        var slight = DistortionGuard()
+        feed(&slight, bass: -4, gain: 6, times: 20)
+        XCTAssertEqual(slight.bassCutDB, 0)
     }
 
     func testCutIsCapped() {
         var g = DistortionGuard()
-        feed(&g, bass: -3, gain: 24, times: 20)  // 21.3 dB into the limiter
+        feed(&g, bass: -3, gain: 24, times: 20)  // 21 dB over
         XCTAssertEqual(g.bassCutDB, DistortionGuard.maxCutDB)
     }
 
     func testCutsHoldsThenGivesBack() {
         var g = DistortionGuard()
-        let need = 14.3 - DistortionGuard.allowedBassDB  // +16 dB gain, bass at −2
-        feed(&g, bass: -2, gain: 16, times: 2)
+        let need = 6 - DistortionGuard.allowedDB  // +8 dB gain, bass at −2
+        feed(&g, bass: -2, gain: 8, times: 2)
         XCTAssertEqual(g.bassCutDB, need, accuracy: 0.01)
         // Quiet passage: held for 3 s, then given back at 0.5 dB/s.
-        feed(&g, bass: -40, gain: 16, times: 29)
+        feed(&g, bass: -40, gain: 8, times: 29)
         XCTAssertEqual(g.bassCutDB, need, accuracy: 0.01)
-        feed(&g, bass: -40, gain: 16, times: 10 * 20)
+        feed(&g, bass: -40, gain: 8, times: 10 * 20)
         XCTAssertEqual(g.bassCutDB, 0, accuracy: 0.01)
-    }
-
-    func testAllowances() {
-        // +2 dB gain without the limiter: bass at −1 clips by 1.3 dB, which is accepted.
-        var slight = DistortionGuard()
-        feed(&slight, bass: -1, gain: 2, limiter: false, times: 5)
-        XCTAssertEqual(slight.bassCutDB, 0)
-        // At +1.5 dBFS after the EQ it clips by 3.8 dB: the 1.3 beyond the allowance is cut.
-        var clip = DistortionGuard()
-        feed(&clip, bass: 1.5, gain: 2, limiter: false, times: 5)
-        XCTAssertEqual(clip.bassCutDB, 3.8 - DistortionGuard.allowedBassClipDB, accuracy: 0.3)
-        // The bass limiter gives the most room, with or without the limiter.
-        for limiter in [true, false] {
-            var g = DistortionGuard()
-            feed(&g, bass: -3, gain: 14, limiter: limiter, bassLimiter: true, times: 5)
-            XCTAssertEqual(g.bassCutDB, 0, "limiter \(limiter)")
-        }
-    }
-
-    func testLeavesLoudAlone() {
-        var g = DistortionGuard()
-        // Loud puts the learned peak at +3 dBFS, even when it is all bass.
-        feed(&g, bass: -2, gain: 5, times: 100)
-        XCTAssertEqual(g.bassCutDB, 0)
     }
 }

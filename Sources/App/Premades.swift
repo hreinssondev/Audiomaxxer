@@ -35,11 +35,7 @@ struct Premade: Identifiable, Hashable {
         crossfeed.enabled = true
 
         var preamp = PreampSettings()
-        preamp.mode = .manual
-        preamp.manualDB = 3.5
-        preamp.strategy = .loud
-        preamp.limiter = false
-        preamp.bassLimiter = false
+        preamp.gainDB = 3.5
         preamp.distortionGuard = false
 
         return Premade(name: "Pre-made 1", layers: [parametric, graphic, autoEq, crossfeed], preamp: preamp)

@@ -4,8 +4,6 @@
 //
 //    link (48 kHz, interleaved) ─► jitter buffer + drift-correcting sinc resampler
 //      ─► biquad cascade + BS2B crossfeed (crossfaded on every change) ─► preamp gain
-//      ─► bass limiter (120 Hz crossover; the bass band limited slowly on its own)
-//      ─► lookahead limiter
 //
 //  Parameters are handed from one writer thread (the UI) to the render thread through a
 //  lock-free triple buffer. Meters go the other way through atomics.
@@ -30,10 +28,6 @@ typedef struct {
     uint32_t count;                          ///< sections in use; 0 = flat
     amx_biquad sections[AMX_MAX_BIQUADS];
     float gain;                              ///< linear preamp, applied after the filters
-    int32_t limiter;                         ///< 1 = lookahead limiter on
-    float ceiling;                           ///< limiter ceiling, linear
-    int32_t bassLimiter;                     ///< 1 = bass limiter on (independent of `limiter`)
-    float bassCeiling;                       ///< bass band ceiling, linear
     int32_t crossfeed;                       ///< 1 = BS2B crossfeed on, after the filters
     float crossfeedHz;                       ///< crossfeed lowpass cut-off, Hz (300–2000)
     float crossfeedDB;                       ///< crossfeed level, dB (1–15)
@@ -44,8 +38,6 @@ typedef struct {
     float eqPeak;        ///< max |y| after the filters, before the preamp
     float eqBassPeak;    ///< the same for the bass alone (low-passed at 120 Hz, metering only)
     float outPeak;       ///< max |y| leaving the engine
-    float minGain;       ///< lowest limiter gain (1 = no reduction)
-    float bassMinGain;   ///< lowest bass limiter gain (1 = no reduction)
     uint32_t underruns;  ///< times the jitter buffer ran dry (total)
     float bufferedMs;    ///< smoothed jitter-buffer fill
     float targetMs;      ///< current jitter-buffer target
@@ -84,8 +76,6 @@ void amx_process(amx_engine *e, float *l, float *r, uint32_t frames);
 /// Any thread. `reset` = 1 clears the peak maxima after reading them.
 void amx_read_meters(amx_engine *e, amx_meters *out, int32_t reset);
 
-/// Lookahead of both limiters (bass and full band) in output frames (reported latency).
-uint32_t amx_limiter_latency(const amx_engine *e);
 
 // ---- Resampler (exposed for tests) ----
 

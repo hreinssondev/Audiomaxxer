@@ -219,68 +219,30 @@ public struct EQLayer: Codable, Identifiable, Hashable, Sendable {
 
 // MARK: - Preamp
 
-public enum PreampMode: String, Codable, CaseIterable, Sendable {
-    case auto, manual
-}
-
-public enum AutoPreampStrategy: String, Codable, CaseIterable, Sendable {
-    /// Reserves the full boost of the curve. Can never clip, quietest.
-    case safe
-    /// Learns how much headroom your music actually needs with this EQ; limiter as backstop.
-    case adaptive
-    /// Adaptive, but drives the peaks into the limiter and raises quiet music. Loudest.
-    case loud
-
-    public var label: String {
-        switch self {
-        case .safe: "Safe"
-        case .adaptive: "Adaptive"
-        case .loud: "Loud"
-        }
-    }
-
-    /// The learning settings, for the strategies that learn.
-    public var tuning: AdaptivePreamp.Tuning? {
-        switch self {
-        case .safe: nil
-        case .adaptive: .adaptive
-        case .loud: .loud
-        }
-    }
-}
-
+/// The gain before the EQ'd music goes out: set by hand, plus the distortion guard.
 public struct PreampSettings: Codable, Hashable, Sendable {
-    /// Manual pre-gain range, dB.
-    public static let manualRange: ClosedRange<Double> = -24...24
+    /// Gain range, dB.
+    public static let gainRange: ClosedRange<Double> = -24...24
 
-    public var mode: PreampMode = .auto
-    public var strategy: AutoPreampStrategy = .loud
-    public var manualDB: Double = 0
-    public var limiter = true
-    /// Turn loud bass down on its own, slowly and cleanly (with or without the limiter).
-    public var bassLimiter = true
-    /// Lower the gain while it would distort (see `DistortionGuard`).
+    public var gainDB: Double = 0
+    /// Turn the bass down a little while it would distort badly (see `DistortionGuard`).
     public var distortionGuard = true
     public init() {}
 
+    /// `manualDB` is the key saved before auto gain was removed.
     private enum CodingKeys: String, CodingKey {
-        case mode, strategy, manualDB, limiter, bassLimiter, distortionGuard
+        case gainDB = "manualDB"
+        case distortionGuard
     }
 
-    /// Settings saved before a field existed get its default.
+    /// Settings saved before a field existed get its default; ones that no longer exist (auto
+    /// mode, limiters) are ignored.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = PreampSettings()
-        mode = try c.decodeIfPresent(PreampMode.self, forKey: .mode) ?? d.mode
-        strategy = try c.decodeIfPresent(AutoPreampStrategy.self, forKey: .strategy) ?? d.strategy
-        manualDB = try c.decodeIfPresent(Double.self, forKey: .manualDB) ?? d.manualDB
-        limiter = try c.decodeIfPresent(Bool.self, forKey: .limiter) ?? d.limiter
-        bassLimiter = try c.decodeIfPresent(Bool.self, forKey: .bassLimiter) ?? d.bassLimiter
+        gainDB = try c.decodeIfPresent(Double.self, forKey: .gainDB) ?? d.gainDB
         distortionGuard = try c.decodeIfPresent(Bool.self, forKey: .distortionGuard) ?? d.distortionGuard
     }
-
-    /// Loud relies on the limiter, so it is always on there.
-    public var limiterOn: Bool { limiter || (mode == .auto && strategy == .loud) }
 }
 
 public struct PinnedOutput: Codable, Hashable, Sendable {

@@ -40,12 +40,6 @@ static inline void af_max(atomic_f32 *a, float v) {
            !atomic_compare_exchange_weak_explicit(a, &cur, f2u(v), memory_order_relaxed,
                                                   memory_order_relaxed)) {}
 }
-static inline void af_min(atomic_f32 *a, float v) {
-    uint32_t cur = atomic_load_explicit(a, memory_order_relaxed);
-    while (u2f(cur) > v &&
-           !atomic_compare_exchange_weak_explicit(a, &cur, f2u(v), memory_order_relaxed,
-                                                  memory_order_relaxed)) {}
-}
 
 // ---------------------------------------------------------------------------
 // Resampler: windowed-sinc (Kaiser) with a fractional-phase table and linear
@@ -257,22 +251,12 @@ typedef struct {
     double z1[AMX_MAX_BIQUADS][2];
     double z2[AMX_MAX_BIQUADS][2];
     float gain;
-    int32_t limiter;
-    float ceiling;
-    int32_t bassLimiter;
-    float bassCeiling;
     crossfeed_t xf;
 } chain_t;
-
-#define BASS_CEILING_DEFAULT 0.794f  // -2 dBFS
 
 static void chain_flat(chain_t *c) {
     memset(c, 0, sizeof(*c));
     c->gain = 1.0f;
-    c->limiter = 1;
-    c->ceiling = 0.966f;  // -0.3 dBFS
-    c->bassLimiter = 0;
-    c->bassCeiling = BASS_CEILING_DEFAULT;
 }
 
 /// Runs `in` through the filters into `out` (pre-gain). In and out may alias.
@@ -308,7 +292,7 @@ static void chain_run(chain_t *c, const float *inL, const float *inR, float *out
 // ---------------------------------------------------------------------------
 // Bass meter: 2nd-order Butterworth low-pass at 120 Hz on the EQ'd, pre-gain
 // signal, per channel. Metering only (the audio is not touched); the distortion
-// guard uses it to tell bass driving the limiter (audible) from short treble peaks.
+// guard uses it to see when the bass alone would distort.
 
 typedef struct {
     double b0, b1, b2, a1, a2;
@@ -349,167 +333,6 @@ static float bassmeter_run(bassmeter_t *m, const float *l, const float *r, uint3
 }
 
 // ---------------------------------------------------------------------------
-// Lookahead limiter: min-hold over the lookahead window, box-smoothed attack
-// (reaches the needed gain exactly when the peak leaves the delay line),
-// exponential release. Stereo-linked.
-// ---------------------------------------------------------------------------
-
-typedef struct {
-    uint32_t L;           // lookahead = delay, frames
-    float *dl, *dr;       // delay lines, L
-    // Running minimum of the required gains over the last L + 1 frames: a queue of
-    // (gain, frame) rising from the front, so the front is the minimum. Ring of L + 1.
-    float *qv;
-    uint32_t *qt;
-    uint32_t qh, qn, t;
-    float *box;           // min-held gains, L
-    uint32_t di, bi;
-    double boxSum;
-    float env;
-    float release;        // per-sample coefficient
-} limiter_t;
-
-/// `lookahead` is also the attack time; `release` is the time constant of the recovery (s).
-static int limiter_init(limiter_t *lm, double sr, double lookahead, double release) {
-    memset(lm, 0, sizeof(*lm));
-    lm->L = (uint32_t)lround(lookahead * sr);
-    if (lm->L < 8) lm->L = 8;
-    lm->dl = calloc(lm->L, sizeof(float));
-    lm->dr = calloc(lm->L, sizeof(float));
-    lm->qv = calloc(lm->L + 1, sizeof(float));
-    lm->qt = calloc(lm->L + 1, sizeof(uint32_t));
-    lm->box = calloc(lm->L, sizeof(float));
-    if (!lm->dl || !lm->dr || !lm->qv || !lm->qt || !lm->box) return 0;
-    for (uint32_t i = 0; i < lm->L; i++) lm->box[i] = 1.0f;
-    lm->boxSum = lm->L;
-    lm->env = 1.0f;
-    lm->release = (float)exp(-1.0 / (release * sr));
-    return 1;
-}
-
-static void limiter_free(limiter_t *lm) {
-    free(lm->dl); free(lm->dr); free(lm->qv); free(lm->qt); free(lm->box);
-}
-
-/// Returns the lowest gain applied in this block.
-static float limiter_run(limiter_t *lm, float *l, float *r, uint32_t n, int on, float ceiling) {
-    const uint32_t L = lm->L;
-    float minGain = 1.0f;
-    for (uint32_t i = 0; i < n; i++) {
-        const float xl = l[i], xr = r[i];
-        const float pk = f_max(fabsf(xl), fabsf(xr));
-        const float need = (on && pk > ceiling) ? ceiling / pk : 1.0f;
-
-        // Running minimum over frames t - L ... t (O(1) on average, whatever L is).
-        const uint32_t Q = L + 1, t = lm->t++;
-        while (lm->qn && t - lm->qt[lm->qh] > L) {  // drop frames that left the window
-            lm->qh = (lm->qh + 1 == Q) ? 0 : lm->qh + 1;
-            lm->qn--;
-        }
-        while (lm->qn) {  // drop gains that can never be the minimum again
-            uint32_t b = lm->qh + lm->qn - 1;
-            if (b >= Q) b -= Q;
-            if (lm->qv[b] < need) break;
-            lm->qn--;
-        }
-        uint32_t b = lm->qh + lm->qn;
-        if (b >= Q) b -= Q;
-        lm->qv[b] = need;
-        lm->qt[b] = t;
-        lm->qn++;
-        const float g1 = lm->qv[lm->qh];
-
-        lm->boxSum += (double)g1 - (double)lm->box[lm->bi];
-        lm->box[lm->bi] = g1;
-        lm->bi++;
-        if (lm->bi == L) {
-            lm->bi = 0;
-            double s = 0;  // re-sum once per lap so rounding never accumulates
-            for (uint32_t k = 0; k < L; k++) s += lm->box[k];
-            lm->boxSum = s;
-        }
-        const float g2 = (float)(lm->boxSum / (double)L);
-
-        if (g2 < lm->env) lm->env = g2;
-        else lm->env = g2 + (lm->env - g2) * lm->release;
-
-        const float dl = lm->dl[lm->di], dr = lm->dr[lm->di];
-        lm->dl[lm->di] = xl;
-        lm->dr[lm->di] = xr;
-        lm->di = (lm->di + 1 == L) ? 0 : lm->di + 1;
-
-        l[i] = dl * lm->env;
-        r[i] = dr * lm->env;
-        if (lm->env < minGain) minGain = lm->env;
-    }
-    return minGain;
-}
-
-// ---------------------------------------------------------------------------
-// Bass crossover: Linkwitz-Riley 4th order at 120 Hz (two cascaded 2nd-order
-// Butterworths per band). Both bands keep the same phase, so they add back up
-// to a flat allpass, and scaling the low band turns down only the bass.
-// ---------------------------------------------------------------------------
-
-#define XOVER_HZ 120.0
-
-typedef struct { double b0, b1, b2, a1, a2; } bq_t;
-
-typedef struct {
-    bq_t lp, hp;
-    double s[2][4][2];  // [channel][lp1, lp2, hp1, hp2][z1, z2]
-} xover_t;
-
-static bq_t bq_butterworth(double sr, double f, int high) {
-    const double w0 = 2.0 * M_PI * f / sr;
-    const double c = cos(w0), alpha = sin(w0) / (2.0 * 0.7071067811865476);
-    const double a0 = 1.0 + alpha;
-    bq_t q;
-    if (high) {
-        q.b0 = (1.0 + c) / 2.0 / a0;
-        q.b1 = -(1.0 + c) / a0;
-    } else {
-        q.b0 = (1.0 - c) / 2.0 / a0;
-        q.b1 = (1.0 - c) / a0;
-    }
-    q.b2 = q.b0;
-    q.a1 = -2.0 * c / a0;
-    q.a2 = (1.0 - alpha) / a0;
-    return q;
-}
-
-static void xover_init(xover_t *x, double sr) {
-    memset(x, 0, sizeof(*x));
-    x->lp = bq_butterworth(sr, XOVER_HZ, 0);
-    x->hp = bq_butterworth(sr, XOVER_HZ, 1);
-}
-
-static inline double bq_tick(const bq_t *q, double z[2], double x) {
-    const double y = q->b0 * x + z[0];
-    z[0] = q->b1 * x - q->a1 * y + z[1];
-    z[1] = q->b2 * x - q->a2 * y;
-    return y;
-}
-
-static void xover_run(xover_t *x, const float *l, const float *r,
-                      float *lowL, float *lowR, float *highL, float *highR, uint32_t n) {
-    const float *in[2] = { l, r };
-    float *lo[2] = { lowL, lowR }, *hi[2] = { highL, highR };
-    for (int c = 0; c < 2; c++) {
-        double (*s)[2] = x->s[c];
-        for (uint32_t i = 0; i < n; i++) {
-            const double v = in[c][i];
-            lo[c][i] = (float)bq_tick(&x->lp, s[1], bq_tick(&x->lp, s[0], v));
-            hi[c][i] = (float)bq_tick(&x->hp, s[3], bq_tick(&x->hp, s[2], v));
-        }
-        // Flush tiny state so silence never runs into denormals.
-        for (int k = 0; k < 4; k++)
-            for (int j = 0; j < 2; j++)
-                if (fabs(s[k][j]) < 1e-20) s[k][j] = 0;
-    }
-}
-
-// ---------------------------------------------------------------------------
 // Engine
 // ---------------------------------------------------------------------------
 
@@ -529,13 +352,7 @@ struct amx_engine {
     int fading;
     uint32_t fadePos, fadeLen;
 
-    limiter_t lim;
     bassmeter_t bass;
-    // Bass limiter: crossover, slow limiter on the low band, and a matching delay for the rest.
-    xover_t xo;
-    limiter_t blim;
-    float *hdl, *hdr;  // high-band delay lines, blim.L
-    uint32_t hdi;
     amx_resampler *rs;
 
     // source
@@ -557,7 +374,7 @@ struct amx_engine {
     float *al, *ar, *bl, *br;
 
     // meters
-    atomic_f32 mIn, mEq, mBass, mOut, mMinGain, mBassMinGain, mBufMs, mTargetMs, mPPM;
+    atomic_f32 mIn, mEq, mBass, mOut, mBufMs, mTargetMs, mPPM;
     _Atomic uint32_t mUnderruns;
     _Atomic int32_t mReceiving;
 };
@@ -577,16 +394,12 @@ amx_engine *amx_create(double inRate, double outRate, uint32_t maxFrames) {
     for (int i = 0; i < 3; i++) {
         memset(&e->slots[i], 0, sizeof(amx_params));
         e->slots[i].gain = 1.0f;
-        e->slots[i].limiter = 1;
-        e->slots[i].ceiling = 0.966f;
-        e->slots[i].bassCeiling = BASS_CEILING_DEFAULT;
     }
     e->front = 0;
     atomic_init(&e->middle, 1);
     e->back = 2;
     e->fadeLen = (uint32_t)lround(0.020 * outRate);
     bassmeter_init(&e->bass, outRate);
-    xover_init(&e->xo, outRate);
 
     e->rs = amx_resampler_create(inRate, outRate, e->maxIn);
     e->in = calloc((size_t)e->maxIn * 2, sizeof(float));
@@ -594,34 +407,19 @@ amx_engine *amx_create(double inRate, double outRate, uint32_t maxFrames) {
     e->ar = calloc(maxFrames, sizeof(float));
     e->bl = calloc(maxFrames, sizeof(float));
     e->br = calloc(maxFrames, sizeof(float));
-    // Full band: 1.5 ms lookahead, 80 ms release. Bass: 10 ms lookahead (a whole bass
-    // half-cycle, so the gain stays steady through a note) and 300 ms release.
-    if (!e->rs || !e->in || !e->al || !e->ar || !e->bl || !e->br
-        || !limiter_init(&e->lim, outRate, 0.0015, 0.080)
-        || !limiter_init(&e->blim, outRate, 0.010, 0.300)) {
-        amx_destroy(e);
-        return NULL;
-    }
-    e->hdl = calloc(e->blim.L, sizeof(float));
-    e->hdr = calloc(e->blim.L, sizeof(float));
-    if (!e->hdl || !e->hdr) {
+    if (!e->rs || !e->in || !e->al || !e->ar || !e->bl || !e->br) {
         amx_destroy(e);
         return NULL;
     }
 
     e->baseTarget = (uint32_t)lround(0.050 * inRate);  // 50 ms
     e->target = e->baseTarget;
-    af_store(&e->mMinGain, 1.0f);
-    af_store(&e->mBassMinGain, 1.0f);
     return e;
 }
 
 void amx_destroy(amx_engine *e) {
     if (!e) return;
     amx_resampler_destroy(e->rs);
-    limiter_free(&e->lim);
-    limiter_free(&e->blim);
-    free(e->hdl); free(e->hdr);
     free(e->in); free(e->al); free(e->ar); free(e->bl); free(e->br);
     free(e);
 }
@@ -639,8 +437,6 @@ void amx_set_params(amx_engine *e, const amx_params *p) {
     *dst = *p;
     if (dst->count > AMX_MAX_BIQUADS) dst->count = AMX_MAX_BIQUADS;
     if (!(dst->gain >= 0.0f) || !isfinite(dst->gain)) dst->gain = 1.0f;
-    if (!(dst->ceiling > 0.0f)) dst->ceiling = 0.966f;
-    if (!(dst->bassCeiling > 0.0f)) dst->bassCeiling = BASS_CEILING_DEFAULT;
     e->back = atomic_exchange_explicit(&e->middle, e->back | DIRTY, memory_order_acq_rel) & 3;
 }
 
@@ -648,7 +444,6 @@ void amx_set_muted(amx_engine *e, int32_t muted) {
     atomic_store_explicit(&e->muted, muted, memory_order_relaxed);
 }
 
-uint32_t amx_limiter_latency(const amx_engine *e) { return e->lim.L + e->blim.L; }
 
 static void take_params(amx_engine *e) {
     if (!(atomic_load_explicit(&e->middle, memory_order_acquire) & DIRTY)) return;
@@ -667,10 +462,6 @@ static void take_params(amx_engine *e) {
         memset(b->z2[keep], 0, (p->count - keep) * sizeof(b->z2[0]));
     }
     b->gain = p->gain;
-    b->limiter = p->limiter;
-    b->ceiling = p->ceiling;
-    b->bassLimiter = p->bassLimiter;
-    b->bassCeiling = p->bassCeiling;
     crossfeed_setup(&b->xf, p->crossfeed, e->outRate, p->crossfeedHz, p->crossfeedDB);
     // Carry the running crossfeed on; one switched on fades in from silence.
     if (e->a.xf.on) {
@@ -723,26 +514,6 @@ static void process_block(amx_engine *e, float *l, float *r, uint32_t n) {
         }
     }
 
-    const chain_t *cur = e->fading ? &e->b : &e->a;
-
-    // Bass limiter: split at 120 Hz, limit the bass band on its own (slowly, so it stays
-    // clean), delay the rest to match and add them back up. It always runs, so latency and
-    // phase never jump; switching it off only lets its gain return to 1.
-    xover_run(&e->xo, l, r, e->al, e->ar, e->bl, e->br, n);
-    const float bassGain = limiter_run(&e->blim, e->al, e->ar, n,
-                                       cur->bassLimiter, cur->bassCeiling);
-    const uint32_t BL = e->blim.L;
-    for (uint32_t i = 0; i < n; i++) {
-        const float hl = e->hdl[e->hdi], hr = e->hdr[e->hdi];
-        e->hdl[e->hdi] = e->bl[i];
-        e->hdr[e->hdi] = e->br[i];
-        e->hdi = (e->hdi + 1 == BL) ? 0 : e->hdi + 1;
-        l[i] = e->al[i] + hl;
-        r[i] = e->ar[i] + hr;
-    }
-
-    const float minGain = limiter_run(&e->lim, l, r, n, cur->limiter, cur->ceiling);
-
     float outPk = 0;
     for (uint32_t i = 0; i < n; i++) outPk = f_max(outPk, f_max(fabsf(l[i]), fabsf(r[i])));
 
@@ -755,8 +526,6 @@ static void process_block(amx_engine *e, float *l, float *r, uint32_t n) {
     af_max(&e->mEq, eqPk);
     af_max(&e->mBass, bassPk);
     af_max(&e->mOut, outPk);
-    af_min(&e->mMinGain, minGain);
-    af_min(&e->mBassMinGain, bassGain);
 }
 
 void amx_process(amx_engine *e, float *l, float *r, uint32_t frames) {
@@ -863,15 +632,11 @@ void amx_read_meters(amx_engine *e, amx_meters *out, int32_t reset) {
         out->eqPeak = af_exchange(&e->mEq, 0);
         out->eqBassPeak = af_exchange(&e->mBass, 0);
         out->outPeak = af_exchange(&e->mOut, 0);
-        out->minGain = af_exchange(&e->mMinGain, 1.0f);
-        out->bassMinGain = af_exchange(&e->mBassMinGain, 1.0f);
     } else {
         out->inPeak = af_load(&e->mIn);
         out->eqPeak = af_load(&e->mEq);
         out->eqBassPeak = af_load(&e->mBass);
         out->outPeak = af_load(&e->mOut);
-        out->minGain = af_load(&e->mMinGain);
-        out->bassMinGain = af_load(&e->mBassMinGain);
     }
     out->underruns = atomic_load_explicit(&e->mUnderruns, memory_order_relaxed);
     out->bufferedMs = af_load(&e->mBufMs);

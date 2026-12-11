@@ -21,8 +21,9 @@ and then plays on your speaker, AirPods or USB DAC.
 - **Save | Load** beside the EQ dropdown: name and keep the selected EQ as it is, then
   switch between saved ones (kept per EQ type, shared by all groups; long-press to rename
   or delete).
-- **Gain** under the EQ dropdown: a slider for manual pre-gain (it shows what auto is applying
-  until you move it), and a button for the full pre-gain setup.
+- **Gain** under the EQ dropdown: one gain for all EQs together, −24 to +24 dB in 0.5 dB
+  steps, set by hand. Nothing limits it: past full scale the music clips. The shield
+  button beside it switches the distortion guard (see below).
 - **Graphic EQs**: set the bands with the faders (the graph only shows the curve). ±12 dB in
   0.5 dB steps.
 - **AutoEq**: search more than 8,000 headphone corrections from
@@ -32,73 +33,27 @@ and then plays on your speaker, AirPods or USB DAC.
   with the Luxsin X8's three types: BS2B default (700 Hz, 4.5 dB), popular (700 Hz, 6 dB)
   and relax (650 Hz, 9.5 dB). Each ear also gets the other channel's bass, that many dB
   lower and rolled off above the cut-off, so the stereo image sits more in front of you.
-  It runs after the EQs, before the pre-gain; mono bass keeps its level.
+  It runs after the EQs, before the gain; mono bass keeps its level.
 - **Import** (in the ⋯ menu) Equalizer APO / `ParametricEQ.txt` text into the parametric EQ.
 - **Pre-made 1** (in the ⋯ menu): a built-in setup (EQs, gain and crossfeed) that replaces the
   active group's, after a confirmation.
-- **Preamp**: set it by hand (−24 to +24 dB), or leave it on Auto (see below). A
-  lookahead limiter (−0.3 dBFS) is the safety net.
 - **Groups per output**: in ⋯ → Groups, pin a group to your AirPods or DAC, and
   Audiomaxxer switches to it when that output connects.
 
-## Automatic preamp
-
-- **Safe** reserves the full boost of the EQ curve. A +8 dB bass shelf costs 8 dB of
-  level on everything. Nothing can clip.
-- **Adaptive** measures what your music actually does through this EQ.
-  Real music is rarely at full scale exactly where the curve peaks, so it usually
-  needs far less headroom than Safe reserves.
-  - It starts at the Safe value and remembers the highest level the EQ'd signal has
-    reached.
-  - It gets louder again only while loud material (input peaks above −6 dBFS) plays
-    without hitting that level, and only after a 60-second hold. Then it relaxes by
-    1 dB per minute. Quiet tracks never wear the headroom down.
-  - When more headroom is needed, it lowers the level immediately; the lookahead
-    limiter catches the peaks just before that. It raises the level only at 0.1 dB/s,
-    or in a gap between tracks, so you don't hear it pump.
-  - When you change the EQ, the learned level shifts by the change in the curve's
-    peak. What it learned is kept per group.
-- **Loud** (the default) learns the same way with riskier settings: it pushes the
-  loudest peaks about 3 dB into the limiter, raises quiet music by up to +12 dB,
-  relaxes after a 10-second hold at 6 dB per minute, and rises at 0.3 dB/s. Louder,
-  but the limiter can be heard on dense music, and there is some pumping between
-  quiet and loud sections. The limiter is always on with Loud.
-
-The limiter works in manual mode too (Limiter switch in the gain setup).
-
-## Bass limiter
-
-On by default, in manual and auto mode, with or without the limiter. It splits
-the music at 120 Hz (Linkwitz-Riley crossover, so the two halves add back up flat) and
-keeps the bass half under −2 dBFS on its own, before the main limiter. It looks 10 ms
-ahead (a whole bass wave) and lets go over 300 ms, so a loud bass note is turned down
-smoothly for as long as it lasts, without the fuzz the fast limiter makes on bass. The
-vocals, drums and everything above 120 Hz keep their level. It adds 10 ms of latency.
-
 ## Distortion guard
 
-On by default, in manual and auto mode. It keeps the gain as set and instead turns the
-bass down a little when a bass-heavy passage would distort badly. Every 0.1 s it checks
-how far the gain pushes the EQ'd bass (below ~120 Hz, metered separately) past full scale.
-Some distortion is allowed:
+On by default; the shield button on the Gain row switches it (teal: on, orange: turning
+the bass down now, slashed: off). It keeps the gain as set and instead turns the bass down
+a little when a bass-heavy passage would distort badly. Every 0.1 s it checks how far the
+gain pushes the EQ'd bass (below ~120 Hz, metered separately) past full scale:
 
-- The bass may go 9 dB into the limiter, 15 dB with the bass limiter (which turns it down
-  cleanly itself), or clip by 2.5 dB with neither.
+- Some clipping is allowed: the bass may go 2.5 dB over full scale.
 - A single 0.1 s spike is ignored: it acts only when two windows within half a second need it.
 
 What goes beyond is taken off with a low shelf at 120 Hz after the EQ, at once, by at most
-6 dB (past that it is allowed to distort); a shield shows on the Gain row. After 3 seconds
-without needing more it gives the bass back at 0.5 dB/s. Mid and treble peaks are left to
-the limiter (or clip). It only catches distortion the gain causes, not distortion in the
-recording or in the headphones.
-
-**Guard vs. limiter.** The limiter is the last step and works on every single peak: it
-looks 1.5 ms ahead and turns just that peak down for a few milliseconds, so nothing ever
-goes over −0.3 dBFS while the rest of the music stays loud. The harder it has to work on
-bass, the more those fast gain changes are heard as fuzz. The guard is a slow hand on the
-bass before it: when a bass-heavy passage would push the limiter (or clipping) too far, it
-lowers just the bass for a few seconds. The limiter stops clipping; the guard keeps big
-bass from distorting.
+6 dB (past that it is allowed to distort). After 3 seconds without needing more it gives
+the bass back at 0.5 dB/s. Mid and treble peaks are left alone. It only catches distortion
+the gain causes, not distortion in the recording or in the headphones.
 
 ## How it works
 
@@ -110,7 +65,7 @@ any app ──► "Audiomaxxer" output (Media Device Extension)
                ▼
 Audiomaxxer app ── jitter buffer + drift-correcting windowed-sinc resampler
                ── biquad cascade (all EQ layers, up to 256 sections, crossfaded on change)
-               ── preamp ── bass limiter ── lookahead limiter ──► AVAudioEngine ──► speaker / AirPods / DAC
+               ── BS2B crossfeed ── gain ──► AVAudioEngine ──► speaker / AirPods / DAC
 ```
 
 - The extension can't play audio itself, so the app does it. The app runs in the

@@ -3,25 +3,18 @@ import Foundation
 /// Turns the bass down a little when the gain would make it distort badly, and back up once it
 /// wouldn't. The gain itself stays as set.
 ///
-/// Distortion here is bass (below ~120 Hz) that the gain pushes past full scale: clipped, or
-/// driving the limiter so hard that its gain follows the bass waveform and turns fuzzy. Some of
-/// that is allowed, so only big bass overs are touched:
-///
-/// - With the limiter the bass may go `allowedBassDB` into it; with the bass limiter, which turns
-///   the bass down cleanly itself, `allowedBassWithBassLimiterDB`.
-/// - Without either it clips; `allowedBassClipDB` of that is accepted.
-/// - A single 0.1 s spike is ignored: it acts on the second-highest of the last `window`
-///   metering windows, so it needs two of them within half a second.
+/// Distortion here is bass (below ~120 Hz) that the gain pushes past full scale, so it clips.
+/// Some of that is allowed (`allowedDB`), so only big bass overs are touched; a single 0.1 s
+/// spike is ignored: it acts on the second-highest of the last `window` metering windows, so it
+/// needs two of them within half a second.
 ///
 /// What goes beyond is taken off the bass with a low shelf at `shelfHz` after the EQ, by at most
-/// `maxCutDB`: past that, the rest is allowed to distort. Mid and treble peaks are left to the
-/// limiter (or clip). It cuts at once; after `hold` without needing more it gives the bass back at
-/// `releasePerSecond`. It can't hear distortion in the recording or in the headphones.
+/// `maxCutDB`: past that, the rest is allowed to distort. Mid and treble peaks are left alone. It
+/// cuts at once; after `hold` without needing more it gives the bass back at `releasePerSecond`.
+/// It can't hear distortion in the recording or in the headphones.
 public struct DistortionGuard: Hashable, Sendable {
-    public static let ceilingDB = -0.3
-    public static let allowedBassDB = 9.0
-    public static let allowedBassWithBassLimiterDB = 15.0
-    public static let allowedBassClipDB = 2.5
+    /// How far past full scale the bass may go (clipping), dB.
+    public static let allowedDB = 2.5
     public static let maxCutDB = 6.0
     public static let shelfHz = 120.0
     public static let window = 5
@@ -46,15 +39,11 @@ public struct DistortionGuard: Hashable, Sendable {
 
     /// Feed one metering window. `bassPeakDB` is the bass peak (dBFS) after the EQ, before the
     /// gain, measured with `appliedCutDB` in place (the guard adds it back); `gainDB` is the gain.
-    /// `bassLimiter` counts with or without `limiter`. Returns the cut to apply now.
+    /// Returns the cut to apply now.
     @discardableResult
-    public mutating func update(bassPeakDB: Double, gainDB: Double, limiter: Bool, bassLimiter: Bool = false,
-                                dt: TimeInterval) -> Double {
-        let uncut = bassPeakDB + appliedCutDB
-        let over = uncut + gainDB - Self.ceilingDB  // how far the bass would go past the ceiling
-        let allowed = bassLimiter ? Self.allowedBassWithBassLimiterDB
-            : limiter ? Self.allowedBassDB : Self.allowedBassClipDB
-        let needed = min(Self.maxCutDB, max(0, over - allowed))
+    public mutating func update(bassPeakDB: Double, gainDB: Double, dt: TimeInterval) -> Double {
+        let over = bassPeakDB + appliedCutDB + gainDB  // how far the uncut bass would go past 0 dBFS
+        let needed = min(Self.maxCutDB, max(0, over - Self.allowedDB))
         recent.append(needed)
         if recent.count > Self.window { recent.removeFirst() }
         let sustained = recent.count < 2 ? 0 : recent.sorted(by: >)[1]

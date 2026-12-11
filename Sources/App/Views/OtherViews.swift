@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ProfilesView: View {
     @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var io: AudioIO
     @State private var renaming: Profile?
     @State private var newName = ""
 
@@ -31,10 +32,20 @@ struct ProfilesView: View {
                     }
                 }
             } footer: {
-                Text("Swipe a group to rename, duplicate or delete it. Pin a group to an output on the main screen to switch automatically.")
+                Text("Swipe a group to rename, duplicate or delete it.")
             }
             Section {
                 Button("New group", systemImage: "plus") { model.addProfile(named: model.nextProfileName) }
+            }
+            if !io.routeUID.isEmpty {
+                Section {
+                    Toggle(isOn: Binding(get: { model.isPinnedToCurrentOutput },
+                                         set: { model.setPinnedToCurrentOutput($0) })) {
+                        Label("Use \(model.active.name) for \(io.routeName)", systemImage: "hifispeaker")
+                    }
+                } footer: {
+                    Text("Switches to this group whenever \(io.routeName) connects.")
+                }
             }
         }
         .navigationTitle("Groups")

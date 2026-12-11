@@ -158,23 +158,8 @@ struct ContentView: View {
             .sensoryFeedback(.impact(weight: .medium), trigger: model.bypass)
             .accessibilityLabel(model.bypass ? "EQ off" : "EQ on")
             Menu {
-                Menu {
-                    Picker("Group", selection: $model.activeID) {
-                        ForEach(model.profiles) { Text($0.name).tag($0.id) }
-                    }
-                    Divider()
-                    Button("New group", systemImage: "plus") {
-                        model.addProfile(named: model.nextProfileName)
-                    }
-                    Button("Manage groups…", systemImage: "list.bullet") { sheet = .profiles }
-                    if !io.routeUID.isEmpty {
-                        Section("Switches to this group when it connects") {
-                            Toggle("Use for \(io.routeName)", systemImage: "hifispeaker",
-                                   isOn: Binding(get: { model.isPinnedToCurrentOutput },
-                                                 set: { model.setPinnedToCurrentOutput($0) }))
-                        }
-                    }
-                } label: {
+                // A plain button, not a submenu: the menu opens on its own items.
+                Button { sheet = .profiles } label: {
                     Label { Text("Groups"); Text(model.active.name) } icon: { Image(systemName: "square.stack") }
                 }
                 ForEach(Premade.all) { p in

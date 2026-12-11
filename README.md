@@ -47,11 +47,11 @@ the bass down now, slashed: off). It keeps the gain as set and instead turns the
 a little when a bass-heavy passage would distort badly. Every 0.1 s it checks how far the
 gain pushes the EQ'd bass (below ~120 Hz, metered separately) past full scale:
 
-- Some clipping is allowed: the bass may go 2.5 dB over full scale.
+- Some clipping is allowed: the bass may go 5 dB over full scale.
 - A single 0.1 s spike is ignored: it acts only when two windows within half a second need it.
 
 What goes beyond is taken off with a low shelf at 120 Hz after the EQ, at once, by at most
-6 dB (past that it is allowed to distort). After 3 seconds without needing more it gives
+4 dB (past that it is allowed to distort). After 3 seconds without needing more it gives
 the bass back at 0.5 dB/s. Mid and treble peaks are left alone. It only catches distortion
 the gain causes, not distortion in the recording or in the headphones.
 

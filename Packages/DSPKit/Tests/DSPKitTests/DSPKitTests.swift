@@ -404,18 +404,18 @@ final class DistortionGuardTests: XCTestCase {
     }
 
     func testCutsTheBassByWhatGoesBeyondTheAllowance() throws {
-        // +6 dB gain, bass at −1 dBFS after the EQ: 5 dB over full scale.
+        // +9 dB gain, bass at −1 dBFS after the EQ: 8 dB over full scale.
         var g = DistortionGuard()
-        feed(&g, bass: -1, gain: 6, times: 20)
-        let need = 5 - DistortionGuard.allowedDB
+        feed(&g, bass: -1, gain: 9, times: 20)
+        let need = 8 - DistortionGuard.allowedDB
         XCTAssertEqual(g.bassCutDB, need, accuracy: 0.3, "steady: the cut it measures through is added back")
         let shelf = try XCTUnwrap(g.shelf)
         XCTAssertEqual(shelf.type, .lowShelf)
         XCTAssertEqual(shelf.frequency, DistortionGuard.shelfHz)
         XCTAssertEqual(shelf.gain, -g.appliedCutDB)
-        // Slight distortion is allowed: 2 dB over is left alone.
+        // Slight distortion is allowed: 4 dB over is left alone.
         var slight = DistortionGuard()
-        feed(&slight, bass: -4, gain: 6, times: 20)
+        feed(&slight, bass: -2, gain: 6, times: 20)
         XCTAssertEqual(slight.bassCutDB, 0)
     }
 

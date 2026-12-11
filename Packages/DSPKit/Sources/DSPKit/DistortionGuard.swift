@@ -14,8 +14,8 @@ import Foundation
 /// It can't hear distortion in the recording or in the headphones.
 public struct DistortionGuard: Hashable, Sendable {
     /// How far past full scale the bass may go (clipping), dB.
-    public static let allowedDB = 2.5
-    public static let maxCutDB = 6.0
+    public static let allowedDB = 5.0
+    public static let maxCutDB = 4.0
     public static let shelfHz = 120.0
     public static let window = 5
     public static let hold: TimeInterval = 3

@@ -39,10 +39,8 @@ struct ContentView: View {
     private var totalBands: [EQBand] { model.active.activeBands }
 
     var body: some View {
+        // While the EQ is off, only the power button and the "EQ off" pill can be touched.
         eqPage
-        // While the EQ is off, only the "EQ off" pill can be touched.
-        .allowsHitTesting(!model.bypass)
-        .accessibilityHidden(model.bypass)
         .overlayPreferenceValue(GraphBoundsKey.self) { anchor in
             if model.bypass, let anchor {
                 GeometryReader { g in
@@ -76,14 +74,17 @@ struct ContentView: View {
             header.padding(.horizontal, 16)
 
             LayerPicker(selected: layer.id, select: select)
+                .lockedWhileOff(model.bypass)
 
             PreGainBar(openSetup: { sheet = .preGain })
+                .lockedWhileOff(model.bypass)
 
             EQGraph(layer: model.layerBinding(layer.id), total: totalBands, sampleRate: model.outputRate,
                     bypassed: model.bypass, selectedBand: $selectedBand)
                 .frame(height: 280)
                 .anchorPreference(key: GraphBoundsKey.self, value: .bounds) { $0 }
                 .padding(.horizontal, 10)
+                .lockedWhileOff(model.bypass)
 
             ScrollView {
                 VStack(spacing: 14) {
@@ -95,6 +96,7 @@ struct ContentView: View {
                 .padding(.bottom, 24)
             }
             .scrollIndicators(.hidden)
+            .lockedWhileOff(model.bypass)
         }
         .padding(.top, 6)
         .background(Theme.background.ignoresSafeArea())
@@ -126,6 +128,7 @@ struct ContentView: View {
     private var header: some View {
         HStack(alignment: .center, spacing: 10) {
             StatusLine { sheet = .outputGuide }
+                .lockedWhileOff(model.bypass)
             Spacer(minLength: 8)
             Button {
                 model.bypass.toggle()
@@ -175,6 +178,7 @@ struct ContentView: View {
                     .background(Circle().fill(Theme.panel))
             }
             .accessibilityLabel("More")
+            .lockedWhileOff(model.bypass)
         }
     }
 
@@ -239,6 +243,11 @@ private struct DismissButton: View {
 }
 
 private extension View {
+    /// Not touchable (nor read by VoiceOver) while the EQ is off.
+    func lockedWhileOff(_ off: Bool) -> some View {
+        allowsHitTesting(!off).accessibilityHidden(off)
+    }
+
     func doneButton() -> some View {
         toolbar { ToolbarItem(placement: .confirmationAction) { DismissButton() } }
     }

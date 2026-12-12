@@ -1,7 +1,9 @@
 # Audiomaxxer
 
-A system-wide equalizer for iPhone and iPad, using the **Media Device Extension**
+A system-wide equalizer for iPhone, using the **Media Device Extension**
 API in iOS 27.
+
+**[Download on the App Store](https://apps.apple.com/app/id6844774503)** · free · [privacy policy](PRIVACY.md) (no data collected)
 
 Audiomaxxer shows up as an audio output in Control Center. Choose it, and the audio
 from any app (Apple Music, Spotify, Tidal, podcasts…) runs through Audiomaxxer's EQ

@@ -5,9 +5,10 @@ API in iOS 27.
 
 **[Download on the App Store](https://apps.apple.com/app/id6844774503)** · free · [privacy policy](PRIVACY.md) (no data collected)
 
-Audiomaxxer shows up as an audio output in Control Center. Choose it, and the audio
-from any app (Apple Music, Spotify, Tidal, podcasts…) runs through Audiomaxxer's EQ
-and then plays on your speaker, AirPods or USB DAC.
+Audiomaxxer shows up as an audio output in Control Center. Choose it (there, or by tapping
+the status line in the app), and the audio from any app (Apple Music, Spotify, Tidal,
+podcasts…) runs through Audiomaxxer's EQ and then plays on your speaker, AirPods, USB DAC
+or an **AirPlay receiver**.
 
 ## Features
 
@@ -39,8 +40,12 @@ and then plays on your speaker, AirPods or USB DAC.
 - **Import** (in the ⋯ menu) Equalizer APO / `ParametricEQ.txt` text into the parametric EQ.
 - **Pre-made 1** (in the ⋯ menu): a built-in setup (EQs, gain and crossfeed) that replaces the
   active group's, after a confirmation.
-- **Groups per output**: in ⋯ → Groups, pin a group to your AirPods or DAC, and
-  Audiomaxxer switches to it when that output connects.
+- **Groups per output**: in ⋯ → Groups, pin a group to your AirPods, DAC or AirPlay
+  receiver, and Audiomaxxer switches to it when that output connects.
+- **AirPlay**: tap the status line → AirPlay and pick a receiver (an AV receiver, AirPlay
+  speaker…). Audiomaxxer streams the EQ'd sound to it itself, because iOS's own AirPlay would
+  bypass the EQ. On Denon and Marantz receivers the iPhone's volume buttons set the
+  receiver's volume (1 dB a press, from the receiver's actual level). See the limitations.
 
 ## Distortion guard
 
@@ -68,6 +73,7 @@ any app ──► "Audiomaxxer" output (Media Device Extension)
 Audiomaxxer app ── jitter buffer + drift-correcting windowed-sinc resampler
                ── biquad cascade (all EQ layers, up to 256 sections, crossfaded on change)
                ── BS2B crossfeed ── gain ──► AVAudioEngine ──► speaker / AirPods / DAC
+                                          └──► AirPlay 1 sender (44.1 kHz) ──► receiver
 ```
 
 - The extension can't play audio itself, so the app does it. The app runs in the
@@ -78,6 +84,10 @@ Audiomaxxer app ── jitter buffer + drift-correcting windowed-sinc resampler
   It also converts 48 kHz to the output's rate (44.1, 96 kHz…).
 - The realtime path (`Packages/DSPKit/Sources/DSPCore`) is plain C: no allocation, no
   locks. Parameters reach it through a lock-free triple buffer.
+- AirPlay (`Sources/App/AirPlay`): a second engine at 44.1 kHz feeds an AirPlay 1 (RAOP)
+  sender, RTSP plus RTP over UDP with uncompressed Apple Lossless, paced by the iPhone's
+  clock, while the local output plays silence. iOS's own AirPlay can't be used: Audiomaxxer
+  holds the system's one output, and picking a receiver there moves the music straight to it.
 
 ## Limitations
 
@@ -87,7 +97,13 @@ Audiomaxxer app ── jitter buffer + drift-correcting windowed-sinc resampler
 - Apps that show video (YouTube, Spotify Canvas) may refuse the output or drop it.
   Turn Canvas off in Spotify.
 - If the app isn't running, iOS returns to the previous output after a few seconds.
-- The volume buttons work as usual; they set your headphones' or speaker's volume.
+- The volume buttons work as usual; they set your headphones' or speaker's volume. While
+  AirPlaying to a Denon or Marantz receiver they set the receiver's volume instead (up to
+  −10 dB on its relative scale); other receivers keep their own volume.
+- AirPlay: only receivers that take the original AirPlay unencrypted and without a password
+  (most AV receivers and older AirPlay speakers; tested with a Denon AVR-2113). Apple TV and
+  HomePod need pairing and are not supported yet. The sound is about 2 seconds behind, so it
+  suits music, not video. iOS asks for Local Network access the first time.
 
 ## Building
 

@@ -18,6 +18,13 @@ final class AppModel: ObservableObject {
     /// Saved EQs, shared by all groups.
     @Published var presets: [EQPreset] = [] { didSet { scheduleSave() } }
 
+    /// No saved state when the app started: the EQ dropdown opens by itself, and the first switch
+    /// flipped in it says that the EQs add up. (`-firstLaunch` forces it in debug builds.)
+    let firstLaunch: Bool
+    /// This run's first-launch dropdown has been opened, and its tip shown.
+    var introDropdownShown = false
+    var introTipShown = false
+
     @Published private(set) var meters: DSPEngine.Meters?
     /// How much the distortion guard is turning the bass down now, dB (0 when it isn't).
     @Published private(set) var guardDB: Double = 0
@@ -47,6 +54,12 @@ final class AppModel: ObservableObject {
     }
 
     private init() {
+        #if DEBUG
+        firstLaunch = !FileManager.default.fileExists(atPath: Self.stateURL.path)
+            || ProcessInfo.processInfo.arguments.contains("-firstLaunch")
+        #else
+        firstLaunch = !FileManager.default.fileExists(atPath: Self.stateURL.path)
+        #endif
         if let data = try? Data(contentsOf: Self.stateURL),
            let s = try? JSONDecoder().decode(Saved.self, from: data), !s.profiles.isEmpty {
             // Groups used to be called "Default", then "EQ set n".

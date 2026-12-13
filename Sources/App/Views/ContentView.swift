@@ -38,7 +38,8 @@ struct ContentView: View {
     private var totalBands: [EQBand] { model.active.activeBands }
 
     var body: some View {
-        // While the EQ is off, only the power button and the "EQ off" pill can be touched.
+        // While the EQ is off, only the power button, the "EQ off" pill, the output status line and
+        // the EQ dropdown can be touched.
         eqPage
         .overlayPreferenceValue(GraphBoundsKey.self) { anchor in
             if model.bypass, let anchor {
@@ -86,8 +87,8 @@ struct ContentView: View {
         VStack(spacing: 12) {
             header.padding(.horizontal, 16)
 
+            // Locks its own Save | Load while the EQ is off; the dropdown stays usable.
             LayerPicker(selected: layer.id, select: select)
-                .lockedWhileOff(model.bypass)
 
             PreGainBar()
                 .lockedWhileOff(model.bypass)
@@ -141,7 +142,6 @@ struct ContentView: View {
     private var header: some View {
         HStack(alignment: .center, spacing: 10) {
             StatusLine { sheet = .outputGuide }
-                .lockedWhileOff(model.bypass)
             Spacer(minLength: 8)
             Button {
                 model.bypass.toggle()
@@ -248,9 +248,9 @@ private extension View {
 
 // MARK: - Layer tabs
 
-/// Which EQ is shown and edited: a dropdown button. Its popover lists the three EQs (parametric,
-/// graphic, AutoEq) with an on/off switch each; tap a name to edit that EQ. Save | Load for the
-/// selected EQ takes the other half of the row.
+/// Which EQ is shown and edited: a dropdown button. Its popover lists the EQs and crossfeed with an
+/// on/off switch each; tap a name to edit that EQ. On the first launch it
+/// opens by itself. Save | Load for the selected EQ takes the other half of the row.
 struct LayerPicker: View {
     @EnvironmentObject private var model: AppModel
     let selected: UUID
@@ -261,30 +261,40 @@ struct LayerPicker: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Button { open = true } label: {
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(current.enabled ? Theme.accent : .clear)
-                        .overlay(Circle().stroke(current.enabled ? Theme.accent : .secondary, lineWidth: 1.5))
-                        .frame(width: 7, height: 7)
-                    Image(systemName: Theme.icon(current.kind)).font(.caption.weight(.semibold))
-                    Text(current.name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                        .minimumScaleFactor(0.85)
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
-                        .rotationEffect(.degrees(open ? 180 : 0))
+            // While the selected EQ is off, an off switch takes the place of its dot and icon, so
+            // it can be turned on here. A sibling of the dropdown button, not inside its label.
+            HStack(spacing: 6) {
+                if !current.enabled {
+                    MiniSwitch(isOn: model.layerBinding(current.id).enabled, label: "\(current.name) on")
+                        .padding(.leading, 6)
+                        .transition(.opacity)
                 }
-                .foregroundStyle(Color.primary.opacity(current.enabled ? 1 : 0.5))
-                .padding(.horizontal, 12)
-                .frame(maxWidth: .infinity)
-                .frame(height: 36)
-                .background(Capsule().fill(Theme.panelHighlight))
-                .overlay(Capsule().stroke(Theme.accent.opacity(0.7), lineWidth: 1.2))
-                .contentShape(Capsule())
+                Button { open = true } label: {
+                    HStack(spacing: 6) {
+                        if current.enabled {
+                            Circle().fill(Theme.accent).frame(width: 7, height: 7)
+                            Image(systemName: Theme.icon(current.kind)).font(.caption.weight(.semibold))
+                        }
+                        Text(current.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
+                            .rotationEffect(.degrees(open ? 180 : 0))
+                    }
+                    .foregroundStyle(Color.primary.opacity(current.enabled ? 1 : 0.5))
+                    .padding(.leading, current.enabled ? 12 : 0)
+                    .padding(.trailing, 12)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 36)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("EQ: \(current.name), \(current.enabled ? "on" : "off")")
+                .accessibilityHint("Choose which EQ to edit and turn EQs on or off")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("EQ: \(current.name), \(current.enabled ? "on" : "off")")
-            .accessibilityHint("Choose which EQ to edit and turn EQs on or off")
+            .frame(height: 36)
+            .background(Capsule().fill(Theme.panelHighlight))
+            .overlay(Capsule().stroke(Theme.accent.opacity(0.7), lineWidth: 1.2))
             .popover(isPresented: $open, arrowEdge: .top) {
                 LayerMenuList(selected: selected) { id in
                     select(id)
@@ -295,9 +305,16 @@ struct LayerPicker: View {
             }
 
             // Crossfeed is only a choice of three, so there is nothing to save.
-            if current.kind != .crossfeed { PresetButtons(layer: current) }
+            if current.kind != .crossfeed { PresetButtons(layer: current).lockedWhileOff(model.bypass) }
         }
         .padding(.horizontal, 14)
+        .task {
+            // First launch: show what can be switched on, once.
+            guard model.firstLaunch, !model.introDropdownShown else { return }
+            model.introDropdownShown = true
+            try? await Task.sleep(for: .seconds(0.6))
+            open = true
+        }
         #if DEBUG
         // For screenshots on a device: `devicectl device process launch … -- -openLayerPicker`
         .task {
@@ -315,6 +332,10 @@ struct LayerMenuList: View {
     let selected: UUID
     var choose: (UUID) -> Void
     @State private var resetting: EQLayer?
+    /// The first-launch tip, shown after the first switch is flipped.
+    @State private var tip = false
+
+    private static let tipText = "Enable one or more filters at a time! They get combined as one curve at the output."
 
     var body: some View {
         VStack(spacing: 4) {
@@ -337,7 +358,7 @@ struct LayerMenuList: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    MiniSwitch(isOn: model.layerBinding(l.id).enabled, label: "\(l.name) on", height: 48)
+                    MiniSwitch(isOn: enabledBinding(l.id), label: "\(l.name) on", height: 48)
                 }
                 .padding(.horizontal, 12)
                 .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -352,6 +373,7 @@ struct LayerMenuList: View {
                     }
                 }
             }
+            if tip { tipView.transition(.scale(scale: 0.9, anchor: .top).combined(with: .opacity)) }
         }
         .padding(8)
         .frame(width: 290)
@@ -369,6 +391,39 @@ struct LayerMenuList: View {
             default: Text("All bands go back to 0 dB. This can't be undone.")
             }
         }
+    }
+
+    /// A layer's switch; flipping it may show the first-launch tip.
+    private func enabledBinding(_ id: UUID) -> Binding<Bool> {
+        let b = model.layerBinding(id).enabled
+        return Binding(get: { b.wrappedValue }, set: { b.wrappedValue = $0; switched() })
+    }
+
+    // MARK: First-launch tip
+
+    private func switched() {
+        guard model.firstLaunch, !model.introTipShown else { return }
+        model.introTipShown = true
+        withAnimation(.snappy(duration: 0.25)) { tip = true }
+        AccessibilityNotification.Announcement(Self.tipText).post()
+    }
+
+    private var tipView: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "info.circle.fill").font(.subheadline)
+                .foregroundStyle(Theme.accent)
+            Text(Self.tipText).font(.footnote)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.accent.opacity(0.14)))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.accent.opacity(0.5), lineWidth: 1))
+        .padding(.top, 4)
+        .contentShape(Rectangle())
+        .onTapGesture { withAnimation(.snappy(duration: 0.2)) { tip = false } }
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint("Hides this tip")
     }
 
     private func detail(_ l: EQLayer) -> String {
@@ -462,16 +517,51 @@ struct StatusLine: View {
     private static let demo = false
     #endif
 
+    @Environment(\.scenePhase) private var scenePhase
+
+    /// Not chosen yet: the status line opens iOS's output picker (see RoutePicker). Not while our
+    /// own output is dragged onto Audiomaxxer (`loopback`), so the session restart can free it.
+    private var pickerShown: Bool {
+        // Not `== .active`: the app goes inactive while iOS opens its picker, and taking the
+        // picker away then cancels it (the tap only flickered).
+        scenePhase != .background && io.running && !io.loopback && !io.extensionConnected && !Self.demo
+    }
+
     var body: some View {
-        Button(action: showSetup) {
-            HStack(spacing: 6) {
-                Circle().fill(color).frame(width: 7, height: 7)
-                    .shadow(color: color.opacity(0.8), radius: receiving ? 3 : 0)
-                Text(text).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }
+        // Chosen: the picker is no use (it shows Audiomaxxer's own output, the speaker, as
+        // selected), and leaving it mounted made iOS drop Audiomaxxer. A menu ends it instead:
+        // UIKit's (ReleaseMenuButton, invisible over the label). SwiftUI's Menu here lost taps
+        // and needed a second one, even shielded from the meters' ~10 redraws a second.
+        if io.extensionConnected && !Self.demo {
+            label(icon: "chevron.down")
+                .overlay {
+                    ReleaseMenuButton(routeName: io.routeName, localRouteName: io.localRouteName,
+                                      airPlayName: io.airPlay?.name, enabled: !io.releasing) { io.release() }
+                        .accessibilityLabel("Output")
+                        .accessibilityHint("AirPlay, or play without Audiomaxxer")
+                }
+        } else {
+            Button { showSetup() } label: { label(icon: nil, alert: pickerShown) }
+                .buttonStyle(.plain)
+                .disabled(receiving)
+                .overlay {
+                    // Over the status line, invisible: a tap lands on iOS's own picker button.
+                    if pickerShown { SystemRoutePicker().accessibilityLabel("Choose the output") }
+                }
         }
-        .buttonStyle(.plain)
-        .disabled(receiving)
+    }
+
+    private func label(icon: String?, alert: Bool = false) -> some View {
+        HStack(spacing: 6) {
+            Circle().fill(color).frame(width: 7, height: 7)
+                .shadow(color: color.opacity(0.8), radius: receiving ? 3 : 0)
+            Text(text).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            if let icon {
+                Image(systemName: icon).font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
+            }
+            if alert { AlertBadge() }
+        }
+        .contentShape(Rectangle())
     }
 
     private var color: Color {
@@ -483,9 +573,26 @@ struct StatusLine: View {
     private var text: String {
         if Self.demo { return "Processing · iPhone Speaker" }
         if !io.running { return io.status }
+        if io.releasing && io.extensionConnected { return "Switching to \(io.routeName)…" }
+        if let m = io.airPlayMessage { return m }
+        if let a = io.airPlay, !a.connected { return "Connecting to \(a.name)…" }
+        if let v = io.volumeMessage { return "\(io.routeName) · \(v)" }
         if receiving { return "Processing · \(io.routeName)" }
         if io.extensionConnected { return "Waiting for audio · \(io.routeName)" }
         return "Currently not selected as output"
+    }
+}
+
+/// "!" cut out of a dark yellow disc, after "Currently not selected as output".
+private struct AlertBadge: View {
+    var body: some View {
+        Circle().fill(Color(red: 0.80, green: 0.60, blue: 0.05))
+            .frame(width: 17, height: 17)
+            .overlay {
+                Image(systemName: "exclamationmark").font(.system(size: 12, weight: .heavy))
+                    .blendMode(.destinationOut)
+            }
+            .compositingGroup()
     }
 }
 

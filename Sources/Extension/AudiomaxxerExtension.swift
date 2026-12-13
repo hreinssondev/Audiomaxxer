@@ -32,6 +32,12 @@ let kProtocolID = "media-device-protocol.com.hreinsson.soundmaxxer"
 
 let log = Logger(subsystem: "com.hreinsson.SoundMaXXer", category: "extension")
 
+/// Marks a step with a Darwin notification, which the Mac can watch without root:
+/// `xcrun devicectl device notification observe --name com.hreinsson.soundmaxxer.dbg.<step> …`
+func dbg(_ step: String) {
+    notify_post("com.hreinsson.soundmaxxer.dbg.\(step)")
+}
+
 @main
 @available(iOS 27.0, *)
 final class AudiomaxxerExtension: MediaDeviceExtension, RealtimeSampleHandling {
@@ -45,6 +51,9 @@ final class AudiomaxxerExtension: MediaDeviceExtension, RealtimeSampleHandling {
     lazy var routingManager: MediaDeviceRoutingManager = .routingManager(for: self)
 
     private var reportTimer: Timer?
+
+    /// The session Audiomaxxer was activated for, so "Play without Audiomaxxer" in the app can end it.
+    private var activeSession: MediaOutputSession?
 
     /// 終える。呼び出しの最中に落とさないよう次の回に回す。
     ///
@@ -183,7 +192,38 @@ final class AudiomaxxerExtension: MediaDeviceExtension, RealtimeSampleHandling {
             quit("publish に失敗した")
             return
         }
+        activeSession = session
+        dbg("activate")
         routingManager.activatedDevice(device, session: session)
+    }
+
+    // MARK: - Release (Audiomaxxer)
+
+    /// The app asked to stop being the output ("Play without Audiomaxxer"). The app's own route
+    /// picker can't do it: it shows the app's own output (the speaker), already selected.
+    /// Ending the session should make iOS go back to the normal output; deactivateDevice then
+    /// quits this process. If it doesn't come, quit anyway.
+    private func release() {
+        guard let session = activeSession else {
+            log.notice("release: no active session")
+            dbg("release.nosession")
+            return
+        }
+        log.notice("release: sessionFailed")
+        dbg("release.sessionFailed")
+        routingManager.sessionFailed(session, error: MediaDeviceError(.sessionFailed))
+        // Still active (deactivateDevice clears activeSession, then quits): take the audio device
+        // away and end this process, as deactivate does. Not lostDevice: discovery may run in
+        // another instance, which then never offers Audiomaxxer again (it vanished from the
+        // output list on the iPhone, 2026-12-13).
+        // 0.3 s: when iOS deactivates us it does so within ~30 ms; 1.5 s felt slow (user,
+        // 2026-12-13), quitting at once was tried and turned down.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            guard let self, self.activeSession != nil else { return }
+            dbg("release.quit")
+            self.activeSession = nil
+            self.quit("release requested by the app")
+        }
     }
 
     func connectUsingPairingCode(_ pairingCode: String?,
@@ -209,6 +249,8 @@ final class AudiomaxxerExtension: MediaDeviceExtension, RealtimeSampleHandling {
     /// 同時に変えると、どちらが効いたのか分からなくなる。
     func deactivateDevice(_ device: MediaOutputDevice, session: MediaOutputSession) {
         log.notice("deactivateDevice")
+        dbg("deactivate")
+        activeSession = nil
         reportTimer?.invalidate()
         reportTimer = nil
         MDPDriver.shared.stopCapture()
@@ -287,6 +329,12 @@ final class AudiomaxxerExtension: MediaDeviceExtension, RealtimeSampleHandling {
         // 拡張は「作る・待つ」が全部禁じられている（ファイル/共有メモリ/bind すべて deny）ので、
         // App Group の共有リングもドライバ内のループ（出力→入力）も使えない。
         // 外へ繋ぐのは許されているので、そちら 1 本にした。
+        // Activation may have run in another instance; the session is the same.
+        if activeSession == nil { activeSession = session }
+        dbg("rtstart")
+        MDPLinkSender.shared.onRelease = { [weak self] in
+            MainActor.assumeIsolated { self?.release() }
+        }
         MDPLinkSender.shared.start()
         MDPDriver.shared.startCapture { planes, channels, frames, _ in
             MDPLinkSender.shared.pushInterleaved(planes[0], frames: frames, channels: channels)

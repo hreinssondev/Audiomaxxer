@@ -32,6 +32,9 @@ NS_ASSUME_NONNULL_BEGIN
 @property (class, readonly) MDPLinkSender *shared;
 @property (nonatomic, readonly) BOOL connected;
 @property (nonatomic, readonly) uint64_t sentFrames;
+/// Audiomaxxer: the app asked to stop being the output (MDP_LINK_RELEASE came back on the
+/// socket). Called on the main queue.
+@property (nonatomic, copy, nullable) void (^onRelease)(void);
 - (void)start;
 - (void)stop;
 /// リアルタイムスレッドから呼ぶ。内部のリングに積むだけで、送信は別スレッド。
@@ -57,6 +60,9 @@ NS_ASSUME_NONNULL_BEGIN
 - (uint32_t)readInterleaved:(float *)out frames:(uint32_t)frames;
 /// Drops up to `frames` buffered frames (used to trim latency after a stall).
 - (void)discardFrames:(uint32_t)frames;
+/// Audiomaxxer: asks the extension to end its session, so iOS goes back to the normal output.
+/// NO when the extension isn't connected.
+- (BOOL)sendRelease;
 @end
 
 /// Audiomaxxer: plain C wrappers for the render thread. Signatures match DSPCore's

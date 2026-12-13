@@ -10,10 +10,21 @@
 //    device (itself) and the speaker goes silent.
 //  - .playAndRecord + .mixWithOthers + .allowBluetoothA2DP: keeps our output on the local route,
 //    does not silence the app that is playing, and allows A2DP headphones.
+//
+//  AirPlay (2026-12-13): iOS's own AirPlay can't carry our output (picking a receiver moves the
+//  music there directly, around the EQ). Instead a second DSP engine at 44.1 kHz feeds our own
+//  AirPlay 1 sender (RAOPSession) while the local engine plays silence; see startAirPlay.
 
 import AVFoundation
 import DSPKit
+import Synchronization
 import os
+
+/// Tells the local render block to stand aside (play silence, pull nothing) while AirPlay has
+/// the audio: only one engine may pull from the link.
+final class RenderGate: Sendable {
+    let airPlay = Atomic<Bool>(false)
+}
 
 @MainActor
 final class AudioIO: ObservableObject {
@@ -24,7 +35,9 @@ final class AudioIO: ObservableObject {
 
     private var avEngine = AVAudioEngine()
     private var node: AVAudioSourceNode?
+    /// The engine making the sound now: AirPlay's while streaming, else the local one.
     private(set) var dsp: DSPEngine?
+    private var localDSP: DSPEngine?
 
     /// Called whenever a new DSP engine is created (new sample rate): push parameters to it.
     var onEngine: ((DSPEngine) -> Void)?
@@ -34,11 +47,38 @@ final class AudioIO: ObservableObject {
     @Published private(set) var extensionConnected = false
     @Published private(set) var sampleRate: Double = 48000
     @Published private(set) var status = "Starting"
+    /// Where the processed sound goes: the AirPlay receiver while streaming, else the local output.
     @Published private(set) var routeName = "—"
     @Published private(set) var routeUID = ""
+    /// The phone's own output (speaker, headphones…), AirPlay or not.
+    @Published private(set) var localRouteName = "—"
+    private var localRouteUID = ""
     /// Our own output is going into the virtual device (would feed back): muted.
     @Published private(set) var loopback = false
     @Published private(set) var outputVolume: Float = 0
+    /// "Play without Audiomaxxer" was tapped and the extension hasn't gone yet (up to ~0.3 s).
+    @Published private(set) var releasing = false
+
+    // AirPlay
+    struct AirPlayTarget: Equatable {
+        let id: String
+        let name: String
+        var connected = false
+    }
+    @Published private(set) var airPlay: AirPlayTarget?
+    /// Shown in the status line for a few seconds after AirPlay fails or ends.
+    @Published private(set) var airPlayMessage: String?
+    /// The receiver's volume, shown for a moment after a volume-button press.
+    @Published private(set) var volumeMessage: String?
+    private var receiverVolume: ReceiverVolume?
+    private let volumeButtons = VolumeButtons()
+    private var volumeMessageTask: Task<Void, Never>?
+    let airPlayBrowser = AirPlayBrowser()
+    private var raop: RAOPSession?
+    private var airPlayDSP: DSPEngine?
+    private let gate = RenderGate()
+    private var extensionGoneSince: TimeInterval?
+    private var messageTask: Task<Void, Never>?
 
     private var interrupted = false
     private var lastStartAttempt: TimeInterval = 0
@@ -70,7 +110,10 @@ final class AudioIO: ObservableObject {
         })
         volumeKVO = AVAudioSession.sharedInstance().observe(\.outputVolume, options: [.initial, .new]) { _, change in
             let v = change.newValue ?? 0
-            Task { @MainActor in AudioIO.shared.outputVolume = v }
+            Task { @MainActor in
+                AudioIO.shared.outputVolume = v
+                AudioIO.shared.volumeButtons.volumeChanged(to: v)
+            }
         }
     }
 
@@ -142,14 +185,20 @@ final class AudioIO: ObservableObject {
         }
         d.setSource(pull: MDPLinkPull, available: MDPLinkAvailable, discard: MDPLinkDiscard)
         d.setMuted(loopback)
-        dsp = d
-        onEngine?(d)
+        localDSP = d
+        if airPlayDSP == nil {
+            dsp = d
+            onEngine?(d)
+        }
 
         let p = d.pointer
+        let gate = self.gate
         let fmt = AVAudioFormat(standardFormatWithSampleRate: sr, channels: 2)!
         let src = AVAudioSourceNode(format: fmt) { _, _, frameCount, ablPtr -> OSStatus in
             let abl = UnsafeMutableAudioBufferListPointer(ablPtr)
-            if abl.count >= 2,
+            if gate.airPlay.load(ordering: .relaxed) {
+                for b in abl { if let m = b.mData { memset(m, 0, Int(b.mDataByteSize)) } }
+            } else if abl.count >= 2,
                let l = abl[0].mData?.assumingMemoryBound(to: Float.self),
                let r = abl[1].mData?.assumingMemoryBound(to: Float.self) {
                 amx_render(p, l, r, frameCount)
@@ -194,7 +243,20 @@ final class AudioIO: ObservableObject {
         if listening != link.listening { listening = link.listening }
         if extensionConnected != link.hasPeer {
             extensionConnected = link.hasPeer
+            if !link.hasPeer { releasing = false }
             log.notice("extension \(link.hasPeer ? "connected" : "disconnected", privacy: .public)")
+        }
+        // Audiomaxxer no longer the output: let the receiver go after a moment, or it stays on
+        // its AirPlay input playing silence.
+        if airPlay != nil {
+            let now = ProcessInfo.processInfo.systemUptime
+            if link.hasPeer {
+                extensionGoneSince = nil
+            } else if let t = extensionGoneSince {
+                if now - t > 3 { stopAirPlay() }
+            } else {
+                extensionGoneSince = now
+            }
         }
         let alive = running && avEngine.isRunning
         if !alive && !interrupted && ProcessInfo.processInfo.systemUptime - lastStartAttempt > 2 {
@@ -206,8 +268,9 @@ final class AudioIO: ObservableObject {
         let outs = AVAudioSession.sharedInstance().currentRoute.outputs
         let name = outs.map(\.portName).joined(separator: ", ")
         let uid = outs.map(\.uid).joined(separator: "+")
-        if routeName != (name.isEmpty ? "—" : name) { routeName = name.isEmpty ? "—" : name }
-        if routeUID != uid { routeUID = uid }
+        if localRouteName != (name.isEmpty ? "—" : name) { localRouteName = name.isEmpty ? "—" : name }
+        localRouteUID = uid
+        publishRoute()
 
         // If our own output points at the virtual device the audio would loop forever.
         // The virtual device reports transport RemoteStreaming (shows as AirPlay), so match by name.
@@ -215,6 +278,174 @@ final class AudioIO: ObservableObject {
         if loopback != loop {
             loopback = loop
             dsp?.setMuted(loop)
+            log.notice("loopback \(loop) route=\(name, privacy: .public)")
+            if loop { leaveLoop() }
+        }
+    }
+
+    // MARK: - Release
+
+    /// "Play without Audiomaxxer": asks the extension to end its session, so iOS goes back to the
+    /// normal output (the app's own route picker can't: it shows our own output as selected).
+    func release() {
+        stopAirPlay()
+        let sent = MDPLinkReceiver.shared.sendRelease()
+        log.notice("release requested, sent=\(sent)")
+        guard sent else { return }
+        releasing = true
+        // The extension normally goes within 0.3 s; don't leave "Switching…" up if it doesn't.
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(4))
+            self?.releasing = false
+        }
+    }
+
+    // MARK: - AirPlay
+
+    private func publishRoute() {
+        let name: String, uid: String
+        if let a = airPlay, a.connected {
+            name = a.name
+            uid = "airplay:\(a.id)"
+        } else {
+            name = localRouteName
+            uid = localRouteUID
+        }
+        if routeName != name { routeName = name }
+        if routeUID != uid { routeUID = uid }
+    }
+
+    /// Streams the processed sound to `receiver` instead of the local output. The local engine
+    /// keeps running (silent) and takes over again on `stopAirPlay`.
+    func startAirPlay(_ receiver: AirPlayBrowser.Receiver) {
+        stopAirPlay()
+        let s = RAOPSession(endpoint: receiver.endpoint, name: receiver.name)
+        raop = s
+        airPlay = AirPlayTarget(id: receiver.id, name: receiver.name)
+        showAirPlayMessage(nil)
+        s.onEnded = { [weak self, weak s] error in
+            Task { @MainActor in
+                guard let self, let s, self.raop === s else { return }
+                let why = error?.localizedDescription ?? "the receiver closed it"
+                self.stopAirPlay(message: "AirPlay ended: \(why)")
+            }
+        }
+        log.notice("AirPlay to \(receiver.name, privacy: .public)")
+        Task { @MainActor [weak self] in
+            do {
+                try await s.connect()
+                guard let self, self.raop === s else { s.stop(); return }
+                guard let d = DSPEngine(inputRate: 48000, outputRate: Double(RAOPSession.sampleRate)) else {
+                    throw RAOPSession.Failure.bad("could not create the DSP engine")
+                }
+                d.setSource(pull: MDPLinkPull, available: MDPLinkAvailable, discard: MDPLinkDiscard)
+                // Parameters first, then hand the link over: the local block stops pulling at
+                // once; the sender starts 20 ms later (local render cycles are ~5 ms).
+                self.airPlayDSP = d
+                self.dsp = d
+                self.onEngine?(d)
+                self.gate.airPlay.store(true, ordering: .sequentiallyConsistent)
+                s.startStreaming(delay: 0.02) { l, r, n in amx_render(d.pointer, l, r, UInt32(n)) }
+                self.airPlay?.connected = true
+                self.extensionGoneSince = nil
+                self.publishRoute()
+                self.log.notice("AirPlay streaming to \(receiver.name, privacy: .public)")
+                if let host = s.remoteHost { self.takeVolumeButtons(host: host, session: s) }
+            } catch {
+                guard let self, self.raop === s else { return }
+                self.log.error("AirPlay failed: \(error.localizedDescription, privacy: .public)")
+                self.stopAirPlay(message: "AirPlay: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    /// Back to the local output.
+    func stopAirPlay(message: String? = nil) {
+        guard let s = raop else { return }
+        raop = nil
+        volumeButtons.deactivate()
+        receiverVolume = nil
+        volumeMessage = nil
+        s.stop()   // returns once the sender no longer pulls from the link
+        gate.airPlay.store(false, ordering: .sequentiallyConsistent)
+        if airPlayDSP != nil {
+            airPlayDSP = nil
+            dsp = localDSP
+            if let l = localDSP { onEngine?(l) }
+        }
+        airPlay = nil
+        extensionGoneSince = nil
+        publishRoute()
+        if let message { showAirPlayMessage(message) }
+        log.notice("AirPlay stopped")
+    }
+
+    /// The volume buttons turn the receiver's volume, if it can be read and set (ReceiverVolume).
+    private func takeVolumeButtons(host: String, session s: RAOPSession) {
+        Task { @MainActor [weak self] in
+            let rv = await ReceiverVolume.probe(host: host)
+            guard let self, self.raop === s else { return }
+            guard let rv else {
+                self.log.notice("receiver volume: no control at \(host, privacy: .public)")
+                return
+            }
+            rv.onChange = { [weak self] text in self?.showVolume(text) }
+            self.receiverVolume = rv
+            self.volumeButtons.onStep = { [weak rv] steps in rv?.step(steps) }
+            self.volumeButtons.activate()
+        }
+    }
+
+    private func showVolume(_ text: String) {
+        volumeMessageTask?.cancel()
+        volumeMessage = text
+        volumeMessageTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
+            self?.volumeMessage = nil
+        }
+    }
+
+    private func showAirPlayMessage(_ m: String?) {
+        messageTask?.cancel()
+        airPlayMessage = m
+        guard m != nil else { return }
+        messageTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(6))
+            guard !Task.isCancelled else { return }
+            self?.airPlayMessage = nil
+        }
+    }
+
+    // MARK: - Leaving the loop
+
+    private var leavingLoop = false
+
+    /// Our output was dragged onto the Audiomaxxer device (the in-app route picker links the
+    /// session to the shared output). Once the picker is off screen, restarting the session may
+    /// put our output back on the local route: try a few times.
+    private func leaveLoop() {
+        guard !leavingLoop else { return }
+        leavingLoop = true
+        Task { @MainActor [weak self] in
+            for attempt in 1...3 {
+                try? await Task.sleep(for: .seconds(1))
+                guard let self else { return }
+                guard self.loopback else {
+                    self.log.notice("loop left after \(attempt - 1) restart(s), route=\(self.routeName, privacy: .public)")
+                    self.leavingLoop = false
+                    return
+                }
+                self.log.notice("routed into ourselves, restarting the session (try \(attempt))")
+                self.stopEngine()
+                do { try AVAudioSession.sharedInstance().setActive(false) } catch {
+                    self.log.error("deactivate failed \((error as NSError).code)")
+                }
+                self.start()
+            }
+            guard let self else { return }
+            if self.loopback { self.log.error("still routed into ourselves after 3 restarts") }
+            self.leavingLoop = false
         }
     }
 }

@@ -18,6 +18,7 @@
 #import <string.h>
 #import <os/log.h>
 #import <stdatomic.h>
+#import <notify.h>
 
 static os_log_t MDPLinkLog(void) {
     static os_log_t l;
@@ -44,6 +45,10 @@ static os_log_t MDPLinkLog(void) {
 #define MDP_LINK_HDR_BYTES   12                      // マジック 8 + サンプル数 4
 #define MDP_LINK_MAX_SAMPLES 4096                    // 1 チャンクの上限（2048 フレーム）
 #define MDP_LINK_CHUNK_BYTES (MDP_LINK_HDR_BYTES + MDP_LINK_MAX_SAMPLES * sizeof(float))
+
+// Audiomaxxer: the only thing that travels app -> extension. The app sends it when the user
+// chooses "Play without Audiomaxxer"; the extension then ends its session.
+static const char MDP_LINK_RELEASE[4] = {'A', 'M', 'X', 'R'};
 
 // ---- 送り手 ----
 
@@ -135,6 +140,8 @@ static os_log_t MDPLinkLog(void) {
     }
     int one = 1;
     setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
+    // Writing to a closed peer must fail with EPIPE, not kill the process with SIGPIPE.
+    setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
 
     struct sockaddr_in a;
     memset(&a, 0, sizeof(a));
@@ -180,10 +187,36 @@ static os_log_t MDPLinkLog(void) {
     return YES;
 }
 
+/// Audiomaxxer: reads what the app sent back (only MDP_LINK_RELEASE). NO if the app closed.
+- (BOOL)readControl {
+    char buf[64];
+    ssize_t n = recv(_fd, buf, sizeof(buf), 0);
+    if (n == 0 || (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK)) {
+        os_log_error(MDPLinkLog(), "app closed the link (n=%zd errno=%d)", n, errno);
+        close(_fd); _fd = -1;
+        _txLen = _txOff = 0;
+        _txSamples = 0;
+        return NO;
+    }
+    if (n >= (ssize_t)sizeof(MDP_LINK_RELEASE)) {
+        for (ssize_t i = 0; i + (ssize_t)sizeof(MDP_LINK_RELEASE) <= n; i++) {
+            if (memcmp(buf + i, MDP_LINK_RELEASE, sizeof(MDP_LINK_RELEASE)) == 0) {
+                os_log_error(MDPLinkLog(), "release requested by the app");
+                notify_post("com.hreinsson.soundmaxxer.dbg.relrecv");
+                void (^cb)(void) = self.onRelease;
+                if (cb) dispatch_async(dispatch_get_main_queue(), cb);
+                break;
+            }
+        }
+    }
+    return YES;
+}
+
 - (void)pump {
     if (!_running) return;
     [self ensureConnected];
     if (_fd < 0) return;
+    if (![self readControl]) return;
 
     if (![self flushPending]) return;   // 前回の残りが先
 
@@ -322,6 +355,16 @@ static os_log_t MDPLinkLog(void) {
     });
 }
 
+- (BOOL)sendRelease {
+    if (_peerFd < 0) return NO;
+    dispatch_async(_q, ^{
+        if (self->_peerFd < 0) return;
+        ssize_t n = send(self->_peerFd, MDP_LINK_RELEASE, sizeof(MDP_LINK_RELEASE), 0);
+        os_log_error(MDPLinkLog(), "release sent n=%zd errno=%d", n, n < 0 ? errno : 0);
+    });
+    return YES;
+}
+
 /// チャンク本体をリングへ写す。
 - (void)writeSamples:(const uint8_t *)bytes count:(uint32_t)count {
     uint64_t w = atomic_load_explicit(&_w, memory_order_relaxed);
@@ -389,6 +432,9 @@ static os_log_t MDPLinkLog(void) {
     if (_peerFd < 0) {
         int c = accept(_listenFd, NULL, NULL);
         if (c >= 0) {
+            // sendRelease writes to the extension, which may already be gone: EPIPE, not SIGPIPE.
+            int one = 1;
+            setsockopt(c, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
             int fl = fcntl(c, F_GETFL, 0);
             fcntl(c, F_SETFL, fl | O_NONBLOCK);
             _peerFd = c;

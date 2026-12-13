@@ -26,6 +26,19 @@
 	<string>Audiomaxxer uses the play-and-record audio mode so the processed sound reaches your speaker or headphones. It never records or stores audio.</string>
 	<!-- Keeps running in the background (it plays silence while idle), otherwise the
 	     127.0.0.1 listener sleeps and the extension cannot connect. -->
+	<!-- AirPlay: finds receivers (Bonjour) and streams the processed sound to the one chosen. -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Audiomaxxer finds AirPlay receivers on your network and plays the EQ'd sound on the one you choose.</string>
+	<!-- The receiver's volume: Denon/Marantz HTTP control on the local network (ReceiverVolume). -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_raop._tcp</string>
+	</array>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

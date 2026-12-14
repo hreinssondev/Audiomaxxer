@@ -256,30 +256,28 @@ final class AudiomaxxerExtension: MediaDeviceExtension, RealtimeSampleHandling {
 
     /// The app asked to stop being the output ("Play without Audiomaxxer"). The app's own route
     /// picker can't do it: it shows the app's own output (the speaker), already selected.
-    /// Ending the session should make iOS go back to the normal output; deactivateDevice then
-    /// quits this process. If it doesn't come, quit anyway.
+    /// Ends the session and takes the audio device away at once (quit), so iOS goes back to the
+    /// normal output (within ~15 ms on the iPhone).
     private func release() {
         guard let session = activeSession else {
             log.notice("release: no active session")
             dbg("release.nosession")
             return
         }
-        log.notice("release: sessionFailed")
+        log.notice("release: sessionFailed, quit")
         dbg("release.sessionFailed")
         MDPLinkSender.shared.setState(.releasing, flags: 0, graceMs: 0)
         routingManager.sessionFailed(session, error: MediaDeviceError(.sessionFailed))
-        // Still active (deactivateDevice clears activeSession, then quits): take the audio device
-        // away and end this process, as deactivate does. Not lostDevice: discovery may run in
-        // another instance, which then never offers Audiomaxxer again (it vanished from the
-        // output list on the iPhone, 2026-12-13).
-        // 0.3 s: when iOS deactivates us it does so within ~30 ms; 1.5 s felt slow (user,
-        // 2026-12-13), quitting at once was tried and turned down.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-            guard let self, self.activeSession != nil else { return }
-            dbg("release.quit")
-            self.activeSession = nil
-            self.quit("release requested by the app")
-        }
+        // **Quit now, before iOS acts on sessionFailed.** When iOS ends the session itself (it
+        // can, ~50 ms later) the app is killed too, with no crash report: "the app crashes"
+        // (user, 2026-12-13 and 2026-12-14, every time with the 0.3 s wait this had; the run with
+        // a full log shows iOS deactivating 56 ms after the release). Quitting first never did:
+        // 4 of 4 on 2026-12-13, twice at once and twice after a 1.5 s wait iOS let pass.
+        // deactivateDevice may still come and quits again: harmless (the exit moves 2 s on and
+        // the app hears it again). Not lostDevice: discovery may run in another instance, which
+        // then never offers Audiomaxxer again (it vanished from the output list, 2026-12-13).
+        activeSession = nil
+        quit("release requested by the app")
     }
 
     func connectUsingPairingCode(_ pairingCode: String?,

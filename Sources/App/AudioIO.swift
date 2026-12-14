@@ -74,7 +74,7 @@ final class AudioIO: ObservableObject {
     /// Our own output is going into the virtual device (would feed back): muted.
     @Published private(set) var loopback = false
     @Published private(set) var outputVolume: Float = 0
-    /// "Play without Audiomaxxer" was tapped and the extension hasn't gone yet (up to ~0.3 s).
+    /// "Play without Audiomaxxer" was tapped and the extension hasn't gone yet (it goes at once).
     @Published private(set) var releasing = false
 
     // Audio
@@ -533,7 +533,7 @@ final class AudioIO: ObservableObject {
         guard sent else { return }
         tracker.released()
         releasing = true
-        // The extension normally goes within 0.3 s; don't leave "Switching…" up if it doesn't.
+        // The extension goes at once; don't leave "Switching…" up if it doesn't.
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(4))
             self?.releasing = false

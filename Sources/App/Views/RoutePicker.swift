@@ -20,37 +20,16 @@ import os
 /// It must stay mounted while the app is merely inactive: iOS makes the app inactive while it
 /// opens the picker, and removing the view then cancels it ("Error occurred while attempting to
 /// present remote view controller"; the tap only flickers).
-///
-/// It tells AudioIO when it opens and closes (a choice made in it can be retried by opening it
-/// again, `AudioIO.queuePicker`) and registers itself so AudioIO can open it.
 struct SystemRoutePicker: UIViewRepresentable {
-    final class Coordinator: NSObject, AVRoutePickerViewDelegate {
-        func routePickerViewWillBeginPresentingRoutes(_ routePickerView: AVRoutePickerView) {
-            MainActor.assumeIsolated { AudioIO.shared.pickerWillPresent() }
-        }
-
-        func routePickerViewDidEndPresentingRoutes(_ routePickerView: AVRoutePickerView) {
-            MainActor.assumeIsolated { AudioIO.shared.pickerDidDismiss() }
-        }
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator() }
-
     func makeUIView(context: Context) -> FilledRoutePickerView {
         let v = FilledRoutePickerView()
         // Invisible: the status line shows through; the picker's button takes the tap.
         v.tintColor = .clear
         v.activeTintColor = .clear
-        v.delegate = context.coordinator
-        AudioIO.shared.pickerView = v
         return v
     }
 
     func updateUIView(_ v: FilledRoutePickerView, context: Context) {}
-
-    static func dismantleUIView(_ v: FilledRoutePickerView, coordinator: Coordinator) {
-        if AudioIO.shared.pickerView === v { AudioIO.shared.pickerView = nil }
-    }
 }
 
 /// Stretches the picker's button over the whole view, so all of the status line opens it.
@@ -66,31 +45,6 @@ final class FilledRoutePickerView: AVRoutePickerView {
             Logger(subsystem: "com.hreinsson.SoundMaXXer", category: "picker")
                 .notice("route picker \(self.bounds.debugDescription, privacy: .public): \(tree, privacy: .public)")
         }
-    }
-
-    /// Opens iOS's picker as a tap on it would. AVRoutePickerView has no call for that, so the
-    /// tap's action goes to its button. Returns what was done, for the connection log.
-    func present() -> String {
-        guard let b = Self.button(in: self) else {
-            let tree = subviews.map { "\(type(of: $0))" }.joined(separator: ", ")
-            return "no button to tap (\(tree))"
-        }
-        // A target on touchUpInside, or a UIAction (primaryActionTriggered); not both, or it
-        // would open twice.
-        let events = b.allControlEvents
-        let event: UIControl.Event = events.contains(.touchUpInside) || !events.contains(.primaryActionTriggered)
-            ? .touchUpInside : .primaryActionTriggered
-        b.sendActions(for: event)
-        return "sent \(event == .touchUpInside ? "touchUpInside" : "primaryActionTriggered") to \(type(of: b))"
-            + " (events \(events.rawValue))"
-    }
-
-    private static func button(in v: UIView) -> UIButton? {
-        for s in v.subviews {
-            if let b = s as? UIButton { return b }
-            if let b = button(in: s) { return b }
-        }
-        return nil
     }
 }
 

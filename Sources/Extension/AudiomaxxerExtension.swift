@@ -77,51 +77,16 @@ final class AudiomaxxerExtension: MediaDeviceExtension, RealtimeSampleHandling {
     /// 猶予を置いて、系の後始末が終わってから落ちる。
     private static let quitGrace: TimeInterval = 2
 
-    /// Audiomaxxer: this process has been the output and is ending (quit was called). The audio
-    /// device can be published only once per process (MDPDriver.m), so an activation that still
-    /// reaches it can't work.
-    private var quitting = false
-    /// The pending exit(0), so a late activation can push it back.
-    private var exitWork: DispatchWorkItem?
-
-    /// Audiomaxxer: how long a process that is chosen again while ending may live on. iOS gives
-    /// up on such an activation after ~1.5 s and deactivates it, which quits again with the
-    /// normal grace; this is the limit in case it doesn't.
-    private static let staleActivationLimit: TimeInterval = 6
-
-    /// `report`: what the app is told (Audiomaxxer). It hears it before the link closes, with the
-    /// grace, so it waits for this process to end before offering to choose Audiomaxxer again.
-    private func quit(_ why: String, report: MDPLinkState = .deactivated) {
+    private func quit(_ why: String) {
         log.notice("終了する: \(why, privacy: .public) grace=\(Self.quitGrace)")
-        quitting = true
         reportTimer?.invalidate(); reportTimer = nil
         MDPDriver.shared.stopCapture()
-        MDPLinkSender.shared.setState(report, flags: 0, graceMs: UInt32(Self.quitGrace * 1000))
         MDPLinkSender.shared.stop()
         MDPDriver.shared.unpublish()
-        scheduleExit(after: Self.quitGrace)
-    }
-
-    private func scheduleExit(after delay: TimeInterval) {
-        exitWork?.cancel()
-        let work = DispatchWorkItem {
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.quitGrace) {
             log.notice("終了する: 猶予が明けた")
             exit(0)
         }
-        exitWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
-    }
-
-    /// Audiomaxxer: connects to the app (if it isn't connected) and tells it `state`.
-    private func report(_ state: MDPLinkState, stale: Bool = false) {
-        let sender = MDPLinkSender.shared
-        // Runs on the sender's queue: not main-actor code.
-        if sender.ioFrames == nil { sender.ioFrames = { @Sendable in MDPDriver.shared.ioFramesTotal } }
-        sender.onRelease = { [weak self] in
-            MainActor.assumeIsolated { self?.release() }
-        }
-        sender.start()
-        sender.setState(state, flags: stale ? MDP_LINK_FLAG_STALE : 0, graceMs: 0)
     }
 
     /// デバイスの id。AudioServerPlugIn の kAudioDevicePropertyDeviceUID と一致させる。
@@ -206,31 +171,15 @@ final class AudiomaxxerExtension: MediaDeviceExtension, RealtimeSampleHandling {
         routingManager.foundDevice(dev)
     }
 
-    /// Stops discovery. **Not lostDevice** (Audiomaxxer, 2026-12-14, after EffectDeck, which
-    /// dropped it from the same code): lostDevice tells iOS the device is gone, so iOS throws away
-    /// the entry it keeps to list Audiomaxxer at once the next time the output picker opens, and
-    /// has to start the extension and discover it again first. The device is virtual and exists
-    /// as long as the app is installed. (Calling lostDevice on release made Audiomaxxer vanish
-    /// from the list, 2026-12-13.)
     func stopDeviceDiscovery() {
+        if let dev = localDevice { routingManager.lostDevice(dev) }
         log.notice("stopDeviceDiscovery")
     }
 
     func activateDevice(_ device: MediaOutputDevice,
                         session: MediaOutputSession,
                         for deviceFeatures: MediaOutputDevice.Capabilities) {
-        log.notice("activateDevice features=\(deviceFeatures.description) quitting=\(self.quitting)")
-        // Audiomaxxer: chosen again within the quit grace, so iOS reached this process, which has
-        // already published once. That can't work (MDPDriver.m: the gate has already decided),
-        // and exiting in the middle of it made iOS drop the protocol from its cache (the picker
-        // entry spun; see quitGrace). So don't end the process now: iOS deactivates this
-        // activation after ~1.5 s, which quits again. The app is told it is stale and waits for
-        // this process to end before the next try.
-        let stale = quitting
-        if stale {
-            log.notice("activateDevice while ending: exit postponed, this activation will fail")
-            scheduleExit(after: Self.staleActivationLimit)
-        }
+        log.notice("activateDevice features=\(deviceFeatures.description)")
         // ヘッダの注意: activate 直後に速やかにオーディオデバイスが現れないと
         // システムが deactivate して "Unable to Connect" になる。
         // だから startRealtimeSampleDelivery を待たずにここで publish する。
@@ -240,15 +189,11 @@ final class AudiomaxxerExtension: MediaDeviceExtension, RealtimeSampleHandling {
             routingManager.failedToActivateDevice(device, session: session,
                                                   error: MediaDeviceError(.connectionFailed))
             // 失敗したまま生き残ると、次の activate も同じ死んだ登録に当たる。
-            // (Audiomaxxer: quit tells the app, connecting for it if needed.)
-            quit("publish に失敗した", report: .failed)
+            quit("publish に失敗した")
             return
         }
         activeSession = session
         dbg("activate")
-        // Audiomaxxer: connect now, not only when audio starts, so the app shows "Connecting…"
-        // and sees a choice that iOS drops before any audio.
-        report(.activated, stale: stale)
         routingManager.activatedDevice(device, session: session)
     }
 
@@ -256,28 +201,29 @@ final class AudiomaxxerExtension: MediaDeviceExtension, RealtimeSampleHandling {
 
     /// The app asked to stop being the output ("Play without Audiomaxxer"). The app's own route
     /// picker can't do it: it shows the app's own output (the speaker), already selected.
-    /// Ends the session and takes the audio device away at once (quit), so iOS goes back to the
-    /// normal output (within ~15 ms on the iPhone).
+    /// Ending the session should make iOS go back to the normal output; deactivateDevice then
+    /// quits this process. If it doesn't come, quit anyway.
     private func release() {
         guard let session = activeSession else {
             log.notice("release: no active session")
             dbg("release.nosession")
             return
         }
-        log.notice("release: sessionFailed, quit")
+        log.notice("release: sessionFailed")
         dbg("release.sessionFailed")
-        MDPLinkSender.shared.setState(.releasing, flags: 0, graceMs: 0)
         routingManager.sessionFailed(session, error: MediaDeviceError(.sessionFailed))
-        // **Quit now, before iOS acts on sessionFailed.** When iOS ends the session itself (it
-        // can, ~50 ms later) the app is killed too, with no crash report: "the app crashes"
-        // (user, 2026-12-13 and 2026-12-14, every time with the 0.3 s wait this had; the run with
-        // a full log shows iOS deactivating 56 ms after the release). Quitting first never did:
-        // 4 of 4 on 2026-12-13, twice at once and twice after a 1.5 s wait iOS let pass.
-        // deactivateDevice may still come and quits again: harmless (the exit moves 2 s on and
-        // the app hears it again). Not lostDevice: discovery may run in another instance, which
-        // then never offers Audiomaxxer again (it vanished from the output list, 2026-12-13).
-        activeSession = nil
-        quit("release requested by the app")
+        // Still active (deactivateDevice clears activeSession, then quits): take the audio device
+        // away and end this process, as deactivate does. Not lostDevice: discovery may run in
+        // another instance, which then never offers Audiomaxxer again (it vanished from the
+        // output list on the iPhone, 2026-12-13).
+        // 0.3 s: when iOS deactivates us it does so within ~30 ms; 1.5 s felt slow (user,
+        // 2026-12-13), quitting at once was tried and turned down.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            guard let self, self.activeSession != nil else { return }
+            dbg("release.quit")
+            self.activeSession = nil
+            self.quit("release requested by the app")
+        }
     }
 
     func connectUsingPairingCode(_ pairingCode: String?,
@@ -305,8 +251,11 @@ final class AudiomaxxerExtension: MediaDeviceExtension, RealtimeSampleHandling {
         log.notice("deactivateDevice")
         dbg("deactivate")
         activeSession = nil
-        // Audiomaxxer: quit() stops the capture, the link and the driver. It has to be the one
-        // that closes the link, after telling the app "deactivated" (and the grace).
+        reportTimer?.invalidate()
+        reportTimer = nil
+        MDPDriver.shared.stopCapture()
+        MDPLinkSender.shared.stop()
+        MDPDriver.shared.unpublish()
 
         // **このプロセスを終える。**
         //
@@ -383,7 +332,10 @@ final class AudiomaxxerExtension: MediaDeviceExtension, RealtimeSampleHandling {
         // Activation may have run in another instance; the session is the same.
         if activeSession == nil { activeSession = session }
         dbg("rtstart")
-        report(.delivering, stale: quitting)
+        MDPLinkSender.shared.onRelease = { [weak self] in
+            MainActor.assumeIsolated { self?.release() }
+        }
+        MDPLinkSender.shared.start()
         MDPDriver.shared.startCapture { planes, channels, frames, _ in
             MDPLinkSender.shared.pushInterleaved(planes[0], frames: frames, channels: channels)
         }
@@ -401,7 +353,5 @@ final class AudiomaxxerExtension: MediaDeviceExtension, RealtimeSampleHandling {
         reportTimer?.invalidate()
         reportTimer = nil
         MDPDriver.shared.stopCapture()
-        // Still chosen: the link stays (the sender keeps running, as before).
-        if !quitting { MDPLinkSender.shared.setState(.idle, flags: 0, graceMs: 0) }
     }
 }

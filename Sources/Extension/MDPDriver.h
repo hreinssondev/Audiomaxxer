@@ -61,8 +61,6 @@ typedef void (^PassthroughSampleHandler)(const float *_Nonnull *_Nonnull data,
 @property (nonatomic, readonly) double sampleRate;
 @property (nonatomic, readonly) uint32_t channelCount;
 @property (nonatomic, readonly) uint64_t framesDelivered;
-/// Audiomaxxer: system audio frames received since the process started (never reset). Any thread.
-@property (nonatomic, readonly) uint64_t ioFramesTotal;
 
 @end
 

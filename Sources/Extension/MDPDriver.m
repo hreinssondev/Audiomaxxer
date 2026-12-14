@@ -76,9 +76,6 @@ static Boolean          gRegistered = false;  // 直近の登録が生きてい�
 // 実機で確かめた。ここは常に 1 を返す。
 static Boolean          gIORunning  = false;
 static UInt64           gIOCount    = 0;
-// Audiomaxxer: like gIOCount but never reset, for the status messages to the app. Only the IO
-// thread writes it (a plain load + store, no read-modify-write); the link's queue reads it.
-static _Atomic UInt64   gIOTotal    = 0;
 
 // ゼロタイムスタンプ用
 static Float64  gZeroSampleTime = 0;
@@ -745,9 +742,6 @@ static OSStatus MDP_DoIOOperation(AudioServerPlugInDriverRef d, AudioObjectID de
     if (op != kAudioServerPlugInIOOperationWriteMix) return noErr;
 
     gIOCount += frames;
-    atomic_store_explicit(&gIOTotal,
-                          atomic_load_explicit(&gIOTotal, memory_order_relaxed) + frames,
-                          memory_order_relaxed);
 
     // atomic に読んで __unsafe_unretained で受ける。理由は gHandlerPtr の宣言のところ。
     // ここで strong なローカルに受け直すと retain/release が復活するので書き換えないこと。
@@ -803,7 +797,6 @@ static OSStatus MDP_EndIOOperation(AudioServerPlugInDriverRef d, AudioObjectID d
 - (double)sampleRate { return kSampleRate; }
 - (uint32_t)channelCount { return kChannelCount; }
 - (uint64_t)framesDelivered { return gIOCount; }
-- (uint64_t)ioFramesTotal { return atomic_load_explicit(&gIOTotal, memory_order_relaxed); }
 
 /// vtable を埋めるのはプロセスに 1 回だけ。
 ///

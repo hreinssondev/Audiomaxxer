@@ -99,8 +99,6 @@ struct OutputGuideView: View {
 
                     status
 
-                    tips
-
                     Text("Leave Audiomaxxer running in the background. After restarting the iPhone, choose it again.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
@@ -132,18 +130,10 @@ struct OutputGuideView: View {
 
     private var status: some View {
         let (color, title, detail): (Color, String, String) =
-            !io.running
-                ? io.interrupted
-                    ? (.orange, "Interrupted", "A call or another app took the audio. Audiomaxxer starts again by itself.")
-                    : (.red, "Starting the audio", io.audioProblem != nil ? "\(io.status). Retrying…" : "One moment…")
+            !io.running ? (.red, "Not running", io.status)
             : receiving ? (.green, "Working", "Sound goes through Audiomaxxer to \(io.routeName).")
-            : io.connection == .connecting ? (.yellow, "Connecting…", "Audiomaxxer was chosen. Setting it up.")
-            : io.connection == .reconnecting ? (.yellow, "Reconnecting…", "The link to Audiomaxxer dropped. It normally comes back at once.")
             : io.extensionConnected ? (.yellow, "Audiomaxxer is chosen", "Waiting for audio: start playback.")
-            : io.failure != nil ? (.orange, "Didn't connect", failureDetail)
-            : io.coolingDown ? (.gray, "One moment…", "Getting ready for the next try.")
             : (.gray, "Waiting for you to choose Audiomaxxer", "This turns green when it's working.")
-        let done = receiving || (io.failure != nil && !io.coolingDown)
         return HStack(spacing: 12) {
             Circle().fill(color).frame(width: 10, height: 10)
                 .shadow(color: color.opacity(0.8), radius: receiving ? 4 : 0)
@@ -152,37 +142,10 @@ struct OutputGuideView: View {
                 Text(detail).font(.caption).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
-            if !done { ProgressView().controlSize(.small) }
+            if !receiving && io.running { ProgressView().controlSize(.small) }
         }
         .card(padding: 14)
         .animation(.snappy, value: receiving)
         .accessibilityElement(children: .combine)
-    }
-
-    private var failureDetail: String {
-        let wait = io.coolingDown ? "Wait a moment, then choose it again." : "Choose it again."
-        return io.failure?.repeated == true
-            ? "iOS keeps dropping Audiomaxxer. If a video is playing (YouTube, Spotify's Canvas…), pause it or close that app, then choose Audiomaxxer again."
-            : "iOS dropped Audiomaxxer right after it was chosen. \(wait)"
-    }
-
-    /// What to do about "Unable to Connect" (AudioIO's header: why it happens).
-    private var tips: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("If iOS says “Unable to Connect”").font(.subheadline.weight(.semibold))
-            tip("clock.arrow.circlepath", "Wait two seconds and choose Audiomaxxer again. It usually works on the next try.")
-            tip("play.rectangle", "Video blocks it: pause or close YouTube, or turn off Spotify's Canvas.")
-            tip("arrow.clockwise", "Still no luck? Close and reopen the app that plays, then Audiomaxxer.")
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card(padding: 14)
-    }
-
-    private func tip(_ icon: String, _ text: String) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: icon).font(.subheadline).foregroundStyle(Theme.accent).frame(width: 22)
-            Text(text).font(.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
     }
 }

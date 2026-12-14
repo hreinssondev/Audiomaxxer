@@ -18,6 +18,7 @@
 		486C435444E015DE7DCEA7AA /* ExtensionFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8CF7F13CEFC3446D988DE6EE /* ExtensionFoundation.framework */; };
 		4C6C0A3BC8A6829BE5608F35 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = E4DDBD059388C38B7C7CA770 /* PrivacyInfo.xcprivacy */; };
 		577CF2153AD7E371764A69EA /* AudiomaxxerExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = D23F5DE9F9B2CB1B9135713E /* AudiomaxxerExtension.swift */; };
+		587813AABD9B3CB30C1C913F /* CarPlayAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16C23F3DDA26208A3F5B08FB /* CarPlayAudio.swift */; };
 		6FA3112406FD1C3E0A6A8803 /* OtherViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80E943669F1BF355D54F4FEF /* OtherViews.swift */; };
 		72C82A708B19B7A169F4329F /* LayerPanels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 441DDCC8074F7F9635BC4D64 /* LayerPanels.swift */; };
 		87981E1EB0771DBAF04FEF75 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38C701D8FEA8854BFCE50DF7 /* AppModel.swift */; };
@@ -71,6 +72,7 @@
 
 /* Begin PBXFileReference section */
 		0DD7E5F2DD8D2609D7E72DAF /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		16C23F3DDA26208A3F5B08FB /* CarPlayAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarPlayAudio.swift; sourceTree = "<group>"; };
 		19073517710963D42CFB75EF /* AudiomaxxerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudiomaxxerApp.swift; sourceTree = "<group>"; };
 		197AAB262F7C6A91A6FFB1D5 /* ConnectionLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionLog.swift; sourceTree = "<group>"; };
 		2EE1AF34949EC7D849C41CF6 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
@@ -231,6 +233,7 @@
 				9841DB64AAE1E4D921026CD2 /* AudioIO.swift */,
 				19073517710963D42CFB75EF /* AudiomaxxerApp.swift */,
 				BA96A3BBE534725A92856EF1 /* AutoEqCatalog.swift */,
+				16C23F3DDA26208A3F5B08FB /* CarPlayAudio.swift */,
 				197AAB262F7C6A91A6FFB1D5 /* ConnectionLog.swift */,
 				385F3D525D12DB9FE5E50F81 /* ConnectionTracker.swift */,
 				837F82639EEBB21AF00B68E6 /* Info.plist */,
@@ -379,6 +382,7 @@
 				0879486DB573398062F10961 /* AudiomaxxerApp.swift in Sources */,
 				BC0479DD20E21492C6E85E18 /* AutoEqCatalog.swift in Sources */,
 				46523D94BBB74C64C30BF1EF /* AutoEqSearchView.swift in Sources */,
+				587813AABD9B3CB30C1C913F /* CarPlayAudio.swift in Sources */,
 				EE68A55028A96E35F93F419C /* ConnectionLog.swift in Sources */,
 				DCA0794BD771F7A82A09AED9 /* ConnectionTracker.swift in Sources */,
 				ABEAFDDA283C3A037C92EF0A /* ContentView.swift in Sources */,

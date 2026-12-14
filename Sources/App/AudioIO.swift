@@ -31,6 +31,11 @@
 //  - The listening socket is rebuilt if iOS broke it while the app was suspended (LocalLink.m):
 //    before, the extension then couldn't reach the app until the app was restarted.
 //  ConnectionLog keeps a record of all this on the phone.
+//
+//  CarPlay (2026-12-14): .playAndRecord took the car's mic, and the car then played our sound on
+//  its call channel (mono, narrowband). On CarPlay only, the input is pinned to the iPhone's mic,
+//  and if the sound still comes at call quality the session falls back to .playback
+//  (CarPlayAudio.swift). Every other output keeps the session exactly as before (mode .normal).
 
 import AVFoundation
 import DSPKit
@@ -127,6 +132,13 @@ final class AudioIO: ObservableObject {
     private let gate = RenderGate()
     private var extensionGoneSince: TimeInterval?
     private var messageTask: Task<Void, Never>?
+
+    // CarPlay (CarPlayAudio.swift)
+    private var carPlay = CarPlayAudio()
+    /// The mode the session was last set up in: .normal on every output but CarPlay.
+    private var sessionMode: CarPlayAudio.Mode = .normal
+    /// Our output is CarPlay (refreshRoute).
+    private var routeIsCarPlay = false
 
     private var lastStartAttempt: TimeInterval = 0
     private var observers: [NSObjectProtocol] = []
@@ -279,6 +291,8 @@ final class AudioIO: ObservableObject {
     private func routeChanged(reason: UInt) {
         refreshRoute()
         ConnectionLog.add("route changed (reason \(reason)): \(localRouteName)")
+        // CarPlay came or went: set the session up for it. Never on other outputs.
+        if checkCarPlay() { return }
         // A new output may run at another rate (USB DAC at 44.1/96 kHz…): rebuild the engine.
         let sr = AVAudioSession.sharedInstance().sampleRate
         if running, sr > 0, let d = dsp, abs(d.outputRate - sr) > 1 {
@@ -303,15 +317,43 @@ final class AudioIO: ObservableObject {
         }
 
         let session = AVAudioSession.sharedInstance()
+        // .normal on every output but CarPlay: the session as it always was.
+        let route = carPlayRoute()
+        let mode = route.map { carPlay.mode(for: $0) } ?? .normal
         do {
-            try session.setCategory(.playAndRecord, mode: .default,
-                                    options: [.defaultToSpeaker, .mixWithOthers, .allowBluetoothA2DP])
+            if mode == .playback {
+                try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+            } else {
+                try session.setCategory(.playAndRecord, mode: .default,
+                                        options: [.defaultToSpeaker, .mixWithOthers, .allowBluetoothA2DP])
+            }
             try session.setPreferredSampleRate(48000)
             try session.setPreferredIOBufferDuration(0.005)
+            // The preferred input is only ever set on CarPlay, and cleared once off it.
+            if mode == .pinnedMic {
+                // Before activating too, so the car's mic isn't taken even for a moment (the
+                // session is normally active already; on a first start this may not take).
+                pinInputToBuiltInMic(session)
+            } else if session.preferredInput != nil {
+                do { try session.setPreferredInput(nil) } catch {
+                    log.error("preferred input not cleared \((error as NSError).code)")
+                }
+                ConnectionLog.add("input back to the system's choice")
+            }
             try session.setActive(true)
+            if mode == .pinnedMic, !pinInputToBuiltInMic(session) {
+                ConnectionLog.add("CarPlay: the iPhone mic couldn't be made the input")
+            }
         } catch {
+            if mode == .playback {
+                // Back to the iPhone mic at the next try, rather than no sound at all.
+                carPlay.ruleOutPlayback()
+                ConnectionLog.add("CarPlay: playback mode couldn't be set up; back to the iPhone mic")
+            }
             return startFailed("Audio session failed", error)
         }
+        sessionMode = mode
+        carPlay.sessionStarted()
 
         let sr = session.sampleRate > 0 ? session.sampleRate : 48000
         guard let d = DSPEngine(inputRate: 48000, outputRate: sr) else {
@@ -357,7 +399,12 @@ final class AudioIO: ObservableObject {
         if audioProblem != nil { audioProblem = nil }
         refreshRoute()
         log.notice("started sr=\(sr) route=\(self.routeName, privacy: .public)")
-        ConnectionLog.add("audio started, \(Int(sr)) Hz, \(routeName)")
+        if mode == .normal {
+            ConnectionLog.add("audio started, \(Int(sr)) Hz, \(routeName)")
+        } else {
+            let now = carPlayRoute().map(CarPlayAudio.describe) ?? "no route yet"
+            ConnectionLog.add("audio started, \(Int(sr)) Hz, \(routeName) [\(mode): \(now)]")
+        }
         return true
     }
 
@@ -416,6 +463,8 @@ final class AudioIO: ObservableObject {
         } else if now - lastStartAttempt > (interrupted ? 5 : 2) {
             start()
         }
+        // On CarPlay only: its fallback, and changes that came too soon after a start.
+        if routeIsCarPlay || sessionMode != .normal { checkCarPlay() }
         openQueuedPicker(now: now)
     }
 
@@ -425,6 +474,7 @@ final class AudioIO: ObservableObject {
         let uid = outs.map(\.uid).joined(separator: "+")
         if localRouteName != (name.isEmpty ? "—" : name) { localRouteName = name.isEmpty ? "—" : name }
         localRouteUID = uid
+        routeIsCarPlay = outs.contains { $0.portType == .carAudio }
         publishRoute()
 
         // If our own output points at the virtual device the audio would loop forever.
@@ -654,6 +704,55 @@ final class AudioIO: ObservableObject {
             try? await Task.sleep(for: .seconds(6))
             guard !Task.isCancelled else { return }
             self?.airPlayMessage = nil
+        }
+    }
+
+    // MARK: - CarPlay
+
+    /// The route as CarPlayAudio sees it; nil while the session has no output (mid-change).
+    private func carPlayRoute() -> CarPlayAudio.Route? {
+        let s = AVAudioSession.sharedInstance()
+        let r = s.currentRoute
+        guard !r.outputs.isEmpty else { return nil }
+        return CarPlayAudio.Route(carPlay: r.outputs.contains { $0.portType == .carAudio },
+                                  carMicInput: r.inputs.contains { $0.portType == .carAudio },
+                                  sampleRate: s.sampleRate,
+                                  outputChannels: s.outputNumberOfChannels)
+    }
+
+    /// Restarts the session when the route needs another CarPlay mode than the one it was set up
+    /// in. Off CarPlay with the session set up normally (every other output) it changes nothing.
+    /// true if it restarted.
+    @discardableResult
+    private func checkCarPlay() -> Bool {
+        guard running, let route = carPlayRoute() else { return false }
+        if let line = carPlay.update(route: route, sessionMode: sessionMode, loopback: loopback, now: now) {
+            log.notice("\(line, privacy: .public)")
+            ConnectionLog.add(line)
+        }
+        // Our output is on Audiomaxxer itself: leaveLoop restarts the session.
+        guard !loopback else { return false }
+        let want = carPlay.mode(for: route)
+        // Not right after a start: the route is still settling (the next check catches up).
+        guard want != sessionMode, now - lastStartAttempt > 1 else { return false }
+        log.notice("audio session \(self.sessionMode.description, privacy: .public) -> \(want.description, privacy: .public)")
+        ConnectionLog.add("audio session: \(sessionMode) -> \(want)")
+        start()
+        return true
+    }
+
+    /// Makes the iPhone's own mic the input (CarPlay only), so the car's isn't used. Set every
+    /// time, not only when the preferred input differs: iOS can move the real input while the
+    /// preference stays (EffectDeck's pinInputToBuiltInMic).
+    @discardableResult
+    private func pinInputToBuiltInMic(_ s: AVAudioSession) -> Bool {
+        guard let mic = s.availableInputs?.first(where: { $0.portType == .builtInMic }) else { return false }
+        do {
+            try s.setPreferredInput(mic)
+            return true
+        } catch {
+            log.notice("iPhone mic not made the input \((error as NSError).code)")
+            return false
         }
     }
 

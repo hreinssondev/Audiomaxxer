@@ -102,6 +102,11 @@ Audiomaxxer app ── jitter buffer + drift-correcting windowed-sinc resampler
 ## Limitations
 
 - Requires iOS 27 and a real device; the simulator has no media device extensions.
+- CarPlay: the app plays in a mode that can record (it never does), and on CarPlay that would
+  take the car's microphone and put the music on the car's phone-call channel (mono,
+  narrowband). So on CarPlay only, Audiomaxxer uses the iPhone's own microphone instead, and if
+  the sound still comes at call quality it switches to a playback-only mode. Not yet confirmed
+  in a car.
 - Audio is resampled to 48 kHz, so playback is not bit-perfect.
 - After a reboot, choose Audiomaxxer in the output picker again.
 - iOS sometimes drops Audiomaxxer right after it is chosen ("Unable to Connect"; a race
@@ -126,6 +131,7 @@ Needs Xcode 27 and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 bash Scripts/build.sh          # xcodegen + build + install on the connected iPhone
 cd Packages/DSPKit && swift test   # DSP unit tests (run on the Mac)
 bash Scripts/test-connection.sh    # app-extension link and connection logic (on the Mac)
+bash Scripts/test-carplay.sh       # CarPlay session logic (on the Mac)
 ```
 
 To build under your own team, change `DEVELOPMENT_TEAM` and the bundle IDs in

@@ -14,10 +14,28 @@
 //  AirPlay (2026-12-13): iOS's own AirPlay can't carry our output (picking a receiver moves the
 //  music there directly, around the EQ). Instead a second DSP engine at 44.1 kHz feeds our own
 //  AirPlay 1 sender (RAOPSession) while the local engine plays silence; see startAirPlay.
+//
+//  Choosing Audiomaxxer as the output (2026-12-14): it often took several tries. The fixes:
+//  - The extension reports where it is (chosen, delivering, ended; LocalLink.h), so the status
+//    line shows "Connecting…" and can tell a choice that iOS dropped at once ("Unable to
+//    Connect": a video app, or a race inside iOS that failed 3 tries in 20 in EffectDeck's
+//    measurements, .reference/effectdeck/docs/notes/mde-routing-answer.md) from the user's
+//    own switch.
+//  - After any choice the extension process ends 2 s later, and a choice before then reaches
+//    that process and fails too (MDPDriver.m: one activation per process). Quick retries after
+//    an "Unable to Connect" landed there. The app now waits for the old process to end
+//    (`coolingDown`) before its picker opens, and opens it once more by itself after a failed
+//    choice made in it.
+//  - The audio restarts by itself after interruptions (also when iOS never says they ended),
+//    engine stops and media services resets, and when the app comes to the front.
+//  - The listening socket is rebuilt if iOS broke it while the app was suspended (LocalLink.m):
+//    before, the extension then couldn't reach the app until the app was restarted.
+//  ConnectionLog keeps a record of all this on the phone.
 
 import AVFoundation
 import DSPKit
 import Synchronization
+import UIKit
 import os
 
 /// Tells the local render block to stand aside (play silence, pull nothing) while AirPlay has
@@ -59,6 +77,36 @@ final class AudioIO: ObservableObject {
     /// "Play without Audiomaxxer" was tapped and the extension hasn't gone yet (up to ~0.3 s).
     @Published private(set) var releasing = false
 
+    // Audio
+    /// A call or another app took the audio; the engine starts again as soon as it can.
+    @Published private(set) var interrupted = false
+    /// Why the audio didn't start, while it doesn't (it is retried every few seconds).
+    @Published private(set) var audioProblem: String?
+    /// Restarting our session to get our output off the Audiomaxxer device (leaveLoop).
+    @Published private(set) var fixingLoop = false
+
+    // Choosing Audiomaxxer as the output (ConnectionTracker follows it; these mirror it for views)
+    typealias Connection = ConnectionTracker.Connection
+    typealias Failure = ConnectionTracker.Failure
+    private var tracker = ConnectionTracker()
+    @Published private(set) var connection: Connection = .notChosen
+    /// The last choice of Audiomaxxer didn't hold: iOS dropped it right after it was chosen.
+    @Published private(set) var failure: Failure?
+    /// The last extension process is still ending: choosing Audiomaxxer now would reach it and
+    /// fail. A tap on the status line waits for it (`queuePicker`).
+    @Published private(set) var coolingDown = false
+
+    /// The app's own output picker (over the status line) is open.
+    @Published private(set) var pickerPresented = false
+    private var pickerClosedAt: TimeInterval = -.infinity
+    /// Open the picker as soon as it can open: a tap during the cooldown, or the automatic retry.
+    @Published private(set) var pickerQueued = false
+    private var pickerQueuedAt: TimeInterval = 0
+    /// The picker over the status line, while it is mounted (SystemRoutePicker).
+    weak var pickerView: FilledRoutePickerView?
+
+    private var eventBuffer = [MDPLinkEvent](repeating: MDPLinkEvent(), count: 64)
+
     // AirPlay
     struct AirPlayTarget: Equatable {
         let id: String
@@ -80,14 +128,22 @@ final class AudioIO: ObservableObject {
     private var extensionGoneSince: TimeInterval?
     private var messageTask: Task<Void, Never>?
 
-    private var interrupted = false
     private var lastStartAttempt: TimeInterval = 0
     private var observers: [NSObjectProtocol] = []
     private var volumeKVO: NSKeyValueObservation?
 
+    private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
+
     private init() {
-        if !MDPLinkReceiver.shared.start() { status = "Cannot open the local listening socket" }
+        ConnectionLog.add("app started")
+        if !MDPLinkReceiver.shared.start() {
+            ConnectionLog.add("listening socket can't be opened yet; retrying")
+        }
         observeSession()
+        #if DEBUG
+        // To try the picker on a device: `devicectl device process launch … -- -openRoutePicker`.
+        if ProcessInfo.processInfo.arguments.contains("-openRoutePicker") { queuePicker("launch argument") }
+        #endif
     }
 
     // MARK: - Session events
@@ -95,18 +151,48 @@ final class AudioIO: ObservableObject {
     private func observeSession() {
         let nc = NotificationCenter.default
         observers.append(nc.addObserver(forName: AVAudioSession.routeChangeNotification,
-                                        object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.routeChanged() }
+                                        object: nil, queue: .main) { [weak self] note in
+            let reason = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt ?? 0
+            Task { @MainActor in self?.routeChanged(reason: reason) }
         })
+        // Deprecated in iOS 27 for the two notifications below, but still sent; both are handled
+        // and the handling doesn't mind doubles.
         observers.append(nc.addObserver(forName: AVAudioSession.interruptionNotification,
                                         object: nil, queue: .main) { [weak self] note in
             // No default: rawValue 0 is .began.
             guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt else { return }
             Task { @MainActor in self?.handleInterruption(raw: raw) }
         })
+        observers.append(nc.addObserver(forName: AVAudioSession.didBecomeInactiveNotification,
+                                        object: nil, queue: .main) { [weak self] note in
+            let ctx = note.userInfo?[AVAudioSession.deactivationContextKey] as? AVAudioSession.DeactivationContext
+            let bySystem = ctx?.source == .system
+            let byOtherApp = ctx?.interruptionContext != nil
+            Task { @MainActor in self?.sessionDeactivated(bySystem: bySystem, byOtherApp: byOtherApp) }
+        })
+        observers.append(nc.addObserver(forName: AVAudioSession.resumptionRecommendationNotification,
+                                        object: nil, queue: .main) { [weak self] note in
+            let ctx = note.userInfo?[AVAudioSession.resumptionContextKey] as? AVAudioSession.ResumptionContext
+            let resume = ctx?.recommendation == .shouldResume
+            Task { @MainActor in self?.resumptionRecommended(resume) }
+        })
         observers.append(nc.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification,
                                         object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.handleMediaServicesReset() }
+        })
+        // The engine stops itself when the hardware's format changes under it.
+        observers.append(nc.addObserver(forName: .AVAudioEngineConfigurationChange,
+                                        object: nil, queue: .main) { [weak self] note in
+            let engine = (note.object as? AVAudioEngine).map { ObjectIdentifier($0) }
+            Task { @MainActor in self?.engineConfigurationChanged(engine) }
+        })
+        observers.append(nc.addObserver(forName: UIApplication.didBecomeActiveNotification,
+                                        object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.appBecameActive() }
+        })
+        observers.append(nc.addObserver(forName: UIApplication.didEnterBackgroundNotification,
+                                        object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.appEnteredBackground() }
         })
         volumeKVO = AVAudioSession.sharedInstance().observe(\.outputVolume, options: [.initial, .new]) { _, change in
             let v = change.newValue ?? 0
@@ -121,28 +207,78 @@ final class AudioIO: ObservableObject {
         guard let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
         switch type {
         case .began:
-            interrupted = true
-            stopEngine()
-            status = "Interrupted (call or another app took audio)"
+            ConnectionLog.add("audio interrupted")
+            interruptionBegan()
         case .ended:
-            interrupted = false
+            ConnectionLog.add("interruption ended")
             start()
         @unknown default:
-            interrupted = false
+            break
         }
+    }
+
+    private func interruptionBegan() {
+        if !interrupted { interrupted = true }
+        stopEngine()
+        status = "Interrupted (call or another app took audio)"
+    }
+
+    /// iOS 27: the session went inactive. By the system with an interruption context: a call,
+    /// Siri, an alarm… Only marked here (retries slow down, the status says so); the engine is
+    /// stopped by the interruption notification above, so a deactivation that leaves it running
+    /// doesn't silence it. Our own setActive(false) (leaveLoop) comes here too.
+    private func sessionDeactivated(bySystem: Bool, byOtherApp: Bool) {
+        ConnectionLog.add("session deactivated by \(bySystem ? "the system" : "the app")\(byOtherApp ? " (interruption)" : "")")
+        if bySystem && byOtherApp && !interrupted { interrupted = true }
+    }
+
+    /// iOS 27: the interruption is over. Audiomaxxer resumes either way: it mixes with others
+    /// and has to keep running for the extension.
+    private func resumptionRecommended(_ resume: Bool) {
+        ConnectionLog.add("resumption recommended: \(resume ? "resume" : "don't resume")")
+        if !(running && avEngine.isRunning) { start() }
     }
 
     private func handleMediaServicesReset() {
         log.notice("media services were reset")
+        ConnectionLog.add("media services were reset")
         stopEngine()
         avEngine = AVAudioEngine()
         interrupted = false
         lastStartAttempt = 0
+        MDPLinkReceiver.shared.checkListener()
         start()
     }
 
-    private func routeChanged() {
+    private func engineConfigurationChanged(_ engine: ObjectIdentifier?) {
+        guard engine == nil || engine == ObjectIdentifier(avEngine) else { return }
+        ConnectionLog.add("engine configuration changed, engine running=\(avEngine.isRunning)")
+        // Restart now rather than at the next check (up to 2 s of silence).
+        if running && !avEngine.isRunning && now - lastStartAttempt > 0.5 { start() }
+    }
+
+    private func appBecameActive() {
+        // iOS makes the app inactive while its output picker is open: active again, it's closed
+        // (in case the picker's delegate didn't say so, e.g. it was taken off screen meanwhile).
+        if pickerPresented { pickerDidDismiss() }
+        // A suspended app's sockets are broken (LocalLink.m): check now, don't wait for the probe.
+        MDPLinkReceiver.shared.checkListener()
+        if !(running && avEngine.isRunning) {
+            ConnectionLog.add("back in front with the audio stopped: starting it")
+            start()
+        }
+        if loopback && !fixingLoop { leaveLoop() }
+    }
+
+    private func appEnteredBackground() {
+        // Don't pop the picker up later, out of the blue.
+        if pickerQueued { pickerQueued = false }
+        if failure?.retrying == true { stopRetrying() }
+    }
+
+    private func routeChanged(reason: UInt) {
         refreshRoute()
+        ConnectionLog.add("route changed (reason \(reason)): \(localRouteName)")
         // A new output may run at another rate (USB DAC at 44.1/96 kHz…): rebuild the engine.
         let sr = AVAudioSession.sharedInstance().sampleRate
         if running, sr > 0, let d = dsp, abs(d.outputRate - sr) > 1 {
@@ -154,14 +290,16 @@ final class AudioIO: ObservableObject {
     // MARK: - Start / stop
 
     /// Runs continuously (silence while nothing is routed to us) so the app, and with it the
-    /// listening socket, stays alive in the background.
-    func start() {
-        lastStartAttempt = ProcessInfo.processInfo.systemUptime
+    /// listening socket, stays alive in the background. NO if it couldn't start (it is retried).
+    @discardableResult
+    func start() -> Bool {
+        lastStartAttempt = now
         stopEngine()
 
+        // Opens the listening socket if it isn't open. If it can't now, it keeps trying by itself
+        // and the audio starts anyway: that keeps the app running so it can.
         if !MDPLinkReceiver.shared.listening, !MDPLinkReceiver.shared.start() {
-            status = "Cannot open the local listening socket"
-            return
+            log.error("listening socket can't be opened now")
         }
 
         let session = AVAudioSession.sharedInstance()
@@ -172,16 +310,12 @@ final class AudioIO: ObservableObject {
             try session.setPreferredIOBufferDuration(0.005)
             try session.setActive(true)
         } catch {
-            let ns = error as NSError
-            status = "Audio session failed: \(ns.domain) \(ns.code)"
-            log.error("session failed \(ns.domain, privacy: .public) \(ns.code)")
-            return
+            return startFailed("Audio session failed", error)
         }
 
         let sr = session.sampleRate > 0 ? session.sampleRate : 48000
         guard let d = DSPEngine(inputRate: 48000, outputRate: sr) else {
-            status = "Could not create the DSP engine"
-            return
+            return startFailed("Could not create the DSP engine", nil)
         }
         d.setSource(pull: MDPLinkPull, available: MDPLinkAvailable, discard: MDPLinkDiscard)
         d.setMuted(loopback)
@@ -214,15 +348,29 @@ final class AudioIO: ObservableObject {
         do {
             try avEngine.start()
         } catch {
-            let ns = error as NSError
-            status = "Audio engine failed: \(ns.domain) \(ns.code)"
-            return
+            return startFailed("Audio engine failed", error)
         }
         running = true
         sampleRate = sr
         status = "Ready"
+        if interrupted { interrupted = false }
+        if audioProblem != nil { audioProblem = nil }
         refreshRoute()
         log.notice("started sr=\(sr) route=\(self.routeName, privacy: .public)")
+        ConnectionLog.add("audio started, \(Int(sr)) Hz, \(routeName)")
+        return true
+    }
+
+    private func startFailed(_ what: String, _ error: Error?) -> Bool {
+        let ns = error as NSError?
+        status = ns.map { "\(what): \($0.domain) \($0.code)" } ?? what
+        log.error("\(self.status, privacy: .public)")
+        // Logged once per problem, not at every retry.
+        if audioProblem != what {
+            audioProblem = what
+            ConnectionLog.add("audio didn't start: \(status)")
+        }
+        return false
     }
 
     private func stopEngine() {
@@ -239,17 +387,19 @@ final class AudioIO: ObservableObject {
     // MARK: - Periodic check (called by the model ~10×/s)
 
     func tick() {
+        let now = self.now
         let link = MDPLinkReceiver.shared
+        drainLinkEvents()
         if listening != link.listening { listening = link.listening }
         if extensionConnected != link.hasPeer {
             extensionConnected = link.hasPeer
             if !link.hasPeer { releasing = false }
             log.notice("extension \(link.hasPeer ? "connected" : "disconnected", privacy: .public)")
         }
+        updateConnection(now: now)
         // Audiomaxxer no longer the output: let the receiver go after a moment, or it stays on
         // its AirPlay input playing silence.
         if airPlay != nil {
-            let now = ProcessInfo.processInfo.systemUptime
             if link.hasPeer {
                 extensionGoneSince = nil
             } else if let t = extensionGoneSince {
@@ -258,10 +408,15 @@ final class AudioIO: ObservableObject {
                 extensionGoneSince = now
             }
         }
+        // The engine stopped (an interruption, a configuration change, a failed start): start it
+        // again. During an interruption only every 5 s: iOS may never say it ended.
         let alive = running && avEngine.isRunning
-        if !alive && !interrupted && ProcessInfo.processInfo.systemUptime - lastStartAttempt > 2 {
+        if alive {
+            if interrupted { interrupted = false }
+        } else if now - lastStartAttempt > (interrupted ? 5 : 2) {
             start()
         }
+        openQueuedPicker(now: now)
     }
 
     private func refreshRoute() {
@@ -279,8 +434,91 @@ final class AudioIO: ObservableObject {
             loopback = loop
             dsp?.setMuted(loop)
             log.notice("loopback \(loop) route=\(name, privacy: .public)")
+            ConnectionLog.add(loop ? "our own output went onto Audiomaxxer (muted)" : "our own output is off Audiomaxxer")
             if loop { leaveLoop() }
         }
+    }
+
+    // MARK: - The extension's reports (ConnectionTracker decides; this applies it)
+
+    private var trackerContext: ConnectionTracker.Context {
+        ConnectionTracker.Context(pickerPresented: pickerPresented, pickerClosedAt: pickerClosedAt,
+                                  inBackground: UIApplication.shared.applicationState == .background)
+    }
+
+    private func drainLinkEvents() {
+        let n = eventBuffer.withUnsafeMutableBufferPointer { buf in
+            MDPLinkReceiver.shared.drainEvents(buf.baseAddress!, max: buf.count)
+        }
+        for i in 0..<n { apply(tracker.handle(eventBuffer[i], trackerContext)) }
+    }
+
+    private func apply(_ effects: [ConnectionTracker.Effect]) {
+        for e in effects {
+            switch e {
+            case .log(let line): ConnectionLog.add(line)
+            case .retry: queuePicker("automatic retry")
+            }
+        }
+    }
+
+    private func updateConnection(now: TimeInterval) {
+        apply(tracker.update(now: now, hasPeer: MDPLinkReceiver.shared.hasPeer))
+        publishTracker(now: now)
+    }
+
+    private func publishTracker(now: TimeInterval) {
+        if connection != tracker.connection { connection = tracker.connection }
+        if failure != tracker.failure { failure = tracker.failure }
+        let cooling = tracker.coolingDown(at: now)
+        if coolingDown != cooling {
+            coolingDown = cooling
+            if !cooling { ConnectionLog.add("ready for the next choice") }
+        }
+    }
+
+    private func stopRetrying() {
+        tracker.stopRetrying()
+        publishTracker(now: now)
+    }
+
+    // MARK: - The app's output picker
+
+    /// Opens the picker over the status line as soon as it can: at the next check if it is up,
+    /// else once the last extension process has ended.
+    func queuePicker(_ why: String) {
+        pickerQueued = true
+        pickerQueuedAt = now
+        ConnectionLog.add("picker requested (\(why))")
+    }
+
+    func pickerWillPresent() {
+        if !pickerPresented { pickerPresented = true }
+        if pickerQueued { pickerQueued = false }
+        ConnectionLog.add("picker opened")
+    }
+
+    func pickerDidDismiss() {
+        guard pickerPresented else { return }
+        pickerPresented = false
+        pickerClosedAt = now
+        ConnectionLog.add("picker closed")
+    }
+
+    private func openQueuedPicker(now: TimeInterval) {
+        guard pickerQueued else { return }
+        if now - pickerQueuedAt > 15 {
+            pickerQueued = false
+            if failure?.retrying == true { stopRetrying() }
+            ConnectionLog.add("picker request dropped: it couldn't open in time")
+            return
+        }
+        guard running, !loopback, !extensionConnected, !coolingDown, !pickerPresented,
+              UIApplication.shared.applicationState == .active,
+              let p = pickerView, p.window != nil else { return }
+        pickerQueued = false
+        if failure?.retrying == true { stopRetrying() }
+        ConnectionLog.add("opening the picker: \(p.present())")
     }
 
     // MARK: - Release
@@ -291,7 +529,9 @@ final class AudioIO: ObservableObject {
         stopAirPlay()
         let sent = MDPLinkReceiver.shared.sendRelease()
         log.notice("release requested, sent=\(sent)")
+        ConnectionLog.add("release requested (sent: \(sent))")
         guard sent else { return }
+        tracker.released()
         releasing = true
         // The extension normally goes within 0.3 s; don't leave "Switching…" up if it doesn't.
         Task { @MainActor [weak self] in
@@ -419,24 +659,25 @@ final class AudioIO: ObservableObject {
 
     // MARK: - Leaving the loop
 
-    private var leavingLoop = false
-
     /// Our output was dragged onto the Audiomaxxer device (the in-app route picker links the
     /// session to the shared output). Once the picker is off screen, restarting the session may
-    /// put our output back on the local route: try a few times.
+    /// put our output back on the local route: try a few times. Not more: churning the session
+    /// can break Audiomaxxer's own session (EffectDeck's RouteEscape.swift stops at 3 too).
+    /// Tried again when the app comes back to the front.
     private func leaveLoop() {
-        guard !leavingLoop else { return }
-        leavingLoop = true
+        guard !fixingLoop else { return }
+        fixingLoop = true
         Task { @MainActor [weak self] in
             for attempt in 1...3 {
                 try? await Task.sleep(for: .seconds(1))
                 guard let self else { return }
                 guard self.loopback else {
                     self.log.notice("loop left after \(attempt - 1) restart(s), route=\(self.routeName, privacy: .public)")
-                    self.leavingLoop = false
+                    self.fixingLoop = false
                     return
                 }
                 self.log.notice("routed into ourselves, restarting the session (try \(attempt))")
+                ConnectionLog.add("restarting the session to get our output off Audiomaxxer (try \(attempt))")
                 self.stopEngine()
                 do { try AVAudioSession.sharedInstance().setActive(false) } catch {
                     self.log.error("deactivate failed \((error as NSError).code)")
@@ -444,8 +685,11 @@ final class AudioIO: ObservableObject {
                 self.start()
             }
             guard let self else { return }
-            if self.loopback { self.log.error("still routed into ourselves after 3 restarts") }
-            self.leavingLoop = false
+            if self.loopback {
+                self.log.error("still routed into ourselves after 3 restarts")
+                ConnectionLog.add("our output is still on Audiomaxxer after 3 restarts")
+            }
+            self.fixingLoop = false
         }
     }
 }

@@ -521,10 +521,13 @@ struct StatusLine: View {
 
     /// Not chosen yet: the status line opens iOS's output picker (see RoutePicker). Not while our
     /// own output is dragged onto Audiomaxxer (`loopback`), so the session restart can free it.
+    /// Not while the last extension process is ending (`coolingDown`): a choice then reaches it
+    /// and fails, so a tap waits for it instead (`AudioIO.queuePicker`). An open picker stays.
     private var pickerShown: Bool {
         // Not `== .active`: the app goes inactive while iOS opens its picker, and taking the
         // picker away then cancels it (the tap only flickered).
         scenePhase != .background && io.running && !io.loopback && !io.extensionConnected && !Self.demo
+            && (!io.coolingDown || io.pickerPresented)
     }
 
     var body: some View {
@@ -541,7 +544,7 @@ struct StatusLine: View {
                         .accessibilityHint("AirPlay, or play without Audiomaxxer")
                 }
         } else {
-            Button { showSetup() } label: { label(icon: nil, alert: pickerShown) }
+            Button(action: tapped) { label(icon: nil, alert: pickerShown) }
                 .buttonStyle(.plain)
                 .disabled(receiving)
                 .overlay {
@@ -551,35 +554,81 @@ struct StatusLine: View {
         }
     }
 
+    /// The picker isn't over the status line. While the last extension is ending, the tap opens
+    /// it as soon as that's done; otherwise it shows how to choose the output.
+    private func tapped() {
+        if io.coolingDown && io.running && !io.loopback && !Self.demo {
+            io.queuePicker("tap while the last extension was ending")
+        } else {
+            showSetup()
+        }
+    }
+
     private func label(icon: String?, alert: Bool = false) -> some View {
-        HStack(spacing: 6) {
-            Circle().fill(color).frame(width: 7, height: 7)
-                .shadow(color: color.opacity(0.8), radius: receiving ? 3 : 0)
-            Text(text).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        let s = shown
+        return HStack(spacing: 6) {
+            // Same footprint either way, so the text doesn't jump.
+            ZStack {
+                if s.busy {
+                    ProgressView().controlSize(.small).tint(s.color).scaleEffect(0.7)
+                } else {
+                    Circle().fill(s.color).frame(width: 7, height: 7)
+                        .shadow(color: s.color.opacity(0.8), radius: receiving ? 3 : 0)
+                }
+            }
+            .frame(width: 14, height: 14)
+            Text(s.text).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             if let icon {
                 Image(systemName: icon).font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
             }
-            if alert { AlertBadge() }
+            if alert && s.alert { AlertBadge() }
         }
         .contentShape(Rectangle())
+        .animation(.snappy(duration: 0.2), value: s.busy)
     }
 
-    private var color: Color {
-        if !io.running && !Self.demo { return .red }
-        if receiving { return .green }
-        return io.extensionConnected ? .yellow : .gray
+    /// What the status line says. `busy`: a spinner instead of the dot (the app is working on it).
+    /// `alert`: the "!" badge, while a tap opens the picker.
+    private struct Shown {
+        var text: String
+        var color: Color
+        var busy = false
+        var alert = false
     }
 
-    private var text: String {
-        if Self.demo { return "Processing · iPhone Speaker" }
-        if !io.running { return io.status }
-        if io.releasing && io.extensionConnected { return "Switching to \(io.routeName)…" }
-        if let m = io.airPlayMessage { return m }
-        if let a = io.airPlay, !a.connected { return "Connecting to \(a.name)…" }
-        if let v = io.volumeMessage { return "\(io.routeName) · \(v)" }
-        if receiving { return "Processing · \(io.routeName)" }
-        if io.extensionConnected { return "Waiting for audio · \(io.routeName)" }
-        return "Currently not selected as output"
+    private var shown: Shown {
+        if Self.demo { return Shown(text: "Processing · iPhone Speaker", color: .green) }
+        if !io.running {
+            // It is retried every few seconds (AudioIO.tick).
+            if io.interrupted { return Shown(text: "Interrupted · Resuming…", color: .orange, busy: true) }
+            if let p = io.audioProblem { return Shown(text: "\(p) · Retrying…", color: .red, busy: true) }
+            return Shown(text: "Starting audio…", color: .gray, busy: true)
+        }
+        let color: Color = receiving ? .green : io.extensionConnected ? .yellow : .gray
+        if io.fixingLoop { return Shown(text: "Fixing the output…", color: .orange, busy: true) }
+        if io.releasing && io.extensionConnected {
+            return Shown(text: "Switching to \(io.routeName)…", color: color, busy: true)
+        }
+        if let m = io.airPlayMessage { return Shown(text: m, color: color) }
+        if let a = io.airPlay, !a.connected {
+            return Shown(text: "Connecting to \(a.name)…", color: color, busy: true)
+        }
+        if let v = io.volumeMessage { return Shown(text: "\(io.routeName) · \(v)", color: color) }
+        switch io.connection {
+        case .connecting: return Shown(text: "Connecting…", color: .yellow, busy: true)
+        case .reconnecting: return Shown(text: "Reconnecting…", color: .yellow, busy: true)
+        case .chosen, .notChosen: break
+        }
+        if receiving { return Shown(text: "Processing · \(io.routeName)", color: .green) }
+        if io.extensionConnected { return Shown(text: "Waiting for audio · \(io.routeName)", color: .yellow) }
+        if let f = io.failure {
+            return f.retrying || io.pickerQueued
+                ? Shown(text: "Didn't connect · Trying again…", color: .orange, busy: true)
+                : Shown(text: "Didn't connect · Tap to try again", color: .orange, alert: true)
+        }
+        if io.coolingDown || io.pickerQueued { return Shown(text: "One moment…", color: .gray, busy: true) }
+        if !io.listening { return Shown(text: "Getting ready…", color: .gray, busy: true) }
+        return Shown(text: "Currently not selected as output", color: .gray, alert: true)
     }
 }
 

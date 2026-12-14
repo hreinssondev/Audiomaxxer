@@ -17,8 +17,10 @@
 #import <math.h>
 #import <string.h>
 #import <os/log.h>
+#import <os/lock.h>
 #import <stdatomic.h>
 #import <notify.h>
+#import <time.h>
 
 static os_log_t MDPLinkLog(void) {
     static os_log_t l;
@@ -50,6 +52,24 @@ static os_log_t MDPLinkLog(void) {
 // chooses "Play without Audiomaxxer"; the extension then ends its session.
 static const char MDP_LINK_RELEASE[4] = {'A', 'M', 'X', 'R'};
 
+// Audiomaxxer: the extension's status (LocalLink.h, MDPLinkState). Same 12-byte header as an
+// audio chunk, with its own magic; `count` is the payload's size in bytes. A receiver that
+// doesn't know it skips it byte by byte like any damaged chunk, so audio is never mistaken for it.
+#define MDP_LINK_STATUS_MAGIC 0x5354534131303031ull
+typedef struct {
+    uint32_t state;
+    uint32_t flags;
+    uint32_t pid;
+    uint32_t graceMs;
+    uint64_t ioFrames;
+} MDPLinkStatusWire;
+_Static_assert(sizeof(MDPLinkStatusWire) == 24, "the status travels as 24 bytes");
+#define MDP_LINK_STATUS_BYTES (MDP_LINK_HDR_BYTES + sizeof(MDPLinkStatusWire))
+#define MDP_LINK_HEARTBEAT_NS (500ull * NSEC_PER_MSEC)
+
+/// Same clock as ProcessInfo.systemUptime (mach_absolute_time), in ns.
+static inline uint64_t MDPNowNs(void) { return clock_gettime_nsec_np(CLOCK_UPTIME_RAW); }
+
 // ---- 送り手 ----
 
 #define SEND_RING_SAMPLES (48000 * 2 * 2)   // 2 秒
@@ -67,6 +87,13 @@ static const char MDP_LINK_RELEASE[4] = {'A', 'M', 'X', 'R'};
     size_t _txLen;
     size_t _txOff;
     uint32_t _txSamples;
+    // Audiomaxxer: the status to report, packed so it is read whole:
+    // state (bits 0-7) | flags (8-15) | graceMs (32-63). Written from any thread.
+    _Atomic uint64_t _status;
+    // Send the status at the next chance (it changed, or the connection is new).
+    _Atomic int _statusDue;
+    // When the last status went out (_q).
+    uint64_t _lastStatusNs;
 }
 
 + (MDPLinkSender *)shared {
@@ -92,12 +119,17 @@ static const char MDP_LINK_RELEASE[4] = {'A', 'M', 'X', 'R'};
 - (void)start {
     if (_running) return;
     _running = YES;
-    _r = atomic_load(&_w);
-    _txLen = _txOff = 0;
-    _txSamples = 0;
-    // 毎回 0 から数える。累計のままだと、今回何も送っていなくても
-    // 「送信=188万」のように見えて、ログで判断を誤る。
-    _sentFrames = 0;
+    // Audiomaxxer: on _q, after a -stop's close that may still be queued (a process chosen again
+    // while it ends starts the sender again right after stopping it). The timer's first pump
+    // is queued after this.
+    dispatch_async(_q, ^{
+        self->_r = atomic_load(&self->_w);
+        self->_txLen = self->_txOff = 0;
+        self->_txSamples = 0;
+        // 毎回 0 から数える。累計のままだと、今回何も送っていなくても
+        // 「送信=188万」のように見えて、ログで判断を誤る。
+        self->_sentFrames = 0;
+    });
     _timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, _q);
     // 10ms ごとに溜まったぶんを送る。接続が無ければ張り直す。
     dispatch_source_set_timer(_timer, DISPATCH_TIME_NOW, 10 * NSEC_PER_MSEC, 2 * NSEC_PER_MSEC);
@@ -111,11 +143,62 @@ static const char MDP_LINK_RELEASE[4] = {'A', 'M', 'X', 'R'};
     _running = NO;
     if (_timer) { dispatch_source_cancel(_timer); _timer = nil; }
     dispatch_async(_q, ^{
-        if (self->_fd >= 0) { close(self->_fd); self->_fd = -1; }
+        // Audiomaxxer: a state the app hasn't heard yet is worth a connection (the extension
+        // quits right after setting it, maybe before the link was ever up). Connecting to
+        // 127.0.0.1 succeeds or is refused at once.
+        if (self->_fd < 0 && atomic_load_explicit(&self->_statusDue, memory_order_acquire)) {
+            [self ensureConnected];
+        }
+        if (self->_fd >= 0) {
+            // Audiomaxxer: tell the app the latest state (Deactivated, with the grace) before
+            // closing, if it can go at once. The chunk in flight goes first, so the status starts
+            // on a header boundary; if even that can't finish, the close alone has to do.
+            if ([self flushPending] && self->_fd >= 0) {
+                atomic_store_explicit(&self->_statusDue, 1, memory_order_release);
+                [self sendStatusIfDue];
+            }
+            if (self->_fd >= 0) { close(self->_fd); self->_fd = -1; }
+        }
         self->_txLen = self->_txOff = 0;
         self->_txSamples = 0;
     });
     os_log(MDPLinkLog(), "sender 停止 sent=%llu", (unsigned long long)_sentFrames);
+}
+
+- (void)setState:(MDPLinkState)state flags:(uint32_t)flags graceMs:(uint32_t)graceMs {
+    uint64_t packed = ((uint64_t)state & 0xff) | (((uint64_t)flags & 0xff) << 8)
+                    | ((uint64_t)graceMs << 32);
+    atomic_store_explicit(&_status, packed, memory_order_release);
+    atomic_store_explicit(&_statusDue, 1, memory_order_release);
+    os_log_error(MDPLinkLog(), "state %u flags=%u grace=%u", (unsigned)state, flags, graceMs);
+}
+
+/// Audiomaxxer: puts the status into _txBuf and sends it, when it changed or the heartbeat is
+/// due. Only call with no chunk in flight (after -flushPending returned YES). NO if it stopped
+/// part way (the rest goes out with the next -flushPending, like an audio chunk).
+- (BOOL)sendStatusIfDue {
+    uint64_t now = MDPNowNs();
+    int due = atomic_exchange_explicit(&_statusDue, 0, memory_order_acq_rel);
+    if (!due && now - _lastStatusNs < MDP_LINK_HEARTBEAT_NS) return YES;
+    uint64_t packed = atomic_load_explicit(&_status, memory_order_acquire);
+    uint64_t (^io)(void) = _ioFrames;
+    MDPLinkStatusWire s = {
+        .state = (uint32_t)(packed & 0xff),
+        .flags = (uint32_t)((packed >> 8) & 0xff),
+        .pid = (uint32_t)getpid(),
+        .graceMs = (uint32_t)(packed >> 32),
+        .ioFrames = io ? io() : 0,
+    };
+    uint64_t magic = MDP_LINK_STATUS_MAGIC;
+    uint32_t count = (uint32_t)sizeof(s);
+    memcpy(_txBuf, &magic, sizeof(magic));
+    memcpy(_txBuf + 8, &count, sizeof(count));
+    memcpy(_txBuf + MDP_LINK_HDR_BYTES, &s, sizeof(s));
+    _txLen = MDP_LINK_STATUS_BYTES;
+    _txOff = 0;
+    _txSamples = 0;
+    _lastStatusNs = now;
+    return [self flushPending];
 }
 
 - (void)pushInterleaved:(const float *)samples frames:(uint32_t)frames channels:(uint32_t)channels {
@@ -163,6 +246,8 @@ static const char MDP_LINK_RELEASE[4] = {'A', 'M', 'X', 'R'};
     // ヘッダにならない。持ち越しはここで捨てる。
     _txLen = _txOff = 0;
     _txSamples = 0;
+    // Audiomaxxer: a new connection (maybe a new app process) learns the state first.
+    atomic_store_explicit(&_statusDue, 1, memory_order_release);
     os_log_error(MDPLinkLog(), "MDP connect 成功 port=%d", MDP_LINK_PORT);
 }
 
@@ -219,6 +304,7 @@ static const char MDP_LINK_RELEASE[4] = {'A', 'M', 'X', 'R'};
     if (![self readControl]) return;
 
     if (![self flushPending]) return;   // 前回の残りが先
+    if (![self sendStatusIfDue]) return;   // Audiomaxxer: the state, between two chunks
 
     uint64_t w = atomic_load_explicit(&_w, memory_order_acquire);
     uint64_t r = _r;
@@ -260,6 +346,23 @@ static const char MDP_LINK_RELEASE[4] = {'A', 'M', 'X', 'R'};
 #define RECV_RING_SAMPLES (48000 * 2 * 2)
 #define RX_BUF_BYTES      65536     // 1 チャンク（最大 16396 バイト）より十分大きく取る
 
+// Audiomaxxer: keeping the listening socket alive.
+//
+// When iOS suspends the app (its audio stopped: an interruption, an engine that didn't come
+// back…) it makes the app's sockets "defunct". A defunct listening socket answers the
+// extension's connect with RST (errno 61, over and over) but gives no sign here: a non-blocking
+// accept on it returns EWOULDBLOCK, as if nobody had called (XNU checks the queue before
+// so_error; EffectDeck's LocalLink.m found the same). Before this the app then never heard from
+// the extension again: Audiomaxxer could be chosen but stayed silent until the app was
+// restarted. A defunct socket leaves EBADF in SO_ERROR, so it is checked: every second while
+// nobody is connected, when the connection ends (iOS breaks both at once) and when the app
+// comes back to the foreground (-checkListener). A broken one is closed and opened again.
+#define RX_PROBE_NS     (1ull * NSEC_PER_SEC)
+// Retry opening it this often while that fails.
+#define RX_RELISTEN_NS  (1ull * NSEC_PER_SEC)
+// Events kept for the app between two -drainEvents: (it drains them 10 times a second).
+#define RX_EVENTS       64
+
 @implementation MDPLinkReceiver {
     int _listenFd;
     int _peerFd;
@@ -272,6 +375,17 @@ static const char MDP_LINK_RELEASE[4] = {'A', 'M', 'X', 'R'};
     uint8_t *_rxBuf;
     size_t _rxLen;
     uint64_t _badSamples;
+    // Audiomaxxer: the listening socket's health (all on _q).
+    BOOL _wantListening;
+    uint64_t _lastProbeNs;
+    uint64_t _nextListenNs;
+    uint64_t _listenBuiltNs;
+    uint32_t _relistenDelayS;
+    // Audiomaxxer: what happened, for the app (under _evLock).
+    os_unfair_lock _evLock;
+    MDPLinkEvent _events[RX_EVENTS];
+    uint32_t _evStart;
+    uint32_t _evCount;
 }
 
 + (MDPLinkReceiver *)shared {
@@ -288,6 +402,7 @@ static const char MDP_LINK_RELEASE[4] = {'A', 'M', 'X', 'R'};
         _q = dispatch_queue_create("com.hreinsson.SoundMaXXer.link.recv", DISPATCH_QUEUE_SERIAL);
         _ring = calloc(RECV_RING_SAMPLES, sizeof(float));
         _rxBuf = calloc(1, RX_BUF_BYTES);
+        _evLock = OS_UNFAIR_LOCK_INIT;
     }
     return self;
 }
@@ -306,11 +421,42 @@ static const char MDP_LINK_RELEASE[4] = {'A', 'M', 'X', 'R'};
     return (uint32_t)(samples / 2);
 }
 
+// Audiomaxxer: everything that touches the sockets runs on _q (start and the app's calls hop
+// onto it), so the listening socket can be rebuilt there without racing the main thread.
 - (BOOL)start {
+    __block BOOL ok = NO;
+    dispatch_sync(_q, ^{
+        self->_wantListening = YES;
+        ok = [self openListener];
+        if (!self->_timer) {
+            self->_timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, self->_q);
+            dispatch_source_set_timer(self->_timer, DISPATCH_TIME_NOW, 5 * NSEC_PER_MSEC, 1 * NSEC_PER_MSEC);
+            __weak typeof(self) weak = self;
+            dispatch_source_set_event_handler(self->_timer, ^{ [weak pump]; });
+            dispatch_resume(self->_timer);
+        }
+    });
+    return ok;
+}
+
+- (void)stop {
+    dispatch_async(_q, ^{
+        self->_wantListening = NO;
+        if (self->_timer) { dispatch_source_cancel(self->_timer); self->_timer = nil; }
+        if (self->_peerFd >= 0) { close(self->_peerFd); self->_peerFd = -1; }
+        if (self->_listenFd >= 0) { close(self->_listenFd); self->_listenFd = -1; }
+        self->_rxLen = 0;
+    });
+}
+
+/// Opens the listening socket if it isn't open. _q only.
+- (BOOL)openListener {
     if (_listenFd >= 0) return YES;
+    uint64_t now = MDPNowNs();
     int fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) {
         os_log_error(MDPLinkLog(), "receiver socket 失敗 errno=%d", errno);
+        _nextListenNs = now + RX_RELISTEN_NS;
         return NO;
     }
     int one = 1;
@@ -325,34 +471,106 @@ static const char MDP_LINK_RELEASE[4] = {'A', 'M', 'X', 'R'};
     if (bind(fd, (struct sockaddr *)&a, sizeof(a)) != 0) {
         os_log_error(MDPLinkLog(), "bind 失敗 errno=%d", errno);
         close(fd);
+        _nextListenNs = now + RX_RELISTEN_NS;
         return NO;
     }
     if (listen(fd, 1) != 0) {
         os_log_error(MDPLinkLog(), "listen 失敗 errno=%d", errno);
         close(fd);
+        _nextListenNs = now + RX_RELISTEN_NS;
         return NO;
     }
     int fl = fcntl(fd, F_GETFL, 0);
     fcntl(fd, F_SETFL, fl | O_NONBLOCK);
     _listenFd = fd;
     _rxLen = 0;
+    _lastProbeNs = now;
+    _listenBuiltNs = now;
     os_log_error(MDPLinkLog(), "MDP receiver 待ち受け開始 port=%d", MDP_LINK_PORT);
-
-    _timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, _q);
-    dispatch_source_set_timer(_timer, DISPATCH_TIME_NOW, 5 * NSEC_PER_MSEC, 1 * NSEC_PER_MSEC);
-    __weak typeof(self) weak = self;
-    dispatch_source_set_event_handler(_timer, ^{ [weak pump]; });
-    dispatch_resume(_timer);
     return YES;
 }
 
-- (void)stop {
-    if (_timer) { dispatch_source_cancel(_timer); _timer = nil; }
+/// Is the listening socket still usable? A defunct one keeps EBADF in SO_ERROR (see the note
+/// at RX_PROBE_NS); getsockopt failing counts as broken too. _q only.
+- (void)probeListener {
+    _lastProbeNs = MDPNowNs();
+    if (_listenFd < 0) return;
+    int e = 0;
+    socklen_t l = sizeof(e);
+    if (getsockopt(_listenFd, SOL_SOCKET, SO_ERROR, &e, &l) != 0) e = errno ? errno : EBADF;
+    if (e != 0) [self abandonListener:e];
+}
+
+/// Closes a broken listening socket and opens a new one (pump retries if that fails). One that
+/// lasted is replaced at once; one that breaks again within 10 s of being made (the same cause
+/// each time) waits longer each time, 1, 2, 4 … 30 s, instead of being rebuilt every second
+/// (EffectDeck's LocalLink.m does the same). _q only.
+- (void)abandonListener:(int)err {
+    uint64_t now = MDPNowNs();
+    if (now - _listenBuiltNs < 10ull * NSEC_PER_SEC) {
+        _relistenDelayS = _relistenDelayS == 0 ? 1 : MIN(_relistenDelayS * 2, 30u);
+    } else {
+        _relistenDelayS = 0;
+    }
+    os_log_error(MDPLinkLog(), "listening socket broken errno=%d, opening it again in %us",
+                 err, _relistenDelayS);
+    close(_listenFd);
+    _listenFd = -1;
+    BOOL ok = NO;
+    if (_relistenDelayS == 0) ok = [self openListener];
+    else _nextListenNs = now + (uint64_t)_relistenDelayS * NSEC_PER_SEC;
+    MDPLinkEvent ev = { .kind = MDPLinkEventListenerRebuilt, .state = ok ? 1 : 0, .error = err };
+    [self pushEvent:ev];
+}
+
+- (void)checkListener {
     dispatch_async(_q, ^{
-        if (self->_peerFd >= 0) { close(self->_peerFd); self->_peerFd = -1; }
-        if (self->_listenFd >= 0) { close(self->_listenFd); self->_listenFd = -1; }
-        self->_rxLen = 0;
+        if (self->_peerFd < 0) [self probeListener];
     });
+}
+
+/// Ends the extension's connection. _q only.
+- (void)closePeer:(int)err {
+    if (_peerFd < 0) return;
+    close(_peerFd);
+    _peerFd = -1;
+    _rxLen = 0;
+    MDPLinkEvent ev = { .kind = MDPLinkEventDisconnected, .error = err };
+    [self pushEvent:ev];
+    // iOS breaks the connection and the listening socket together when it suspends the app.
+    [self probeListener];
+}
+
+/// Keeps an event for the app; the oldest goes when 64 are waiting. _q only.
+- (void)pushEvent:(MDPLinkEvent)ev {
+    ev.uptime = (double)MDPNowNs() / 1e9;
+    os_unfair_lock_lock(&_evLock);
+    if (_evCount == RX_EVENTS) {
+        _evStart = (_evStart + 1) % RX_EVENTS;
+        _evCount--;
+    }
+    _events[(_evStart + _evCount) % RX_EVENTS] = ev;
+    _evCount++;
+    os_unfair_lock_unlock(&_evLock);
+}
+
+- (NSInteger)drainEvents:(MDPLinkEvent *)out max:(NSInteger)max {
+    os_unfair_lock_lock(&_evLock);
+    NSInteger n = MIN(max, (NSInteger)_evCount);
+    for (NSInteger i = 0; i < n; i++) out[i] = _events[(_evStart + (uint32_t)i) % RX_EVENTS];
+    _evStart = (_evStart + (uint32_t)n) % RX_EVENTS;
+    _evCount -= (uint32_t)n;
+    os_unfair_lock_unlock(&_evLock);
+    return n;
+}
+
+/// A status message from the extension. _q only.
+- (void)gotStatus:(const MDPLinkStatusWire *)s {
+    MDPLinkEvent ev = {
+        .kind = MDPLinkEventStatus, .state = s->state, .flags = s->flags, .pid = s->pid,
+        .graceMs = s->graceMs, .ioFrames = s->ioFrames,
+    };
+    [self pushEvent:ev];
 }
 
 - (BOOL)sendRelease {
@@ -403,6 +621,15 @@ static const char MDP_LINK_RELEASE[4] = {'A', 'M', 'X', 'R'};
         uint32_t count = 0;
         memcpy(&magic, _rxBuf + off, sizeof(magic));
         memcpy(&count, _rxBuf + off + 8, sizeof(count));
+        // Audiomaxxer: the extension's status (LocalLink.h).
+        if (magic == MDP_LINK_STATUS_MAGIC && count == sizeof(MDPLinkStatusWire)) {
+            if (_rxLen - off < MDP_LINK_STATUS_BYTES) break;   // the rest is still coming
+            MDPLinkStatusWire s;
+            memcpy(&s, _rxBuf + off + MDP_LINK_HDR_BYTES, sizeof(s));
+            [self gotStatus:&s];
+            off += MDP_LINK_STATUS_BYTES;
+            continue;
+        }
         // 送り側が必ず偶数サンプルで切るので、奇数はずれている証拠として弾く。
         if (magic != MDP_LINK_MAGIC || count == 0 || (count & 1u) || count > MDP_LINK_MAX_SAMPLES) {
             off += 1;       // 1 バイトずつずらして次のマジックを探す
@@ -428,8 +655,19 @@ static const char MDP_LINK_RELEASE[4] = {'A', 'M', 'X', 'R'};
 }
 
 - (void)pump {
-    if (_listenFd < 0) return;
+    uint64_t now = MDPNowNs();
+    // Audiomaxxer: a listening socket that couldn't be opened again is retried here.
+    if (_listenFd < 0 && _wantListening && now >= _nextListenNs && [self openListener]) {
+        MDPLinkEvent ev = { .kind = MDPLinkEventListenerRebuilt, .state = 1 };
+        [self pushEvent:ev];
+    }
     if (_peerFd < 0) {
+        if (_listenFd < 0) return;
+        // Audiomaxxer: nobody connected: is the listening socket still alive? (RX_PROBE_NS)
+        if (now - _lastProbeNs >= RX_PROBE_NS) {
+            [self probeListener];
+            if (_listenFd < 0) return;
+        }
         int c = accept(_listenFd, NULL, NULL);
         if (c >= 0) {
             // sendRelease writes to the extension, which may already be gone: EPIPE, not SIGPIPE.
@@ -440,6 +678,17 @@ static const char MDP_LINK_RELEASE[4] = {'A', 'M', 'X', 'R'};
             _peerFd = c;
             _rxLen = 0;     // 前の相手の書きかけを新しいストリームに混ぜない
             os_log_error(MDPLinkLog(), "ET 接続を受けた");
+            MDPLinkEvent ev = { .kind = MDPLinkEventConnected };
+            [self pushEvent:ev];
+        } else {
+            // Audiomaxxer: an error other than "nobody is calling" (or a call that gave up, or
+            // running out of descriptors, which a new socket wouldn't fix) means the listening
+            // socket itself is broken.
+            int e = errno;
+            if (e != EAGAIN && e != EWOULDBLOCK && e != EINTR && e != ECONNABORTED
+                && e != EMFILE && e != ENFILE && e != ENOBUFS && e != ENOMEM) {
+                [self abandonListener:e];
+            }
         }
         return;
     }
@@ -450,15 +699,14 @@ static const char MDP_LINK_RELEASE[4] = {'A', 'M', 'X', 'R'};
         ssize_t n = recv(_peerFd, _rxBuf + _rxLen, RX_BUF_BYTES - _rxLen, 0);
         if (n == 0) {
             os_log(MDPLinkLog(), "相手が切断した");
-            close(_peerFd); _peerFd = -1;
-            _rxLen = 0;
+            [self closePeer:0];
             return;
         }
         if (n < 0) {
-            if (errno == EAGAIN || errno == EWOULDBLOCK) return;
-            os_log_error(MDPLinkLog(), "recv 失敗 errno=%d", errno);
-            close(_peerFd); _peerFd = -1;
-            _rxLen = 0;
+            if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) return;
+            int e = errno;
+            os_log_error(MDPLinkLog(), "recv 失敗 errno=%d", e);
+            [self closePeer:e];
             return;
         }
         // n は 4 の倍数とは限らない。端数は _rxBuf に残したまま次の recv と繋ぐ。

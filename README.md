@@ -78,7 +78,17 @@ Audiomaxxer app ── jitter buffer + drift-correcting windowed-sinc resampler
 
 - The extension can't play audio itself, so the app does it. The app runs in the
   background with the `audio` background mode and plays silence while idle, so its
-  listener is always reachable.
+  listener is always reachable. It restarts its audio by itself after calls, engine
+  stops and media-services resets, and rebuilds the listener if iOS broke it while the
+  app was suspended.
+- The extension tells the app over the same connection where it is: chosen, playing,
+  released, gone (with a heartbeat). So the status line shows "Connecting…", and a choice
+  iOS drops at once ("Unable to Connect") is recognised. Each extension process can be the
+  output only once and ends 2 s after it stops being the output; choosing Audiomaxxer in
+  those 2 s fails, so after a failed choice the app waits for the old process to end and,
+  if the choice was made in its own picker, opens the picker once more. The app keeps a
+  record in `Library/Caches/connection.log` (it never leaves the phone; see
+  `Sources/App/ConnectionLog.swift` for how to copy it to a Mac).
 - The virtual device and the real output run on different clocks. The resampler
   follows the buffer level, a few ppm at a time, so there are no periodic dropouts.
   It also converts 48 kHz to the output's rate (44.1, 96 kHz…).
@@ -94,8 +104,11 @@ Audiomaxxer app ── jitter buffer + drift-correcting windowed-sinc resampler
 - Requires iOS 27 and a real device; the simulator has no media device extensions.
 - Audio is resampled to 48 kHz, so playback is not bit-perfect.
 - After a reboot, choose Audiomaxxer in the output picker again.
-- Apps that show video (YouTube, Spotify Canvas) may refuse the output or drop it.
-  Turn Canvas off in Spotify.
+- iOS sometimes drops Audiomaxxer right after it is chosen ("Unable to Connect"; a race
+  inside iOS, 3 tries in 20 in EffectDeck's measurements): wait two seconds and choose it
+  again. The app shows when that happened and retries choices made in its own picker.
+- Apps that show video (YouTube, Spotify Canvas) make iOS refuse the output every time.
+  Pause or close them first, and turn Canvas off in Spotify.
 - If the app isn't running, iOS returns to the previous output after a few seconds.
 - The volume buttons work as usual; they set your headphones' or speaker's volume. While
   AirPlaying to a Denon or Marantz receiver they set the receiver's volume instead (up to
@@ -112,6 +125,7 @@ Needs Xcode 27 and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 ```sh
 bash Scripts/build.sh          # xcodegen + build + install on the connected iPhone
 cd Packages/DSPKit && swift test   # DSP unit tests (run on the Mac)
+bash Scripts/test-connection.sh    # app-extension link and connection logic (on the Mac)
 ```
 
 To build under your own team, change `DEVELOPMENT_TEAM` and the bundle IDs in

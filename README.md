@@ -96,7 +96,9 @@ Audiomaxxer app ── jitter buffer + drift-correcting windowed-sinc resampler
 - After a reboot, choose Audiomaxxer in the output picker again.
 - Apps that show video (YouTube, Spotify Canvas) may refuse the output or drop it.
   Turn Canvas off in Spotify.
-- If the app isn't running, iOS returns to the previous output after a few seconds.
+- If the app isn't running, iOS returns to the previous output after a few seconds. If you
+  force quit it (or it crashes) while Audiomaxxer is the output, the output goes back to the
+  previous one (speaker, headphones…) after about a second.
 - The volume buttons work as usual; they set your headphones' or speaker's volume. While
   AirPlaying to a Denon or Marantz receiver they set the receiver's volume instead (up to
   −10 dB on its relative scale); other receivers keep their own volume.
@@ -112,6 +114,7 @@ Needs Xcode 27 and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 ```sh
 bash Scripts/build.sh          # xcodegen + build + install on the connected iPhone
 cd Packages/DSPKit && swift test   # DSP unit tests (run on the Mac)
+bash Scripts/test-link.sh      # extension-to-app link: force quit, reconnects (Mac)
 ```
 
 To build under your own team, change `DEVELOPMENT_TEAM` and the bundle IDs in

@@ -383,6 +383,104 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(m.underruns, underrunsAfterLock, "no underruns once locked")
         XCTAssertEqual(m.driftPPM, 200, accuracy: 60)
         XCTAssertEqual(m.bufferedMs, m.targetMs, accuracy: 15)
+        XCTAssertEqual(m.targetMs, 50, accuracy: 1, "a smooth link keeps the base latency")
+    }
+
+    /// Smooth 10 ms deliveries, but the link stalls for 150 ms now and then (a busy moment) and
+    /// then catches up. The first stall may run the buffer dry; the later ones must not.
+    func testLearnsFromAStall() {
+        let eng = DSPEngine(outputRate: 48000)!
+        let src = BurstSource()
+        src.attach(to: eng)
+        eng.apply(bands: [], preampDB: 0)
+        var l = [Float](repeating: 0, count: 240), r = l
+        var rendered = 0, due = 0, underrunsAfterFirst: UInt32 = 0
+        while rendered < 48000 * 12 {
+            let t = rendered % (48000 * 3)            // every 3 s, starting at 1 s: 150 ms stall
+            let stalled = t >= 48000 && t < 48000 + 7200
+            if !stalled, rendered - due >= 480 { src.produce(rendered - due); due = rendered }
+            amx_render(eng.pointer, &l, &r, 240)
+            rendered += 240
+            if rendered == 48000 * 3 { underrunsAfterFirst = eng.readMeters(reset: false).underruns }
+        }
+        let m = eng.readMeters(reset: false)
+        XCTAssertLessThanOrEqual(underrunsAfterFirst, 1)
+        XCTAssertEqual(m.underruns, underrunsAfterFirst, "later stalls are absorbed")
+    }
+
+    /// The link delivers in bursts larger than the base target (here 4096 frames, ~85 ms, as
+    /// the system's IO may do right after Audiomaxxer is chosen) while the app renders 5 ms
+    /// blocks. The engine must stop running dry after a few bursts, not keep cutting in and out.
+    func testBurstySourceSettles() {
+        let eng = DSPEngine(outputRate: 48000)!
+        let src = BurstSource()
+        src.attach(to: eng)
+        eng.apply(bands: [], preampDB: 0)
+        var l = [Float](repeating: 0, count: 240), r = l
+        var rendered = 0, underrunsAt2s: UInt32 = 0
+        while rendered < 48000 * 10 {
+            if rendered / 4096 >= src.bursts { src.produce(4096); src.bursts += 1 }
+            amx_render(eng.pointer, &l, &r, 240)
+            rendered += 240
+            if rendered / 240 == 48000 * 2 / 240 { underrunsAt2s = eng.readMeters(reset: false).underruns }
+        }
+        let m = eng.readMeters(reset: false)
+        XCTAssertLessThanOrEqual(underrunsAt2s, 4, "settles within a few bursts")
+        XCTAssertEqual(m.underruns, underrunsAt2s, "no underruns once settled")
+        XCTAssertLessThan(m.targetMs, 260, "latency stays bounded")
+    }
+
+    /// Restarting after running dry fades in, and running dry fades out: no hard steps.
+    func testNoStepsAtStartAndDropout() {
+        let eng = DSPEngine(outputRate: 48000)!
+        let src = BurstSource()
+        src.level = 0.5   // DC: any step would show as a jump between samples
+        src.attach(to: eng)
+        eng.apply(bands: [], preampDB: 0)
+        var l = [Float](repeating: 0, count: 240), r = l
+        var out = [Float]()
+        src.produce(48000)          // 1 s, then nothing: it starts, plays, runs dry
+        for _ in 0..<(48000 * 3 / 2 / 240) {
+            amx_render(eng.pointer, &l, &r, 240)
+            out += l
+        }
+        XCTAssertGreaterThan(out.max() ?? 0, 0.49, "it played")
+        var maxJump: Float = 0
+        for i in 1..<out.count { maxJump = max(maxJump, abs(out[i] - out[i - 1])) }
+        XCTAssertLessThan(maxJump, 0.05, "no step bigger than a 5 ms ramp's")
+    }
+}
+
+/// A test source: frames appended by `produce`, read by the engine through the C callbacks.
+final class BurstSource {
+    var buf = [Float](), r = 0, bursts = 0
+    var level: Float = 0.3
+    private var phase = 0.0
+
+    func produce(_ frames: Int) {
+        for _ in 0..<frames {
+            let v = level == 0.5 ? level : Float(Double(level) * sin(phase))
+            phase += 2 * .pi * 440 / 48000
+            buf.append(v); buf.append(v)
+        }
+    }
+
+    var available: Int { (buf.count - r) / 2 }
+
+    func attach(to eng: DSPEngine) {
+        amx_set_source(eng.pointer, { c, out, frames in
+            let s = Unmanaged<BurstSource>.fromOpaque(c!).takeUnretainedValue()
+            let n = min(Int(frames), s.available)
+            for i in 0..<(n * 2) { out![i] = s.buf[s.r + i] }
+            for i in (n * 2)..<(Int(frames) * 2) { out![i] = 0 }
+            s.r += n * 2
+            return UInt32(n)
+        }, { c in
+            UInt32(Unmanaged<BurstSource>.fromOpaque(c!).takeUnretainedValue().available)
+        }, { c, frames in
+            let s = Unmanaged<BurstSource>.fromOpaque(c!).takeUnretainedValue()
+            s.r = min(s.buf.count, s.r + Int(frames) * 2)
+        }, Unmanaged.passUnretained(self).toOpaque())
     }
 }
 

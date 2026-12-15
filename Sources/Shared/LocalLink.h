@@ -32,6 +32,9 @@ NS_ASSUME_NONNULL_BEGIN
 @property (class, readonly) MDPLinkSender *shared;
 @property (nonatomic, readonly) BOOL connected;
 @property (nonatomic, readonly) uint64_t sentFrames;
+/// Audiomaxxer: called once (on the main queue) when the app can't be reached for a second:
+/// it closed the link and nothing is listening any more (force quit, crash). Re-armed by -start.
+@property (atomic, copy, nullable) void (^onAppGone)(void);
 - (void)start;
 - (void)stop;
 /// リアルタイムスレッドから呼ぶ。内部のリングに積むだけで、送信は別スレッド。

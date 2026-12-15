@@ -18,6 +18,7 @@
 #import <string.h>
 #import <os/log.h>
 #import <stdatomic.h>
+#import <mach/mach_time.h>
 
 static os_log_t MDPLinkLog(void) {
     static os_log_t l;
@@ -45,9 +46,28 @@ static os_log_t MDPLinkLog(void) {
 #define MDP_LINK_MAX_SAMPLES 4096                    // 1 チャンクの上限（2048 フレーム）
 #define MDP_LINK_CHUNK_BYTES (MDP_LINK_HDR_BYTES + MDP_LINK_MAX_SAMPLES * sizeof(float))
 
+// Audiomaxxer: the link's queues carry audio, so they run at the highest QoS. At the default
+// QoS a busy moment (Control Center, the extension starting, the app redrawing) could hold
+// them up long enough to run the app's buffer dry.
+static dispatch_queue_t MDPLinkQueue(const char *label) {
+    dispatch_queue_attr_t attr =
+        dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INTERACTIVE, 0);
+    return dispatch_queue_create(label, attr);
+}
+
+static double MDPSecondsSince(uint64_t t) {
+    static mach_timebase_info_data_t tb;
+    if (tb.denom == 0) mach_timebase_info(&tb);
+    return (double)(mach_absolute_time() - t) * tb.numer / tb.denom / 1e9;
+}
+
 // ---- 送り手 ----
 
 #define SEND_RING_SAMPLES (48000 * 2 * 2)   // 2 秒
+
+// Audiomaxxer: how long the app may be unreachable before the extension gives the output back.
+// Nothing listening means the app's process is gone: the app never closes its listener.
+#define MDP_APP_GONE_SECONDS 1.0
 
 @implementation MDPLinkSender {
     int _fd;
@@ -62,6 +82,9 @@ static os_log_t MDPLinkLog(void) {
     size_t _txLen;
     size_t _txOff;
     uint32_t _txSamples;
+    // Audiomaxxer: when the app stopped being reachable (0: it is), and whether onAppGone ran.
+    uint64_t _unreachableSince;
+    BOOL _goneReported;
 }
 
 + (MDPLinkSender *)shared {
@@ -74,7 +97,7 @@ static os_log_t MDPLinkLog(void) {
 - (instancetype)init {
     if ((self = [super init])) {
         _fd = -1;
-        _q = dispatch_queue_create("com.hreinsson.SoundMaXXer.link.send", DISPATCH_QUEUE_SERIAL);
+        _q = MDPLinkQueue("com.hreinsson.SoundMaXXer.link.send");
         _ring = calloc(SEND_RING_SAMPLES, sizeof(float));
         // malloc 由来なので先頭は 16 バイト境界。ヘッダ 12 の直後の float 配列も 4 で揃う。
         _txBuf = calloc(1, MDP_LINK_CHUNK_BYTES);
@@ -93,6 +116,8 @@ static os_log_t MDPLinkLog(void) {
     // 毎回 0 から数える。累計のままだと、今回何も送っていなくても
     // 「送信=188万」のように見えて、ログで判断を誤る。
     _sentFrames = 0;
+    _unreachableSince = 0;
+    _goneReported = NO;
     _timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, _q);
     // 10ms ごとに溜まったぶんを送る。接続が無ければ張り直す。
     dispatch_source_set_timer(_timer, DISPATCH_TIME_NOW, 10 * NSEC_PER_MSEC, 2 * NSEC_PER_MSEC);
@@ -135,6 +160,9 @@ static os_log_t MDPLinkLog(void) {
     }
     int one = 1;
     setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
+    // Audiomaxxer: sending to an app that was just killed must fail with EPIPE (handled below),
+    // not end this process with SIGPIPE before it can give the output back.
+    setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
 
     struct sockaddr_in a;
     memset(&a, 0, sizeof(a));
@@ -180,10 +208,38 @@ static os_log_t MDPLinkLog(void) {
     return YES;
 }
 
+/// Audiomaxxer: YES if the app closed its end. Sending alone would only notice while audio
+/// flows; when playback is paused nothing is sent. The app never sends anything.
+- (BOOL)peerClosed {
+    char buf[64];
+    ssize_t n = recv(_fd, buf, sizeof(buf), 0);
+    if (n > 0) return NO;
+    if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) return NO;
+    os_log_error(MDPLinkLog(), "app closed the link (n=%zd errno=%d)", n, n < 0 ? errno : 0);
+    return YES;
+}
+
+/// Audiomaxxer: the app is unreachable; after MDP_APP_GONE_SECONDS, report it once.
+- (void)noteUnreachable {
+    if (_unreachableSince == 0) { _unreachableSince = mach_absolute_time(); return; }
+    if (_goneReported || MDPSecondsSince(_unreachableSince) < MDP_APP_GONE_SECONDS) return;
+    _goneReported = YES;
+    os_log_error(MDPLinkLog(), "app unreachable for %.1f s: giving the output back",
+                 MDPSecondsSince(_unreachableSince));
+    void (^cb)(void) = self.onAppGone;
+    if (cb) dispatch_async(dispatch_get_main_queue(), cb);
+}
+
 - (void)pump {
     if (!_running) return;
     [self ensureConnected];
-    if (_fd < 0) return;
+    if (_fd >= 0 && [self peerClosed]) {
+        close(_fd); _fd = -1;
+        _txLen = _txOff = 0;
+        _txSamples = 0;
+    }
+    if (_fd < 0) { [self noteUnreachable]; return; }
+    _unreachableSince = 0;
 
     if (![self flushPending]) return;   // 前回の残りが先
 
@@ -239,6 +295,9 @@ static os_log_t MDPLinkLog(void) {
     uint8_t *_rxBuf;
     size_t _rxLen;
     uint64_t _badSamples;
+    // Audiomaxxer: where the current connection's samples start. The reader never reads below
+    // it, so a new connection doesn't begin with the tail the previous one left unread.
+    _Atomic uint64_t _floor;
 }
 
 + (MDPLinkReceiver *)shared {
@@ -252,7 +311,7 @@ static os_log_t MDPLinkLog(void) {
     if ((self = [super init])) {
         _listenFd = -1;
         _peerFd = -1;
-        _q = dispatch_queue_create("com.hreinsson.SoundMaXXer.link.recv", DISPATCH_QUEUE_SERIAL);
+        _q = MDPLinkQueue("com.hreinsson.SoundMaXXer.link.recv");
         _ring = calloc(RECV_RING_SAMPLES, sizeof(float));
         _rxBuf = calloc(1, RX_BUF_BYTES);
     }
@@ -266,7 +325,7 @@ static os_log_t MDPLinkLog(void) {
 
 - (uint32_t)bufferedFrames {
     uint64_t w = atomic_load_explicit(&_w, memory_order_acquire);
-    uint64_t r = _r;
+    uint64_t r = MAX(_r, atomic_load_explicit(&_floor, memory_order_acquire));
     if (w <= r) return 0;
     uint64_t samples = w - r;
     if (samples > RECV_RING_SAMPLES) samples = RECV_RING_SAMPLES;
@@ -393,6 +452,8 @@ static os_log_t MDPLinkLog(void) {
             fcntl(c, F_SETFL, fl | O_NONBLOCK);
             _peerFd = c;
             _rxLen = 0;     // 前の相手の書きかけを新しいストリームに混ぜない
+            atomic_store_explicit(&_floor, atomic_load_explicit(&_w, memory_order_relaxed),
+                                  memory_order_release);
             os_log_error(MDPLinkLog(), "ET 接続を受けた");
         }
         return;
@@ -426,7 +487,7 @@ static os_log_t MDPLinkLog(void) {
     // reading (it primes to its own target) and trims with -discardFrames:.
     // Only a ring overflow (reader more than the whole ring behind) jumps forward.
     uint64_t w = atomic_load_explicit(&_w, memory_order_acquire);
-    uint64_t r = _r;
+    uint64_t r = MAX(_r, atomic_load_explicit(&_floor, memory_order_acquire));
     uint32_t want = frames * 2;
     if (w > r + RECV_RING_SAMPLES) {
         uint64_t behind = (uint64_t)[MDPLinkReceiver targetFrames] * 2ull;
@@ -442,7 +503,7 @@ static os_log_t MDPLinkLog(void) {
 
 - (void)discardFrames:(uint32_t)frames {
     uint64_t w = atomic_load_explicit(&_w, memory_order_acquire);
-    uint64_t r = _r + (uint64_t)frames * 2ull;
+    uint64_t r = MAX(_r, atomic_load_explicit(&_floor, memory_order_acquire)) + (uint64_t)frames * 2ull;
     _r = (r > w) ? w : r;
 }
 

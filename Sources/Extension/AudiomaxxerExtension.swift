@@ -68,7 +68,15 @@ final class AudiomaxxerExtension: MediaDeviceExtension, RealtimeSampleHandling {
     /// 猶予を置いて、系の後始末が終わってから落ちる。
     private static let quitGrace: TimeInterval = 2
 
+    /// Audiomaxxer: quit once. The app-gone path quits and iOS may then deactivate us too.
+    private var quitting = false
+
     private func quit(_ why: String) {
+        guard !quitting else {
+            log.notice("終了する（済み）: \(why, privacy: .public)")
+            return
+        }
+        quitting = true
         log.notice("終了する: \(why, privacy: .public) grace=\(Self.quitGrace)")
         reportTimer?.invalidate(); reportTimer = nil
         MDPDriver.shared.stopCapture()
@@ -287,6 +295,14 @@ final class AudiomaxxerExtension: MediaDeviceExtension, RealtimeSampleHandling {
         // 拡張は「作る・待つ」が全部禁じられている（ファイル/共有メモリ/bind すべて deny）ので、
         // App Group の共有リングもドライバ内のループ（出力→入力）も使えない。
         // 外へ繋ぐのは許されているので、そちら 1 本にした。
+        // Audiomaxxer: the app was force quit or crashed (nothing listens any more). Without
+        // the app nothing plays, so give the output back: iOS returns to the previous output
+        // (speaker, headphones…). Ending the session and taking the audio device away right
+        // after switched back within ~15 ms on the iPhone (2026-12-13/14, as "Play without
+        // Audiomaxxer"). iOS kills the app when it ends such a session, which is moot here.
+        MDPLinkSender.shared.onAppGone = { [weak self] in
+            MainActor.assumeIsolated { self?.appGone(session) }
+        }
         MDPLinkSender.shared.start()
         MDPDriver.shared.startCapture { planes, channels, frames, _ in
             MDPLinkSender.shared.pushInterleaved(planes[0], frames: frames, channels: channels)
@@ -298,6 +314,13 @@ final class AudiomaxxerExtension: MediaDeviceExtension, RealtimeSampleHandling {
             _ = self
             log.notice("受信 frames=\(MDPDriver.shared.framesDelivered) 接続=\(MDPLinkSender.shared.connected) 送信=\(MDPLinkSender.shared.sentFrames)")
         }
+    }
+
+    private func appGone(_ session: MediaOutputSession) {
+        guard !quitting else { return }
+        log.notice("the app is gone: sessionFailed, then quit")
+        routingManager.sessionFailed(session, error: MediaDeviceError(.sessionFailed))
+        quit("the app is gone")
     }
 
     func stopRealtimeSampleDelivery(session: MediaOutputSession) {

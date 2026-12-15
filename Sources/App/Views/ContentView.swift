@@ -575,11 +575,14 @@ struct StatusLine: View {
         HStack(spacing: 6) {
             Circle().fill(color).frame(width: 7, height: 7)
                 .shadow(color: color.opacity(0.8), radius: receiving ? 3 : 0)
-            Text(text).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            if let icon {
+            // A new id per text: a changed text starts over at its beginning.
+            MarqueeText(text: text).font(.caption).foregroundStyle(.secondary).id(text)
+            if io.releasing {
+                ReleaseSpinner()   // "Play without Audiomaxxer" under way; the "!" comes after
+            } else if let icon {
                 Image(systemName: icon).font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
             }
-            if alert { AlertBadge() }
+            if alert && !io.releasing { AlertBadge() }
         }
         .contentShape(Rectangle())
     }
@@ -603,16 +606,100 @@ struct StatusLine: View {
     }
 }
 
-/// "!" cut out of a dark yellow disc, after "Currently not selected as output".
+/// "!" cut out of a dark yellow disc, after "Currently not selected as output". Pulses.
 private struct AlertBadge: View {
+    static let yellow = Color(red: 0.80, green: 0.60, blue: 0.05)
+
     var body: some View {
-        Circle().fill(Color(red: 0.80, green: 0.60, blue: 0.05))
+        Circle().fill(Self.yellow)
             .frame(width: 17, height: 17)
             .overlay {
                 Image(systemName: "exclamationmark").font(.system(size: 12, weight: .heavy))
                     .blendMode(.destinationOut)
             }
             .compositingGroup()
+            .phaseAnimator([false, true]) { badge, lit in
+                badge.scaleEffect(lit ? 1.12 : 0.9)
+                    .opacity(lit ? 1 : 0.55)
+                    .shadow(color: Self.yellow.opacity(lit ? 0.9 : 0), radius: lit ? 5 : 0)
+            } animation: { _ in .easeInOut(duration: 0.8) }
+    }
+}
+
+/// Turns in the "!" badge's place while "Play without Audiomaxxer" is under way.
+private struct ReleaseSpinner: View {
+    var body: some View {
+        TimelineView(.animation) { context in
+            let turn = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 0.9) / 0.9
+            Circle().trim(from: 0, to: 0.72)
+                .stroke(AlertBadge.yellow, style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
+                .frame(width: 13, height: 13)
+                .rotationEffect(.degrees(turn * 360))
+        }
+        .frame(width: 17, height: 17)
+        .accessibilityHidden(true)
+    }
+}
+
+/// One line of text. When it doesn't fit, it slides left after a few seconds to show its end,
+/// then back to its start, where it rests a while before the next pass.
+private struct MarqueeText: View {
+    let text: String
+
+    @State private var fullWidth: CGFloat = 0
+    @State private var boxWidth: CGFloat = 0
+    @State private var offset: CGFloat = 0
+    @State private var place = Place.start
+    private enum Place { case start, moving, end }
+
+    private var overflow: CGFloat { max(0, (fullWidth - boxWidth).rounded(.up)) }
+
+    var body: some View {
+        // Takes the width a truncated line would get; the whole text slides on top of it.
+        Text(text).lineLimit(1).hidden()
+            .overlay(alignment: .leading) {
+                Text(text).lineLimit(1).fixedSize()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { fullWidth = $0 }
+                    .offset(x: offset)
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { boxWidth = $0 }
+            .mask { fadeEdges }
+            .task(id: overflow) { await run() }
+    }
+
+    /// Hidden parts fade out at the edge they're cut at.
+    private var fadeEdges: some View {
+        let fade: CGFloat = overflow > 1 ? 10 : 0
+        return HStack(spacing: 0) {
+            LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing)
+                .frame(width: place == .start ? 0 : fade)
+            Rectangle()
+            LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                .frame(width: place == .end ? 0 : fade)
+        }
+    }
+
+    private func run() async {
+        if offset != 0 || place != .start {
+            withAnimation(.easeInOut(duration: 0.3)) { offset = 0; place = .start }
+        }
+        let distance = overflow
+        guard distance > 1 else { return }
+        let slide = Double(distance / 30)   // 30 pt a second
+        var rest = 3.0                      // first pass after 3 s, then every 6 s
+        do {
+            while true {
+                try await Task.sleep(for: .seconds(rest))
+                withAnimation(.easeOut(duration: 0.2)) { place = .moving }
+                withAnimation(.linear(duration: slide)) { offset = -distance }
+                try await Task.sleep(for: .seconds(slide))
+                withAnimation(.easeIn(duration: 0.2)) { place = .end }
+                try await Task.sleep(for: .seconds(1.5))
+                withAnimation(.easeInOut(duration: 0.5)) { offset = 0; place = .start }
+                try await Task.sleep(for: .seconds(0.5))
+                rest = 6
+            }
+        } catch {}   // cancelled: the text or its room changed
     }
 }
 

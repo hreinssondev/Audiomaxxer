@@ -1,0 +1,110 @@
+import AVKit
+import SwiftUI
+import os
+
+/// iOS's own output picker (AVRoutePickerView), laid invisibly over the status line so a tap
+/// lands on its own button.
+///
+/// Having it in the view tree links this app's audio session to the shared output: once
+/// Audiomaxxer is chosen, our own output could be dragged onto the Audiomaxxer device too and
+/// loop (see `.reference/effectdeck/.../RoutePicker.swift`). Tested on the iPhone 2026-12-13:
+/// choosing Audiomaxxer here kept our output on the speaker, but leaving the picker mounted
+/// afterwards seemed to make iOS switch the output straight back. So it is mounted only while the
+/// app isn't in the background and Audiomaxxer isn't the output. If our output is ever dragged
+/// along, the picker comes off and `AudioIO.leaveLoop` restarts the session.
+///
+/// It can't switch away from Audiomaxxer: it marks the app's own output (the speaker) as
+/// selected. Once Audiomaxxer is chosen the status line is the AirPlay menu instead
+/// (`OutputMenuButton`); switching away is done in Control Center.
+///
+/// It must stay mounted while the app is merely inactive: iOS makes the app inactive while it
+/// opens the picker, and removing the view then cancels it ("Error occurred while attempting to
+/// present remote view controller"; the tap only flickers).
+struct SystemRoutePicker: UIViewRepresentable {
+    func makeUIView(context: Context) -> FilledRoutePickerView {
+        let v = FilledRoutePickerView()
+        // Invisible: the status line shows through; the picker's button takes the tap.
+        v.tintColor = .clear
+        v.activeTintColor = .clear
+        return v
+    }
+
+    func updateUIView(_ v: FilledRoutePickerView, context: Context) {}
+}
+
+/// Stretches the picker's button over the whole view, so all of the status line opens it.
+final class FilledRoutePickerView: AVRoutePickerView {
+    private var logged = false
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        for s in subviews { s.frame = bounds }
+        if !logged, bounds.width > 0 {
+            logged = true
+            let tree = subviews.map { "\(type(of: $0)) \($0.frame)" }.joined(separator: ", ")
+            Logger(subsystem: "com.hreinsson.SoundMaXXer", category: "picker")
+                .notice("route picker \(self.bounds.debugDescription, privacy: .public): \(tree, privacy: .public)")
+        }
+    }
+}
+
+/// The status line's menu while Audiomaxxer is the output: an invisible UIKit button whose
+/// native menu has "AirPlay" (where the processed sound plays: this iPhone or a receiver, see
+/// AudioIO.startAirPlay). The menu is set once and only replaced when the output changes, so
+/// SwiftUI's redraws never touch it; the AirPlay list is built each time it opens.
+struct OutputMenuButton: UIViewRepresentable {
+    /// Where the processed sound plays now, and the phone's own output.
+    let routeName: String
+    let localRouteName: String
+    let airPlayName: String?
+
+    final class Coordinator {
+        var key: String?
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> UIButton {
+        let b = UIButton(type: .custom)
+        b.showsMenuAsPrimaryAction = true
+        return b
+    }
+
+    func updateUIView(_ b: UIButton, context: Context) {
+        let c = context.coordinator
+        let key = "\(routeName)|\(localRouteName)|\(airPlayName ?? "")"
+        guard c.key != key else { return }
+        c.key = key
+        let receivers = UIDeferredMenuElement.uncached { completion in
+            Task { @MainActor in
+                await AudioIO.shared.airPlayBrowser.ready()
+                completion(Self.airPlayItems())
+            }
+        }
+        let airPlay = UIMenu(title: "AirPlay", subtitle: airPlayName ?? "Off",
+                             image: UIImage(systemName: "airplay.audio"), children: [receivers])
+        b.menu = UIMenu(children: [airPlay])
+    }
+
+    @MainActor private static func airPlayItems() -> [UIMenuElement] {
+        let io = AudioIO.shared
+        let current = io.airPlay?.id
+        var items: [UIMenuElement] = [
+            UIAction(title: "This iPhone", subtitle: io.localRouteName, image: UIImage(systemName: "iphone"),
+                     state: current == nil ? .on : .off) { _ in io.stopAirPlay() },
+        ]
+        let receivers = io.airPlayBrowser.receivers
+        for r in receivers {
+            items.append(UIAction(title: r.name, subtitle: r.supported ? nil : "Not supported (needs pairing)",
+                                  image: UIImage(systemName: "hifireceiver"),
+                                  attributes: r.supported ? [] : .disabled,
+                                  state: current == r.id ? .on : .off) { _ in
+                if io.airPlay?.id != r.id { io.startAirPlay(r) }
+            })
+        }
+        if receivers.isEmpty {
+            items.append(UIAction(title: "No AirPlay receivers found", attributes: .disabled) { _ in })
+        }
+        return items
+    }
+}

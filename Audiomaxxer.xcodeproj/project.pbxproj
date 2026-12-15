@@ -11,6 +11,7 @@
 		0879486DB573398062F10961 /* AudiomaxxerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19073517710963D42CFB75EF /* AudiomaxxerApp.swift */; };
 		2A78DBE1D48598251946A391 /* CoreAudio.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F020C5507F3306D9C56140D9 /* CoreAudio.framework */; };
 		2BC8CB79DCE960441300CD05 /* Premades.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73C62755BBEB33981BDD65EC /* Premades.swift */; };
+		2BF44AEFF399C4FDAD1F885F /* RAOPSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = B07B1BEBA4E7F4F9058AB46C /* RAOPSession.swift */; };
 		341CEB158B175C9B88387458 /* LocalLink.m in Sources */ = {isa = PBXBuildFile; fileRef = 6B2CF1162F93A7FF35D2D4BE /* LocalLink.m */; };
 		384A8FBB32C08B1F72B71DB3 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 80ECE52B5F4F27FCD849D232 /* AVFoundation.framework */; };
 		46523D94BBB74C64C30BF1EF /* AutoEqSearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFCC5637980DEF42F7DF1264 /* AutoEqSearchView.swift */; };
@@ -22,6 +23,8 @@
 		87981E1EB0771DBAF04FEF75 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38C701D8FEA8854BFCE50DF7 /* AppModel.swift */; };
 		9270FA4FAC28DD2DB0005DEF /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 2EE1AF34949EC7D849C41CF6 /* PrivacyInfo.xcprivacy */; };
 		9692D14253DB768B90687F9D /* AudioToolbox.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6218B8E8416F3A35F5FF3B23 /* AudioToolbox.framework */; };
+		9ACC6A05DC3D30F33BCD89D1 /* ReceiverVolume.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64A618C777DBC3B8D36969DD /* ReceiverVolume.swift */; };
+		9F4722641EEAE2F4616712FB /* AirPlayBrowser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C875BBE259E4356C4CF7637 /* AirPlayBrowser.swift */; };
 		ABEAFDDA283C3A037C92EF0A /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F03AE1BED82C7E48036C845 /* ContentView.swift */; };
 		B356A8AA9B7C6BB51D05101B /* AudioIO.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9841DB64AAE1E4D921026CD2 /* AudioIO.swift */; };
 		B6A96D29AF223125498F10FE /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 80ECE52B5F4F27FCD849D232 /* AVFoundation.framework */; };
@@ -34,6 +37,7 @@
 		D4E06848467A8BAD9006B11D /* MDPDriver.m in Sources */ = {isa = PBXBuildFile; fileRef = 6DE05783F640249D8AA57BD0 /* MDPDriver.m */; };
 		D5F26271F016391C30664CEE /* PreampSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3AE0EA9181717580FF5713EE /* PreampSection.swift */; };
 		DAA091948D9D9152FC0AC371 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DD7E5F2DD8D2609D7E72DAF /* Theme.swift */; };
+		DE01391A58BE45022F6493FA /* RoutePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78039AE2946BB9949ABFDA03 /* RoutePicker.swift */; };
 		E32FB949A34FC5710D678B25 /* Presets.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD27A94F2E02CE9ACBACC18F /* Presets.swift */; };
 		E81E7FD68A40837E666A4AF6 /* Network.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = DFFA9BDA024FC840CC0E8669 /* Network.framework */; };
 		F7A1D91B1F472AA7A1D15983 /* DSPKit in Frameworks */ = {isa = PBXBuildFile; productRef = 2B1E3517C683634B3ADA1B05 /* DSPKit */; };
@@ -73,13 +77,16 @@
 		43AFE106A06D960A3AE67C69 /* PresetViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresetViews.swift; sourceTree = "<group>"; };
 		441DDCC8074F7F9635BC4D64 /* LayerPanels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayerPanels.swift; sourceTree = "<group>"; };
 		530AA90EB3A64C9C33D26523 /* Extension-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Extension-Bridging-Header.h"; sourceTree = "<group>"; };
+		5C875BBE259E4356C4CF7637 /* AirPlayBrowser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirPlayBrowser.swift; sourceTree = "<group>"; };
 		6218B8E8416F3A35F5FF3B23 /* AudioToolbox.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AudioToolbox.framework; path = System/Library/Frameworks/AudioToolbox.framework; sourceTree = SDKROOT; };
 		62E7857C3DB64B648A1E6DD7 /* MediaDevice.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MediaDevice.framework; path = System/Library/Frameworks/MediaDevice.framework; sourceTree = SDKROOT; };
+		64A618C777DBC3B8D36969DD /* ReceiverVolume.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReceiverVolume.swift; sourceTree = "<group>"; };
 		6B2CF1162F93A7FF35D2D4BE /* LocalLink.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LocalLink.m; sourceTree = "<group>"; };
 		6DE05783F640249D8AA57BD0 /* MDPDriver.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = MDPDriver.m; sourceTree = "<group>"; };
 		6E6562365F0DA9A58BC2892C /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
 		6F03AE1BED82C7E48036C845 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		73C62755BBEB33981BDD65EC /* Premades.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Premades.swift; sourceTree = "<group>"; };
+		78039AE2946BB9949ABFDA03 /* RoutePicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoutePicker.swift; sourceTree = "<group>"; };
 		80E943669F1BF355D54F4FEF /* OtherViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OtherViews.swift; sourceTree = "<group>"; };
 		80ECE52B5F4F27FCD849D232 /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = System/Library/Frameworks/AVFoundation.framework; sourceTree = SDKROOT; };
 		837F82639EEBB21AF00B68E6 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -93,6 +100,7 @@
 		AA20902EB0D3D0D206444CBF /* DSPKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = DSPKit; path = Packages/DSPKit; sourceTree = SOURCE_ROOT; };
 		AD27A94F2E02CE9ACBACC18F /* Presets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Presets.swift; sourceTree = "<group>"; };
 		AFCC5637980DEF42F7DF1264 /* AutoEqSearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoEqSearchView.swift; sourceTree = "<group>"; };
+		B07B1BEBA4E7F4F9058AB46C /* RAOPSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RAOPSession.swift; sourceTree = "<group>"; };
 		B9B523FFBFBC4566C7FC05A5 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		BA96A3BBE534725A92856EF1 /* AutoEqCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoEqCatalog.swift; sourceTree = "<group>"; };
 		D23F5DE9F9B2CB1B9135713E /* AudiomaxxerExtension.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudiomaxxerExtension.swift; sourceTree = "<group>"; };
@@ -139,6 +147,7 @@
 				80E943669F1BF355D54F4FEF /* OtherViews.swift */,
 				3AE0EA9181717580FF5713EE /* PreampSection.swift */,
 				43AFE106A06D960A3AE67C69 /* PresetViews.swift */,
+				78039AE2946BB9949ABFDA03 /* RoutePicker.swift */,
 				0DD7E5F2DD8D2609D7E72DAF /* Theme.swift */,
 			);
 			path = Views;
@@ -198,6 +207,16 @@
 			path = Shared;
 			sourceTree = "<group>";
 		};
+		8EB0AF9B7338630BE5CB5362 /* AirPlay */ = {
+			isa = PBXGroup;
+			children = (
+				5C875BBE259E4356C4CF7637 /* AirPlayBrowser.swift */,
+				B07B1BEBA4E7F4F9058AB46C /* RAOPSession.swift */,
+				64A618C777DBC3B8D36969DD /* ReceiverVolume.swift */,
+			);
+			path = AirPlay;
+			sourceTree = "<group>";
+		};
 		D88D3E4135482ED301BCA907 /* App */ = {
 			isa = PBXGroup;
 			children = (
@@ -212,6 +231,7 @@
 				73C62755BBEB33981BDD65EC /* Premades.swift */,
 				AD27A94F2E02CE9ACBACC18F /* Presets.swift */,
 				E4DDBD059388C38B7C7CA770 /* PrivacyInfo.xcprivacy */,
+				8EB0AF9B7338630BE5CB5362 /* AirPlay */,
 				2807410E41C334C4D251F809 /* Views */,
 			);
 			path = App;
@@ -347,6 +367,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				9F4722641EEAE2F4616712FB /* AirPlayBrowser.swift in Sources */,
 				87981E1EB0771DBAF04FEF75 /* AppModel.swift in Sources */,
 				B356A8AA9B7C6BB51D05101B /* AudioIO.swift in Sources */,
 				0879486DB573398062F10961 /* AudiomaxxerApp.swift in Sources */,
@@ -361,6 +382,9 @@
 				2BC8CB79DCE960441300CD05 /* Premades.swift in Sources */,
 				020C75925E62560753F40155 /* PresetViews.swift in Sources */,
 				E32FB949A34FC5710D678B25 /* Presets.swift in Sources */,
+				2BF44AEFF399C4FDAD1F885F /* RAOPSession.swift in Sources */,
+				9ACC6A05DC3D30F33BCD89D1 /* ReceiverVolume.swift in Sources */,
+				DE01391A58BE45022F6493FA /* RoutePicker.swift in Sources */,
 				DAA091948D9D9152FC0AC371 /* Theme.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

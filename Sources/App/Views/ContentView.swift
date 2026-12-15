@@ -38,7 +38,8 @@ struct ContentView: View {
     private var totalBands: [EQBand] { model.active.activeBands }
 
     var body: some View {
-        // While the EQ is off, only the power button and the "EQ off" pill can be touched.
+        // While the EQ is off, only the power button, the "EQ off" pill and the output status line
+        // can be touched.
         eqPage
         .overlayPreferenceValue(GraphBoundsKey.self) { anchor in
             if model.bypass, let anchor {
@@ -141,7 +142,6 @@ struct ContentView: View {
     private var header: some View {
         HStack(alignment: .center, spacing: 10) {
             StatusLine { sheet = .outputGuide }
-                .lockedWhileOff(model.bypass)
             Spacer(minLength: 8)
             Button {
                 model.bypass.toggle()
@@ -462,16 +462,51 @@ struct StatusLine: View {
     private static let demo = false
     #endif
 
+    @Environment(\.scenePhase) private var scenePhase
+
+    /// Not chosen yet: the status line opens iOS's output picker (see RoutePicker). Not while our
+    /// own output is dragged onto Audiomaxxer (`loopback`), so the session restart can free it.
+    private var pickerShown: Bool {
+        // Not `== .active`: the app goes inactive while iOS opens its picker, and taking the
+        // picker away then cancels it (the tap only flickered).
+        scenePhase != .background && io.running && !io.loopback && !io.extensionConnected && !Self.demo
+    }
+
     var body: some View {
-        Button(action: showSetup) {
-            HStack(spacing: 6) {
-                Circle().fill(color).frame(width: 7, height: 7)
-                    .shadow(color: color.opacity(0.8), radius: receiving ? 3 : 0)
-                Text(text).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }
+        // Chosen: the picker is no use (it shows Audiomaxxer's own output, the speaker, as
+        // selected), and leaving it mounted made iOS drop Audiomaxxer. The AirPlay menu takes its
+        // place: UIKit's (OutputMenuButton, invisible over the label). SwiftUI's Menu here lost
+        // taps and needed a second one, even shielded from the meters' ~10 redraws a second.
+        if io.extensionConnected && !Self.demo {
+            label(icon: "chevron.down")
+                .overlay {
+                    OutputMenuButton(routeName: io.routeName, localRouteName: io.localRouteName,
+                                     airPlayName: io.airPlay?.name)
+                        .accessibilityLabel("Output")
+                        .accessibilityHint("Play on this iPhone or an AirPlay receiver")
+                }
+        } else {
+            Button { showSetup() } label: { label(icon: nil, alert: pickerShown) }
+                .buttonStyle(.plain)
+                .disabled(receiving)
+                .overlay {
+                    // Over the status line, invisible: a tap lands on iOS's own picker button.
+                    if pickerShown { SystemRoutePicker().accessibilityLabel("Choose the output") }
+                }
         }
-        .buttonStyle(.plain)
-        .disabled(receiving)
+    }
+
+    private func label(icon: String?, alert: Bool = false) -> some View {
+        HStack(spacing: 6) {
+            Circle().fill(color).frame(width: 7, height: 7)
+                .shadow(color: color.opacity(0.8), radius: receiving ? 3 : 0)
+            Text(text).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            if let icon {
+                Image(systemName: icon).font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
+            }
+            if alert { AlertBadge() }
+        }
+        .contentShape(Rectangle())
     }
 
     private var color: Color {
@@ -483,9 +518,25 @@ struct StatusLine: View {
     private var text: String {
         if Self.demo { return "Processing · iPhone Speaker" }
         if !io.running { return io.status }
+        if let m = io.airPlayMessage { return m }
+        if let a = io.airPlay, !a.connected { return "Connecting to \(a.name)…" }
+        if let v = io.volumeMessage { return "\(io.routeName) · \(v)" }
         if receiving { return "Processing · \(io.routeName)" }
         if io.extensionConnected { return "Waiting for audio · \(io.routeName)" }
         return "Currently not selected as output"
+    }
+}
+
+/// "!" cut out of a dark yellow disc, after "Currently not selected as output".
+private struct AlertBadge: View {
+    var body: some View {
+        Circle().fill(Color(red: 0.80, green: 0.60, blue: 0.05))
+            .frame(width: 17, height: 17)
+            .overlay {
+                Image(systemName: "exclamationmark").font(.system(size: 12, weight: .heavy))
+                    .blendMode(.destinationOut)
+            }
+            .compositingGroup()
     }
 }
 

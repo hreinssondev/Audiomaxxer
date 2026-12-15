@@ -72,8 +72,8 @@ struct ProfilesView: View {
 }
 
 /// Opened from the status line: how to choose Audiomaxxer as the output, with a live status that
-/// turns green once audio arrives. iOS only lets the output be picked in Control Center (an
-/// in-app route picker drags Audiomaxxer's own audio onto its device and loops), so this guides.
+/// turns green once audio arrives. The status line normally opens iOS's own output picker
+/// (RoutePicker.swift); this shows only when it can't (audio not running, or our output looped).
 struct OutputGuideView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var io: AudioIO

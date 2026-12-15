@@ -1,8 +1,8 @@
 import DSPKit
 import Foundation
 
-/// Built-in setups in the ⋯ menu. Loading one replaces the active group's EQs (with their on/off
-/// switches), gain settings and crossfeed; the group keeps its name and its outputs.
+/// Built-in setups in the ⋯ menu. Loading one replaces the EQs in use (with their on/off
+/// switches), gain settings and crossfeed; a config keeps its name.
 struct Premade: Identifiable, Hashable {
     let name: String
     let layers: [EQLayer]

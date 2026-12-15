@@ -1,73 +1,148 @@
 import DSPKit
 import SwiftUI
 
-struct ProfilesView: View {
+/// ⋯ → Configs: the current output's saved configs, the same way groups worked (tap one to switch
+/// to it; swipe to rename, duplicate or delete), and the other outputs with saved configs. Whenever
+/// an output is chosen, its checked config is loaded.
+struct ConfigsView: View {
     @EnvironmentObject private var model: AppModel
-    @EnvironmentObject private var io: AudioIO
-    @State private var renaming: Profile?
-    @State private var newName = ""
+    @State private var renaming: ConfigRef?
 
     var body: some View {
         List {
-            Section {
-                ForEach(model.profiles) { p in
-                    Button {
-                        model.activeID = p.id
-                    } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(p.name).foregroundStyle(.primary)
-                                Text(summary(p)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                            }
-                            Spacer()
-                            if p.id == model.activeID { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
-                        }
-                    }
-                    .swipeActions {
-                        if model.profiles.count > 1 {
-                            Button("Delete", role: .destructive) { model.deleteProfile(p.id) }
-                        }
-                        Button("Rename") { newName = p.name; renaming = p }.tint(.blue)
-                        Button("Duplicate") { model.addProfile(named: p.name + " copy", copying: p) }.tint(.gray)
-                    }
-                }
-            } footer: {
-                Text("Swipe a group to rename, duplicate or delete it.")
-            }
-            Section {
-                Button("New group", systemImage: "plus") { model.addProfile(named: model.nextProfileName) }
-            }
-            if !io.routeUID.isEmpty {
+            if let o = model.currentOutput {
+                ConfigRows(output: o, renaming: $renaming)
+            } else if model.outputUID.isEmpty {
+                Section { Text("No output yet.").foregroundStyle(.secondary) }
+            } else {
                 Section {
-                    Toggle(isOn: Binding(get: { model.isPinnedToCurrentOutput },
-                                         set: { model.setPinnedToCurrentOutput($0) })) {
-                        Label("Use \(model.active.name) for \(io.routeName)", systemImage: "hifispeaker")
+                    Button("Save current settings for \(model.outputName)", systemImage: "square.and.arrow.down") {
+                        model.saveForCurrentOutput()
                     }
+                } header: {
+                    Text(model.outputName)
                 } footer: {
-                    Text("Switches to this group whenever \(io.routeName) connects.")
+                    Text("\(model.outputName) then switches to them whenever it's chosen.")
+                }
+            }
+            let others = model.outputs.filter { $0.uid != model.outputUID }
+            if !others.isEmpty {
+                Section {
+                    ForEach(others) { o in
+                        NavigationLink {
+                            OutputConfigsView(uid: o.uid)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(o.name)
+                                Text(o.configs.count == 1 ? o.active.name : "\(o.active.name) · \(o.configs.count) configs")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        .swipeActions {
+                            Button("Forget", role: .destructive) { model.forgetOutput(o.uid) }
+                        }
+                    }
+                } header: {
+                    Text("Other outputs")
+                } footer: {
+                    Text("Swipe an output to forget its configs.")
                 }
             }
         }
-        .navigationTitle("Groups")
-        .alert("Rename group", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
-            TextField("Name", text: $newName)
-            Button("Cancel", role: .cancel) { renaming = nil }
-            Button("Save") {
-                if let r = renaming, let i = model.profiles.firstIndex(where: { $0.id == r.id }),
-                   !newName.trimmingCharacters(in: .whitespaces).isEmpty {
-                    model.profiles[i].name = newName
+        .navigationTitle("Configs")
+        .renameConfigAlert($renaming)
+    }
+}
+
+/// Another output's configs: the checked one is loaded the next time it is chosen.
+private struct OutputConfigsView: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    let uid: String
+    @State private var renaming: ConfigRef?
+
+    var body: some View {
+        let output = model.outputs.first { $0.uid == uid }
+        List {
+            if let output { ConfigRows(output: output, renaming: $renaming) }
+        }
+        .navigationTitle(output?.name ?? "")
+        .renameConfigAlert($renaming)
+        // Its last config deleted: the output is forgotten.
+        .onChange(of: output == nil) { _, gone in if gone { dismiss() } }
+    }
+}
+
+private struct ConfigRef: Identifiable {
+    let uid: String
+    let id: UUID
+    var name: String
+}
+
+/// An output's configs, the checked one first in use, and "New config".
+private struct ConfigRows: View {
+    @EnvironmentObject private var model: AppModel
+    let output: OutputConfigs
+    @Binding var renaming: ConfigRef?
+
+    var body: some View {
+        Section {
+            ForEach(output.configs) { p in
+                Button {
+                    model.selectConfig(p.id, of: output.uid)
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(p.name).foregroundStyle(.primary)
+                            Text(summary(p)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        }
+                        Spacer()
+                        if p.id == output.activeID { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
+                    }
                 }
-                renaming = nil
+                .swipeActions {
+                    Button("Delete", role: .destructive) { model.deleteConfig(p.id, of: output.uid) }
+                    Button("Rename") { renaming = ConfigRef(uid: output.uid, id: p.id, name: p.name) }.tint(.blue)
+                    Button("Duplicate") { model.addConfig(to: output.uid, copying: p) }.tint(.gray)
+                }
             }
+        } header: {
+            Text(output.name)
+        } footer: {
+            Text("\(output.name) switches to the checked config whenever it's chosen. Swipe a config to rename, duplicate or delete it.")
+        }
+        Section {
+            Button("New config", systemImage: "plus") { model.addConfig(to: output.uid) }
         }
     }
 
     private func summary(_ p: Profile) -> String {
-        var parts = p.layers.filter { !$0.isFlat }.map {
+        let parts = p.layers.filter { !$0.isFlat }.map {
             ($0.autoEq.map { "AutoEq: \($0.headphone)" } ?? $0.name) + ($0.enabled ? "" : " (off)")
         }
-        if !p.pinnedOutputs.isEmpty { parts.append("for " + p.pinnedOutputs.map(\.name).joined(separator: ", ")) }
         return parts.isEmpty ? "Flat" : parts.joined(separator: " · ")
+    }
+}
+
+private extension View {
+    func renameConfigAlert(_ renaming: Binding<ConfigRef?>) -> some View {
+        modifier(RenameConfigAlert(renaming: renaming))
+    }
+}
+
+private struct RenameConfigAlert: ViewModifier {
+    @EnvironmentObject private var model: AppModel
+    @Binding var renaming: ConfigRef?
+
+    func body(content: Content) -> some View {
+        content.alert("Rename config", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField("Name", text: Binding(get: { renaming?.name ?? "" }, set: { renaming?.name = $0 }))
+            Button("Cancel", role: .cancel) { renaming = nil }
+            Button("Save") {
+                if let r = renaming { model.renameConfig(r.id, of: r.uid, to: r.name) }
+                renaming = nil
+            }
+        }
     }
 }
 

@@ -14,14 +14,14 @@ struct ContentView: View {
     @State private var loading: Premade?
 
     enum Sheet: Identifiable {
-        case profiles, outputGuide
+        case configs, outputGuide
         /// Pick a headphone for the AutoEq tab.
         case autoEq
         case importText(layer: UUID)
 
         var id: String {
             switch self {
-            case .profiles: "profiles"
+            case .configs: "configs"
             case .outputGuide: "outputGuide"
             case .autoEq: "autoEq"
             case .importText(let id): "import\(id)"
@@ -56,11 +56,16 @@ struct ContentView: View {
         .onAppear {
             let args = ProcessInfo.processInfo.arguments
             if args.contains("-openOutputGuide") { sheet = .outputGuide }
+            if args.contains("-openConfigs") { sheet = .configs }
             if args.contains("-showGraphic") { selectedLayerID = model.active.layers.first { $0.kind.isGraphic }?.id }
             if args.contains("-showAutoEq") { selectedLayerID = model.active.layers.first { $0.kind == .autoEq }?.id }
         }
         #endif
-        .onChange(of: model.activeID) { selectedLayerID = nil; selectedBand = 0 }
+        // Another config: back to its parametric EQ, unless it has the EQ being edited (the same
+        // settings saved for a new output keep their ids).
+        .onChange(of: model.active.id) {
+            if !model.active.layers.contains(where: { $0.id == selectedLayerID }) { selectedLayerID = nil; selectedBand = 0 }
+        }
         .onChange(of: layer.bands.count) { selectedBand = min(selectedBand, max(layer.bands.count - 1, 0)) }
         .sheet(item: $sheet) { s in
             sheetContent(s)
@@ -79,7 +84,16 @@ struct ContentView: View {
             }
             Button("Cancel", role: .cancel) { loading = nil }
         } message: {
-            Text("Replaces \(model.active.name)'s EQs, gain and crossfeed. This can't be undone.")
+            Text("Replaces \(model.currentOutput.map { "\($0.active.name)'s" } ?? "the") EQs, gain and crossfeed. This can't be undone.")
+        }
+        // An output chosen for the first time. Waits while a sheet or the load alert is up.
+        .alert("Save the current settings for \(model.askingOutput?.name ?? "")?",
+               isPresented: Binding(get: { model.askingOutput != nil && sheet == nil && loading == nil },
+                                    set: { _ in })) {
+            Button("Save") { model.answerAskingOutput(save: true) }
+            Button("Not now", role: .cancel) { model.answerAskingOutput(save: false) }
+        } message: {
+            Text("Audiomaxxer then switches to them whenever \(model.askingOutput?.name ?? "it") is chosen. You can keep several configs per output in ⋯ → Configs.")
         }
     }
 
@@ -158,8 +172,8 @@ struct ContentView: View {
             .accessibilityLabel(model.bypass ? "EQ off" : "EQ on")
             Menu {
                 // A plain button, not a submenu: the menu opens on its own items.
-                Button { sheet = .profiles } label: {
-                    Label { Text("Groups"); Text(model.active.name) } icon: { Image(systemName: "square.stack") }
+                Button { sheet = .configs } label: {
+                    Label { Text("Configs"); Text(configsSubtitle) } icon: { Image(systemName: "hifispeaker") }
                 }
                 ForEach(Premade.all) { p in
                     Button(p.name, systemImage: "wand.and.stars") { loading = p }
@@ -179,6 +193,12 @@ struct ContentView: View {
             .accessibilityLabel("More")
             .lockedWhileOff(model.bypass)
         }
+    }
+
+    /// "Config 1 · AirPods Pro", or "Not saved for AirPods Pro".
+    private var configsSubtitle: String {
+        if let o = model.currentOutput { return "\(o.active.name) · \(o.name)" }
+        return model.outputUID.isEmpty ? "" : "Not saved for \(model.outputName)"
     }
 
     // MARK: - Selected layer
@@ -209,8 +229,8 @@ struct ContentView: View {
 
     @ViewBuilder private func sheetContent(_ s: Sheet) -> some View {
         switch s {
-        case .profiles:
-            NavigationStack { ProfilesView().doneButton() }
+        case .configs:
+            NavigationStack { ConfigsView().doneButton() }
         case .outputGuide:
             OutputGuideView()
         case .autoEq:

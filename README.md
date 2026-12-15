@@ -22,7 +22,7 @@ or an **AirPlay receiver**.
   an on/off switch for each. The graph shows the selected EQ and, dashed, all of them
   together. A global power button turns everything off for A/B comparison.
 - **Save | Load** beside the EQ dropdown: name and keep the selected EQ as it is, then
-  switch between saved ones (kept per EQ type, shared by all groups; long-press to rename
+  switch between saved ones (kept per EQ type, shared by all configs; long-press to rename
   or delete).
 - **Gain** under the EQ dropdown: one gain for all EQs together, −24 to +24 dB in 0.5 dB
   steps, set by hand. Nothing limits it: past full scale the music clips. The shield
@@ -31,7 +31,7 @@ or an **AirPlay receiver**.
   0.5 dB steps.
 - **AutoEq**: search more than 8,000 headphone corrections from
   [AutoEq](https://github.com/jaakkopasanen/AutoEq) (oratory1990, crinacle, Rtings…).
-  The catalogue is downloaded on first use and cached. One headphone per group.
+  The catalogue is downloaded on first use and cached. One headphone per config.
 - **Crossfeed** (last in the EQ dropdown, off by default): BS2B crossfeed for headphones,
   with the Luxsin X8's three types: BS2B default (700 Hz, 4.5 dB), popular (700 Hz, 6 dB)
   and relax (650 Hz, 9.5 dB). Each ear also gets the other channel's bass, that many dB
@@ -39,9 +39,11 @@ or an **AirPlay receiver**.
   It runs after the EQs, before the gain; mono bass keeps its level.
 - **Import** (in the ⋯ menu) Equalizer APO / `ParametricEQ.txt` text into the parametric EQ.
 - **Pre-made 1** (in the ⋯ menu): a built-in setup (EQs, gain and crossfeed) that replaces the
-  active group's, after a confirmation.
-- **Groups per output**: in ⋯ → Groups, pin a group to your AirPods, DAC or AirPlay
-  receiver, and Audiomaxxer switches to it when that output connects.
+  ones in use, after a confirmation.
+- **Configs per output**: the first time you choose an output (AirPods, a DAC, an AirPlay
+  receiver…), Audiomaxxer asks whether to save the current settings for it. From then on it
+  switches to that output's config whenever the output is chosen. In ⋯ → Configs, keep
+  several configs per output and switch between them (swipe to rename, duplicate or delete).
 - **AirPlay**: tap the status line → AirPlay and pick a receiver (an AV receiver, AirPlay
   speaker…). Audiomaxxer streams the EQ'd sound to it itself, because iOS's own AirPlay would
   bypass the EQ. On Denon and Marantz receivers the iPhone's volume buttons set the

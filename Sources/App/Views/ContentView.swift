@@ -14,14 +14,14 @@ struct ContentView: View {
     @State private var loading: Premade?
 
     enum Sheet: Identifiable {
-        case configs, outputGuide
+        case outputs, outputGuide
         /// Pick a headphone for the AutoEq tab.
         case autoEq
         case importText(layer: UUID)
 
         var id: String {
             switch self {
-            case .configs: "configs"
+            case .outputs: "outputs"
             case .outputGuide: "outputGuide"
             case .autoEq: "autoEq"
             case .importText(let id): "import\(id)"
@@ -56,7 +56,7 @@ struct ContentView: View {
         .onAppear {
             let args = ProcessInfo.processInfo.arguments
             if args.contains("-openOutputGuide") { sheet = .outputGuide }
-            if args.contains("-openConfigs") { sheet = .configs }
+            if args.contains("-openOutputs") { sheet = .outputs }
             if args.contains("-showGraphic") { selectedLayerID = model.active.layers.first { $0.kind.isGraphic }?.id }
             if args.contains("-showAutoEq") { selectedLayerID = model.active.layers.first { $0.kind == .autoEq }?.id }
         }
@@ -93,7 +93,7 @@ struct ContentView: View {
             Button("Save") { model.answerAskingOutput(save: true) }
             Button("Not now", role: .cancel) { model.answerAskingOutput(save: false) }
         } message: {
-            Text("Audiomaxxer then switches to them whenever \(model.askingOutput?.name ?? "it") is chosen. You can keep several configs per output in ⋯ → Configs.")
+            Text("Audiomaxxer then switches to them whenever \(model.askingOutput?.name ?? "it") is chosen. You can keep several configs per output in ⋯ → Outputs.")
         }
     }
 
@@ -172,8 +172,8 @@ struct ContentView: View {
             .accessibilityLabel(model.bypass ? "EQ off" : "EQ on")
             Menu {
                 // A plain button, not a submenu: the menu opens on its own items.
-                Button { sheet = .configs } label: {
-                    Label { Text("Configs"); Text(configsSubtitle) } icon: { Image(systemName: "hifispeaker") }
+                Button { sheet = .outputs } label: {
+                    Label { Text("Outputs"); Text(outputsSubtitle) } icon: { Image(systemName: "hifispeaker") }
                 }
                 ForEach(Premade.all) { p in
                     Button(p.name, systemImage: "wand.and.stars") { loading = p }
@@ -196,7 +196,7 @@ struct ContentView: View {
     }
 
     /// "Config 1 · AirPods Pro", or "Not saved for AirPods Pro".
-    private var configsSubtitle: String {
+    private var outputsSubtitle: String {
         if let o = model.currentOutput { return "\(o.active.name) · \(o.name)" }
         return model.outputUID.isEmpty ? "" : "Not saved for \(model.outputName)"
     }
@@ -229,8 +229,8 @@ struct ContentView: View {
 
     @ViewBuilder private func sheetContent(_ s: Sheet) -> some View {
         switch s {
-        case .configs:
-            NavigationStack { ConfigsView().doneButton() }
+        case .outputs:
+            NavigationStack { OutputsView().doneButton() }
         case .outputGuide:
             OutputGuideView()
         case .autoEq:

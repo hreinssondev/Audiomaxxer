@@ -1,33 +1,51 @@
 import DSPKit
 import SwiftUI
 
-/// ⋯ → Outputs: every output with saved configs, each with its configs, the output in use first.
-/// Works the way groups did: tap a config to check it (the output in use loads it now, another
-/// output the next time it is chosen); swipe to rename, duplicate or delete.
+/// The save button and ⋯ → Outputs: saving the settings in use (over the checked config or as a
+/// new one), then every output with saved configs, the output in use first. Tap a config to check
+/// it (the output in use loads it now, as saved; another output the next time it is chosen);
+/// swipe to rename, duplicate or delete.
 struct OutputsView: View {
     @EnvironmentObject private var model: AppModel
+    @Environment(\.dismiss) private var dismiss
     @State private var renaming: ConfigRef?
+    /// The name for "Save as new config", while its prompt is up.
+    @State private var newName: String?
 
-    private static let help = "Whenever an output is chosen, its checked config is loaded. Swipe a config to rename, duplicate or delete it; deleting an output's last config forgets the output."
+    private static let help = "Whenever an output is chosen, its checked config is loaded. Changes are kept until you save them; tap the checked config to go back to its saved version. Swipe a config to rename, duplicate or delete it; deleting an output's last config forgets the output."
 
     var body: some View {
         // The output in use first, then the others in the order they were saved.
         let outputs = model.outputs.filter { $0.uid == model.outputUID } + model.outputs.filter { $0.uid != model.outputUID }
         List {
-            if model.currentOutput == nil {
-                Section {
-                    if model.outputUID.isEmpty {
-                        Text("No output yet.").foregroundStyle(.secondary)
-                    } else {
-                        Button("Save current settings for \(model.outputName)", systemImage: "square.and.arrow.down") {
-                            model.saveForCurrentOutput()
-                        }
+            Section {
+                if model.outputUID.isEmpty {
+                    Text("No output yet.").foregroundStyle(.secondary)
+                } else if let checked = model.checkedConfig {
+                    Button("Overwrite “\(checked.name)”", systemImage: "square.and.arrow.down") {
+                        model.overwriteCheckedConfig()
+                        saved()
                     }
-                } header: {
-                    OutputHeader(uid: model.outputUID, name: model.outputUID.isEmpty ? "Output" : model.outputName, inUse: true)
-                } footer: {
-                    if outputs.isEmpty { Text(Self.help) }
+                    .foregroundStyle(model.hasUnsavedChanges ? Theme.accent : Color.secondary)
+                    .disabled(!model.hasUnsavedChanges)
+                    Button("Save as new config", systemImage: "plus.square.on.square") {
+                        newName = model.nextConfigNameForCurrentOutput
+                    }
+                } else {
+                    Button("Save current settings for \(model.outputName)", systemImage: "square.and.arrow.down") {
+                        model.saveForCurrentOutput()
+                        saved()
+                    }
                 }
+            } header: {
+                // An output with configs has its own section below.
+                if model.currentOutput != nil || model.outputUID.isEmpty {
+                    Text("Save")
+                } else {
+                    OutputHeader(uid: model.outputUID, name: model.outputName, inUse: true)
+                }
+            } footer: {
+                Text(saveFooter + (outputs.isEmpty ? "\n\n" + Self.help : ""))
             }
             ForEach(outputs) { o in
                 ConfigRows(output: o, inUse: o.uid == model.outputUID, renaming: $renaming,
@@ -36,6 +54,29 @@ struct OutputsView: View {
         }
         .navigationTitle("Outputs")
         .renameConfigAlert($renaming)
+        .alert("Save as new config", isPresented: Binding(get: { newName != nil }, set: { if !$0 { newName = nil } })) {
+            TextField("Name", text: Binding(get: { newName ?? "" }, set: { newName = $0 }))
+            Button("Cancel", role: .cancel) { newName = nil }
+            Button("Save") {
+                if let n = newName { model.saveAsNewConfig(named: n) }
+                newName = nil
+                saved()
+            }
+        } message: {
+            Text("For \(model.outputName). The current settings become this new config; the others keep theirs.")
+        }
+    }
+
+    private var saveFooter: String {
+        guard !model.outputUID.isEmpty else { return "" }
+        guard let checked = model.checkedConfig else { return "Not saved for \(model.outputName) yet." }
+        return model.hasUnsavedChanges ? "The settings in use have changes not saved in “\(checked.name)”."
+            : "The settings in use are saved in “\(checked.name)”."
+    }
+
+    private func saved() {
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        dismiss()
     }
 }
 
@@ -80,6 +121,9 @@ private struct ConfigRows: View {
                             Text(summary(p)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                         }
                         Spacer()
+                        if inUse, p.id == output.activeID, model.hasUnsavedChanges {
+                            Text("Edited").font(.caption).foregroundStyle(Theme.accent)
+                        }
                         if p.id == output.activeID { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
                     }
                 }

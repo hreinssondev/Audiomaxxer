@@ -18,6 +18,10 @@ struct OutputConfigs: Codable, Identifiable, Hashable {
 }
 
 /// Configs per output, the gain, the distortion guard and persistence.
+///
+/// The settings in use (`current`) are a working copy: edits stay there until they are saved
+/// (the save button: overwrite the checked config or save as a new one). Choosing a config or an
+/// output loads its saved version.
 @MainActor
 final class AppModel: ObservableObject {
 
@@ -25,10 +29,11 @@ final class AppModel: ObservableObject {
 
     private let log = Logger(subsystem: "com.hreinsson.SoundMaXXer", category: "model")
 
-    /// Saved configs, per output.
+    /// Saved configs, per output. Edits don't change them; saving does.
     @Published var outputs: [OutputConfigs] { didSet { profilesChanged() } }
-    /// The settings in use on an output with no saved configs: those in use before it was chosen.
-    @Published var unsaved: Profile { didSet { profilesChanged() } }
+    /// The settings in use, with unsaved changes. Loaded from the current output's checked config
+    /// (same id); an output with no saved configs keeps those in use before it was chosen.
+    @Published private(set) var current: Profile { didSet { profilesChanged() } }
     /// The output the settings in use are for: the app's route ("" until one is seen).
     @Published private(set) var outputUID: String { didSet { if oldValue != outputUID { profilesChanged() } } }
     @Published private(set) var outputName: String
@@ -67,6 +72,9 @@ final class AppModel: ObservableObject {
     private var legacyGroups: [Profile]
     /// Nothing saved yet: the first output seen gets the settings without asking.
     private var startedFresh: Bool
+    /// Unsaved changes of outputs left since the app started, by output: back on the output (with
+    /// the same config checked) they are still there, so a route that flickers loses nothing.
+    private var drafts: [String: Profile] = [:]
     private var timer: Timer?
     private var saveTask: Task<Void, Never>?
 
@@ -82,7 +90,10 @@ final class AppModel: ObservableObject {
     /// Kept apart from state.json, so an older build opened in between can't drop them.
     private struct SavedOutputs: Codable {
         var outputs: [OutputConfigs]
+        /// The settings in use (read by older builds for an output with no saved configs).
         var unsaved: Profile
+        /// The settings in use, with unsaved changes. Missing in files from before manual saving.
+        var current: Profile?
         var outputUID: String
         var outputName: String
         var declined: [String]
@@ -110,8 +121,9 @@ final class AppModel: ObservableObject {
 
         if let data = try? Data(contentsOf: Self.outputsURL),
            let o = try? JSONDecoder().decode(SavedOutputs.self, from: data) {
-            outputs = o.outputs.filter { !$0.configs.isEmpty }
-            unsaved = o.unsaved
+            let outs = o.outputs.filter { !$0.configs.isEmpty }
+            outputs = outs
+            current = o.current ?? outs.first { $0.uid == o.outputUID }?.active ?? o.unsaved
             outputUID = o.outputUID
             outputName = o.outputName
             declined = Set(o.declined)
@@ -132,7 +144,7 @@ final class AppModel: ObservableObject {
                 }
             }
             outputs = outs
-            unsaved = inUse.map { var p = $0; p.pinnedOutputs = []; return p } ?? Profile(name: "Config 1")
+            current = inUse.map { var p = $0; p.pinnedOutputs = []; return p } ?? Profile(name: "Config 1")
             outputUID = ""
             outputName = ""
             declined = []
@@ -157,16 +169,25 @@ final class AppModel: ObservableObject {
 
     private var outputIndex: Int? { outputs.firstIndex { $0.uid == outputUID } }
 
-    /// The settings in use: the current output's checked config, or `unsaved`.
+    /// The settings in use (`current`): what every control edits.
     var active: Profile {
-        get { outputIndex.map { outputs[$0].active } ?? unsaved }
-        set {
-            if let o = outputIndex {
-                if let i = outputs[o].configs.firstIndex(where: { $0.id == newValue.id }) { outputs[o].configs[i] = newValue }
-            } else {
-                unsaved = newValue
-            }
-        }
+        get { current }
+        set { current = newValue }
+    }
+
+    /// The current output's checked config, as saved.
+    var checkedConfig: Profile? { currentOutput?.active }
+
+    /// The settings in use differ from the current output's checked config.
+    var hasUnsavedChanges: Bool {
+        guard let saved = checkedConfig else { return false }
+        return !Self.sameSettings(current, saved)
+    }
+
+    /// Whether two configs sound the same: EQs (and their on/off), gain, guard and crossfeed.
+    private static func sameSettings(_ a: Profile, _ b: Profile) -> Bool {
+        a.preamp == b.preamp && a.layers.count == b.layers.count
+            && zip(a.layers, b.layers).allSatisfy { $0.enabled == $1.enabled && $0.sameSettings(as: $1) }
     }
 
     var activeBinding: Binding<Profile> {
@@ -209,11 +230,12 @@ final class AppModel: ObservableObject {
 
     /// Saves the settings in use as the current output's first config. From then on choosing the
     /// output loads them.
-    func saveForCurrentOutput() {
+    func saveForCurrentOutput(named name: String? = nil) {
         guard !outputUID.isEmpty, outputIndex == nil else { return }
-        // Same ids as `unsaved`, so the screen stays on the EQ being edited.
-        var c = unsaved
-        c.name = Self.nextConfigName(taken: [])
+        // Same ids as `current`, so the screen stays on the EQ being edited.
+        var c = current
+        c.name = Self.cleanName(name) ?? Self.nextConfigName(taken: [])
+        current.name = c.name
         var o = OutputConfigs(uid: outputUID, name: outputName, configs: [c], activeID: c.id)
         for var g in legacyGroups {
             g.name = Self.configName(fromGroup: g.name, taken: o.configs.map(\.name))
@@ -226,6 +248,52 @@ final class AppModel: ObservableObject {
         outputs.append(o)
     }
 
+    /// Writes the settings in use over the current output's checked config.
+    func overwriteCheckedConfig() {
+        guard let o = outputIndex else { return }
+        let id = outputs[o].activeID
+        guard let i = outputs[o].configs.firstIndex(where: { $0.id == id }) else { return }
+        var c = current
+        c.id = id
+        c.name = outputs[o].configs[i].name
+        c.pinnedOutputs = []
+        current = c
+        outputs[o].configs[i] = c
+        log.notice("saved \(c.name, privacy: .public) for \(self.outputName, privacy: .public)")
+    }
+
+    /// Saves the settings in use as a new config of the current output and checks it; the config
+    /// they came from keeps its saved version. With no saved configs, it is the output's first.
+    func saveAsNewConfig(named name: String) {
+        guard let o = outputIndex else { saveForCurrentOutput(named: name); return }
+        var c = current
+        c.id = UUID()
+        c.name = Self.cleanName(name) ?? Self.nextConfigName(taken: outputs[o].configs.map(\.name))
+        c.pinnedOutputs = []
+        // Layer ids stay, so the screen stays on the EQ being edited.
+        current = c
+        outputs[o].configs.append(c)
+        outputs[o].activeID = c.id
+        log.notice("saved new \(c.name, privacy: .public) for \(self.outputName, privacy: .public)")
+    }
+
+    /// The name a new config gets by default.
+    var nextConfigNameForCurrentOutput: String {
+        Self.nextConfigName(taken: currentOutput?.configs.map(\.name) ?? [])
+    }
+
+    private static func cleanName(_ name: String?) -> String? {
+        let n = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return n.isEmpty ? nil : n
+    }
+
+    /// Loads the current output's checked config as saved, dropping unsaved changes.
+    private func loadCheckedConfig() {
+        guard let o = outputIndex else { return }
+        drafts[outputUID] = nil
+        current = outputs[o].active
+    }
+
     /// The answer to "Save the current settings for <output>?". "Not now" isn't asked again.
     func answerAskingOutput(save: Bool) {
         guard let o = askingOutput else { return }
@@ -234,11 +302,14 @@ final class AppModel: ObservableObject {
         if save { saveForCurrentOutput() } else { declined.insert(o.uid); scheduleSave() }
     }
 
-    /// Checks `id` among `uid`'s configs. For the current output it is loaded now.
+    /// Checks `id` among `uid`'s configs. For the current output it is loaded now, as saved
+    /// (the checked one too: that drops unsaved changes).
     func selectConfig(_ id: UUID, of uid: String) {
         guard let o = outputs.firstIndex(where: { $0.uid == uid }),
               outputs[o].configs.contains(where: { $0.id == id }) else { return }
         outputs[o].activeID = id
+        drafts[uid] = nil
+        if uid == outputUID { loadCheckedConfig() }
     }
 
     /// Adds a config to `uid` (flat, or a copy of `source`) and checks it.
@@ -252,6 +323,8 @@ final class AppModel: ObservableObject {
         for i in p.layers.indices { p.layers[i].id = UUID() }
         outputs[o].configs.append(p)
         outputs[o].activeID = p.id
+        drafts[uid] = nil
+        if uid == outputUID { loadCheckedConfig() }
     }
 
     func renameConfig(_ id: UUID, of uid: String, to name: String) {
@@ -259,6 +332,8 @@ final class AppModel: ObservableObject {
         guard !name.isEmpty, let o = outputs.firstIndex(where: { $0.uid == uid }),
               let i = outputs[o].configs.firstIndex(where: { $0.id == id }) else { return }
         outputs[o].configs[i].name = name
+        if uid == outputUID, current.id == id { current.name = name }
+        if drafts[uid]?.id == id { drafts[uid]?.name = name }
     }
 
     /// Deletes a config. Deleting an output's last one forgets the output.
@@ -268,6 +343,8 @@ final class AppModel: ObservableObject {
         outputs[o].configs.removeAll { $0.id == id }
         if !outputs[o].configs.contains(where: { $0.id == outputs[o].activeID }) {
             outputs[o].activeID = outputs[o].configs[0].id
+            drafts[uid] = nil
+            if uid == outputUID { loadCheckedConfig() }
         }
     }
 
@@ -275,10 +352,8 @@ final class AppModel: ObservableObject {
     /// the current output, its settings stay in use (not asked again until then).
     func forgetOutput(_ uid: String) {
         guard let o = outputs.firstIndex(where: { $0.uid == uid }) else { return }
-        if uid == outputUID {
-            unsaved = outputs[o].active
-            askedUID = uid
-        }
+        if uid == outputUID { askedUID = uid }
+        drafts[uid] = nil
         declined.remove(uid)
         outputs.remove(at: o)
     }
@@ -363,10 +438,16 @@ final class AppModel: ObservableObject {
             if let o = outputIndex, outputs[o].name != name { outputs[o].name = name }
             return
         }
-        // An output with no configs keeps the settings in use. Set before the switch, so the
-        // engine never gets older settings in between.
-        if !outputs.contains(where: { $0.uid == uid }), outputIndex != nil { unsaved = active }
-        if let o = outputs.firstIndex(where: { $0.uid == uid }), outputs[o].name != name { outputs[o].name = name }
+        // Unsaved changes are kept for when this output comes back.
+        if outputIndex != nil, hasUnsavedChanges { drafts[outputUID] = current }
+        // An output with configs loads its checked one (or its unsaved changes to it); one with
+        // none keeps the settings in use. Set before the switch, so the engine never gets older
+        // settings in between.
+        if let o = outputs.firstIndex(where: { $0.uid == uid }) {
+            if outputs[o].name != name { outputs[o].name = name }
+            let saved = outputs[o].active
+            if let d = drafts.removeValue(forKey: uid), d.id == saved.id { current = d } else { current = saved }
+        }
         outputName = name
         outputUID = uid
         askedUID = nil
@@ -466,7 +547,7 @@ final class AppModel: ObservableObject {
             var group = active
             group.pinnedOutputs = []
             let s = Saved(profiles: [group], activeID: group.id, bypass: bypass, presets: presets)
-            let o = SavedOutputs(outputs: outputs, unsaved: unsaved, outputUID: outputUID, outputName: outputName,
+            let o = SavedOutputs(outputs: outputs, unsaved: current, current: current, outputUID: outputUID, outputName: outputName,
                                  declined: declined.sorted(), legacyGroups: legacyGroups)
             do {
                 try JSONEncoder().encode(s).write(to: Self.stateURL, options: .atomic)

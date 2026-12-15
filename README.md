@@ -42,9 +42,12 @@ or an **AirPlay receiver**.
   ones in use, after a confirmation.
 - **Configs per output**: the first time you choose an output (AirPods, a DAC, an AirPlay
   receiver…), Audiomaxxer asks whether to save the current settings for it. From then on it
-  switches to that output's config whenever the output is chosen. ⋯ → Outputs lists every
-  output with saved configs: keep several per output and pick which one each output uses
-  (swipe to rename, duplicate or delete).
+  switches to that output's config whenever the output is chosen. Changes aren't saved until
+  you save them: the save button (left of the power button, with a dot while there are unsaved
+  changes) overwrites the checked config or saves the settings as a new one. It opens the same
+  page as ⋯ → Outputs, which lists every output with saved configs: keep several per output and
+  pick which one each output uses (tap the checked one to go back to its saved version; swipe to
+  rename, duplicate or delete).
 - **AirPlay**: tap the status line → AirPlay and pick a receiver (an AV receiver, AirPlay
   speaker…). Audiomaxxer streams the EQ'd sound to it itself, because iOS's own AirPlay would
   bypass the EQ. On Denon and Marantz receivers the iPhone's volume buttons set the

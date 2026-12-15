@@ -38,8 +38,8 @@ struct ContentView: View {
     private var totalBands: [EQBand] { model.active.activeBands }
 
     var body: some View {
-        // While the EQ is off, only the power button, the "EQ off" pill, the output status line and
-        // the EQ dropdown can be touched.
+        // While the EQ is off, only the save, power and ⋯ buttons, the "EQ off" pill, the output
+        // status line and the EQ dropdown can be touched.
         eqPage
         .overlayPreferenceValue(GraphBoundsKey.self) { anchor in
             if model.bypass, let anchor {
@@ -84,7 +84,7 @@ struct ContentView: View {
             }
             Button("Cancel", role: .cancel) { loading = nil }
         } message: {
-            Text("Replaces \(model.currentOutput.map { "\($0.active.name)'s" } ?? "the") EQs, gain and crossfeed. This can't be undone.")
+            Text("Replaces the EQs, gain and crossfeed in use. They're saved in a config only when you save them.")
         }
         // An output chosen for the first time. Waits while a sheet or the load alert is up.
         .alert("Save the current settings for \(model.askingOutput?.name ?? "")?",
@@ -157,6 +157,23 @@ struct ContentView: View {
         HStack(alignment: .center, spacing: 10) {
             StatusLine { sheet = .outputGuide }
             Spacer(minLength: 8)
+            // Save: the Outputs page, which saves over the checked config or as a new one. The dot
+            // means changes not saved in the checked config. Usable while the EQ is off too.
+            Button { sheet = .outputs } label: {
+                Image(systemName: "square.and.arrow.down")
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(.primary)
+                    .frame(width: 42, height: 42)
+                    .background(Circle().fill(Theme.panel))
+                    .overlay(alignment: .topTrailing) {
+                        if model.hasUnsavedChanges {
+                            Circle().fill(Theme.accent).frame(width: 10, height: 10).offset(x: -2, y: 2)
+                        }
+                    }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Save")
+            .accessibilityValue(model.hasUnsavedChanges ? "Unsaved changes" : "")
             Button {
                 model.bypass.toggle()
             } label: {

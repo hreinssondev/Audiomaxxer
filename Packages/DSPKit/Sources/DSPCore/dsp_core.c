@@ -365,7 +365,15 @@ struct amx_engine {
     int primed;
     double fillAvg;
     double ppm;
-    uint32_t baseTarget, target;
+    uint32_t baseTarget, target, maxTarget;
+    uint32_t renderTarget;  // floor from the render size; only grows
+    uint32_t lastAvail;     // buffered input left after the previous block
+    double excess;          // input that came in beyond the steady rate (leaky), frames
+    double burstPeak;       // the largest recent `excess`, decaying
+
+    // declick: fade in after (re)priming, ramp down from the last frame on running dry
+    uint32_t rampLen, rampIn, tailLeft;
+    float lastL, lastR;
 
     _Atomic int32_t muted;
 
@@ -414,6 +422,10 @@ amx_engine *amx_create(double inRate, double outRate, uint32_t maxFrames) {
 
     e->baseTarget = (uint32_t)lround(0.050 * inRate);  // 50 ms
     e->target = e->baseTarget;
+    e->renderTarget = e->baseTarget;
+    e->maxTarget = (uint32_t)lround(0.300 * inRate);   // 300 ms
+    e->rampLen = (uint32_t)lround(0.005 * outRate);    // 5 ms
+    if (e->rampLen < 1) e->rampLen = 1;
     return e;
 }
 
@@ -536,12 +548,33 @@ void amx_process(amx_engine *e, float *l, float *r, uint32_t frames) {
     }
 }
 
+/// Silence, except just after the sound stopped: then a short ramp from the last frame down to
+/// zero, so running dry doesn't click.
+static void silence_block(amx_engine *e, float *l, float *r, uint32_t n) {
+    for (uint32_t i = 0; i < n; i++) {
+        if (e->tailLeft > 0) {
+            e->tailLeft--;
+            const float g = (float)e->tailLeft / (float)e->rampLen;
+            l[i] = e->lastL * g;
+            r[i] = e->lastR * g;
+        } else {
+            l[i] = 0;
+            r[i] = 0;
+        }
+    }
+    atomic_store_explicit(&e->mReceiving, 0, memory_order_relaxed);
+}
+
 /// Pulls `n` output frames worth of audio from the link into l/r (or silence).
+///
+/// The link can deliver in bursts: the system's IO cycle on the extension's side may hand over
+/// 4096 frames (85 ms) or more at once, especially right after Audiomaxxer is chosen, and a busy
+/// moment can hold the link up and then let it all through. A buffer smaller than a burst runs dry
+/// before the next one arrives, every time (a crunchy, choppy sound). So the target follows the
+/// largest recent burst, measured as input arriving beyond the steady rate.
 static void source_block(amx_engine *e, float *l, float *r, uint32_t n) {
     if (!e->pull || !e->avail) {
-        memset(l, 0, n * sizeof(float));
-        memset(r, 0, n * sizeof(float));
-        atomic_store_explicit(&e->mReceiving, 0, memory_order_relaxed);
+        silence_block(e, l, r, n);
         return;
     }
 
@@ -549,40 +582,55 @@ static void source_block(amx_engine *e, float *l, float *r, uint32_t n) {
     // buffers (e.g. 4096 frames) when the screen locks.
     const uint32_t renderIn = (uint32_t)ceil(n * e->nominalRatio);
     uint32_t t = 2 * renderIn + 1024;
-    if (t < e->baseTarget) t = e->baseTarget;
-    if (t > e->target) e->target = t;
+    if (t > e->renderTarget) e->renderTarget = t;
+
+    uint32_t avail = e->avail(e->ctx);
+
+    // Burst size: what arrived since the last block, less a steady block's worth (counted whether
+    // or not we play, so waiting to prime doesn't look like a burst). Leaks over ~2 s so jitter
+    // doesn't add up; the peak decays over ~20 s once the bursts stop.
+    const double arrived = avail > e->lastAvail ? (double)(avail - e->lastAvail) : 0.0;
+    e->excess = e->excess * exp(-(double)n / (e->outRate * 2.0)) + arrived - (double)n * e->nominalRatio;
+    if (e->excess < 0) e->excess = 0;
+    e->burstPeak *= exp(-(double)n / (e->outRate * 20.0));
+    if (e->excess > e->burstPeak) e->burstPeak = e->excess;
+    uint32_t target = e->renderTarget;
+    const double bt = 1.25 * e->burstPeak;
+    if (bt > (double)target) target = (uint32_t)bt;
+    if (target > e->maxTarget) target = e->maxTarget;
+    e->target = target;
 
     const double ratio = e->nominalRatio * (1.0 + e->ppm * 1e-6);
     const uint32_t need = amx_resampler_needed(e->rs, n, ratio);
-    uint32_t avail = e->avail(e->ctx);
 
     if (!e->primed) {
         if (avail >= e->target + need) {
             e->primed = 1;
             e->fillAvg = avail;
             e->ppm = 0;
+            e->rampIn = e->rampLen;
+            e->tailLeft = 0;
             // Start at the target, not with whatever piled up while we waited.
             if (e->discard && avail > e->target + need) {
                 e->discard(e->ctx, avail - e->target - need);
                 avail = e->target + need;
             }
         } else {
-            memset(l, 0, n * sizeof(float));
-            memset(r, 0, n * sizeof(float));
-            atomic_store_explicit(&e->mReceiving, 0, memory_order_relaxed);
+            silence_block(e, l, r, n);
+            e->lastAvail = avail;
             af_store(&e->mBufMs, (float)(avail * 1000.0 / e->inRate));
             return;
         }
     }
 
     if (avail < need) {
-        // Ran dry (source paused, or the link stalled): silence and re-prime.
+        // Ran dry (source paused, or the link stalled): ramp down, silence and re-prime.
         e->primed = 0;
         atomic_fetch_add_explicit(&e->mUnderruns, 1, memory_order_relaxed);
         amx_resampler_reset(e->rs);
-        memset(l, 0, n * sizeof(float));
-        memset(r, 0, n * sizeof(float));
-        atomic_store_explicit(&e->mReceiving, 0, memory_order_relaxed);
+        e->tailLeft = e->rampLen;
+        silence_block(e, l, r, n);
+        e->lastAvail = avail;
         return;
     }
 
@@ -592,6 +640,7 @@ static void source_block(amx_engine *e, float *l, float *r, uint32_t n) {
         avail = e->target + need;
         e->fillAvg = avail;
     }
+    e->lastAvail = avail - need;
 
     uint32_t got = 0;
     while (got < need) {
@@ -602,6 +651,14 @@ static void source_block(amx_engine *e, float *l, float *r, uint32_t n) {
         got += chunk;
     }
     amx_resampler_pull(e->rs, l, r, n, ratio);
+
+    for (uint32_t i = 0; i < n && e->rampIn > 0; i++, e->rampIn--) {
+        const float g = 1.0f - (float)e->rampIn / (float)e->rampLen;
+        l[i] *= g;
+        r[i] *= g;
+    }
+    e->lastL = l[n - 1];
+    e->lastR = r[n - 1];
 
     // Drift control: steer the smoothed fill to the target by nudging the ratio.
     const double alpha = 1.0 - exp(-(double)n / (e->outRate * 1.0));

@@ -115,6 +115,28 @@ int main(int argc, char **argv) {
         CHECK(got == 200 && out[0] == 0.1f && out[399] == 0.1f, "reads only the new samples (%u, %.2f)", got, out[0]);
         close(fd);
         [rx stop];
+        runFor(0.3);
+
+        // Presence: the extension offers Audiomaxxer only while the app runs.
+        CHECK(!MDPAppIsRunning(), "presence: no app, not running");
+        app = startApp();
+        CHECK(MDPAppIsRunning(), "presence: app running");
+        BOOL all = YES;
+        for (int i = 0; i < 60; i++) { all = all && MDPAppIsRunning(); usleep(2000); }
+        CHECK(all, "presence: 60 quick checks all answered (backlog never fills)");
+        kill(app, SIGKILL); waitpid(app, NULL, 0);
+        usleep(100000);
+        CHECK(!MDPAppIsRunning(), "presence: app force quit, not running");
+
+        // A presence check is never taken for the extension's link.
+        CHECK([rx start], "receiver listening again");
+        runFor(0.2);
+        CHECK(MDPAppIsRunning(), "presence: in-process receiver answers");
+        BOOL everPeer = NO;
+        for (int i = 0; i < 20; i++) { MDPAppIsRunning(); runFor(0.005); everPeer = everPeer || rx.hasPeer; }
+        CHECK(!everPeer, "presence checks never show as the extension connected");
+        [rx stop];
+        runFor(0.3);
 
         printf(failures ? "%d FAILED\n" : "all passed\n", failures);
         return failures ? 1 : 0;

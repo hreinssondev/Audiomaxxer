@@ -20,6 +20,7 @@
 #import <stdatomic.h>
 #import <notify.h>
 #import <mach/mach_time.h>
+#import <poll.h>
 
 static os_log_t MDPLinkLog(void) {
     static os_log_t l;
@@ -69,6 +70,45 @@ static double MDPSecondsSince(uint64_t t) {
 // Audiomaxxer: how long the app may be unreachable before the extension gives the output back.
 // Nothing listening means the app's process is gone: the app never closes its listener.
 #define MDP_APP_GONE_SECONDS 1.0
+
+// ---- Audiomaxxer: is the app running? ----
+
+static struct sockaddr_in MDPLoopback(uint16_t port) {
+    struct sockaddr_in a;
+    memset(&a, 0, sizeof(a));
+    a.sin_family = AF_INET;
+    a.sin_port = htons(port);
+    inet_pton(AF_INET, MDP_LINK_HOST, &a.sin_addr);
+    return a;
+}
+
+BOOL MDPAppIsRunning(void) {
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0) return YES;
+    int one = 1;
+    setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
+    fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK);
+    struct sockaddr_in a = MDPLoopback(MDP_PRESENCE_PORT);
+    int err = 0;
+    if (connect(fd, (struct sockaddr *)&a, sizeof(a)) != 0) {
+        err = errno;
+        if (err == EINPROGRESS) {
+            // Loopback answers at once; a backlog that is full could leave it hanging.
+            struct pollfd p = { .fd = fd, .events = POLLOUT };
+            err = ETIMEDOUT;
+            if (poll(&p, 1, 150) == 1) {
+                socklen_t len = sizeof(err);
+                if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &len) != 0) err = errno;
+            }
+        }
+    }
+    close(fd);
+    if (err && err != ECONNREFUSED) {
+        static int logged = 0;
+        if (logged++ < 5) os_log_error(MDPLinkLog(), "presence check: errno=%d, taken as running", err);
+    }
+    return err != ECONNREFUSED;
+}
 
 // ---- 送り手 ----
 
@@ -301,6 +341,8 @@ static double MDPSecondsSince(uint64_t t) {
 @implementation MDPLinkReceiver {
     int _listenFd;
     int _peerFd;
+    // Audiomaxxer: MDP_PRESENCE_PORT. Connections there are closed at once.
+    int _presenceFd;
     dispatch_queue_t _q;
     dispatch_source_t _timer;
     float *_ring;
@@ -326,6 +368,7 @@ static double MDPSecondsSince(uint64_t t) {
     if ((self = [super init])) {
         _listenFd = -1;
         _peerFd = -1;
+        _presenceFd = -1;
         _q = MDPLinkQueue("com.hreinsson.SoundMaXXer.link.recv");
         _ring = calloc(RECV_RING_SAMPLES, sizeof(float));
         _rxBuf = calloc(1, RX_BUF_BYTES);
@@ -378,6 +421,7 @@ static double MDPSecondsSince(uint64_t t) {
     _listenFd = fd;
     _rxLen = 0;
     os_log_error(MDPLinkLog(), "MDP receiver 待ち受け開始 port=%d", MDP_LINK_PORT);
+    [self openPresence];
 
     _timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, _q);
     dispatch_source_set_timer(_timer, DISPATCH_TIME_NOW, 5 * NSEC_PER_MSEC, 1 * NSEC_PER_MSEC);
@@ -387,9 +431,27 @@ static double MDPSecondsSince(uint64_t t) {
     return YES;
 }
 
+/// Audiomaxxer: tells the extension the app runs (MDPAppIsRunning). If this fails, Audiomaxxer
+/// isn't offered as an output, so it is logged.
+- (void)openPresence {
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0) { os_log_error(MDPLinkLog(), "presence socket errno=%d", errno); return; }
+    int one = 1;
+    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+    struct sockaddr_in a = MDPLoopback(MDP_PRESENCE_PORT);
+    if (bind(fd, (struct sockaddr *)&a, sizeof(a)) != 0 || listen(fd, 16) != 0) {
+        os_log_error(MDPLinkLog(), "presence listen on port %d failed errno=%d", MDP_PRESENCE_PORT, errno);
+        close(fd);
+        return;
+    }
+    fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK);
+    _presenceFd = fd;
+}
+
 - (void)stop {
     if (_timer) { dispatch_source_cancel(_timer); _timer = nil; }
     dispatch_async(_q, ^{
+        if (self->_presenceFd >= 0) { close(self->_presenceFd); self->_presenceFd = -1; }
         if (self->_peerFd >= 0) { close(self->_peerFd); self->_peerFd = -1; }
         if (self->_listenFd >= 0) { close(self->_listenFd); self->_listenFd = -1; }
         self->_rxLen = 0;
@@ -470,6 +532,12 @@ static double MDPSecondsSince(uint64_t t) {
 
 - (void)pump {
     if (_listenFd < 0) return;
+    // Audiomaxxer: presence checks only need the connection to be made.
+    for (int i = 0; _presenceFd >= 0 && i < 16; i++) {
+        int c = accept(_presenceFd, NULL, NULL);
+        if (c < 0) break;
+        close(c);
+    }
     if (_peerFd < 0) {
         int c = accept(_listenFd, NULL, NULL);
         if (c >= 0) {

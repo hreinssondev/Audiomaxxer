@@ -167,19 +167,53 @@ final class AudiomaxxerExtension: MediaDeviceExtension, RealtimeSampleHandling {
         log.notice("AudiomaxxerExtension init")
     }
 
+    // MARK: - Discovery (Audiomaxxer: only while the app runs)
+    //
+    // Audiomaxxer is offered to iOS only while the app runs (answers on MDP_PRESENCE_PORT):
+    // without the app nothing plays, and with the app closed iOS still put up "Connect to
+    // Audiomaxxer" at the top of the screen (user, 2026-12-15). Checked every second while iOS
+    // discovers, so opening the app with the output list open adds Audiomaxxer to it.
+
+    private var discoveryTimer: Timer?
+    /// foundDevice was called and not taken back.
+    private var offered = false
+
     func startDeviceDiscovery() {
-        guard let dev = localDevice else {
+        guard localDevice != nil else {
             log.error("MediaOutputDevice の init が nil を返した。endpoints の渡し方を変える")
             routingManager.discoveryFailed(MediaDeviceError(.discoveryFailed))
             return
         }
-        // ここも privacy: .public。既定だと <private> で潰れて、
-        // 何を名乗ったのかログから読めない。
-        log.notice("startDeviceDiscovery -> foundDevice \(dev.description, privacy: .public)")
-        routingManager.foundDevice(dev)
+        log.notice("startDeviceDiscovery")
+        offered = false
+        checkApp()
+        discoveryTimer?.invalidate()
+        discoveryTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkApp() }
+        }
+    }
+
+    private func checkApp() {
+        guard let dev = localDevice else { return }
+        let running = MDPAppIsRunning()
+        if running, !offered {
+            offered = true
+            // ここも privacy: .public。既定だと <private> で潰れて、
+            // 何を名乗ったのかログから読めない。
+            log.notice("app running -> foundDevice \(dev.description, privacy: .public)")
+            routingManager.foundDevice(dev)
+        } else if !running, offered, activeSession == nil, !quitting {
+            // Never while active: the app-gone path gives the output back then.
+            offered = false
+            log.notice("app not running -> lostDevice")
+            routingManager.lostDevice(dev)
+        }
     }
 
     func stopDeviceDiscovery() {
+        discoveryTimer?.invalidate()
+        discoveryTimer = nil
+        offered = false
         if let dev = localDevice { routingManager.lostDevice(dev) }
         log.notice("stopDeviceDiscovery")
     }

@@ -1,75 +1,56 @@
 import DSPKit
 import SwiftUI
 
-/// ⋯ → Configs: the current output's saved configs, the same way groups worked (tap one to switch
-/// to it; swipe to rename, duplicate or delete), and the other outputs with saved configs. Whenever
-/// an output is chosen, its checked config is loaded.
-struct ConfigsView: View {
+/// ⋯ → Outputs: every output with saved configs, each with its configs, the output in use first.
+/// Works the way groups did: tap a config to check it (the output in use loads it now, another
+/// output the next time it is chosen); swipe to rename, duplicate or delete.
+struct OutputsView: View {
     @EnvironmentObject private var model: AppModel
     @State private var renaming: ConfigRef?
 
+    private static let help = "Whenever an output is chosen, its checked config is loaded. Swipe a config to rename, duplicate or delete it; deleting an output's last config forgets the output."
+
     var body: some View {
+        // The output in use first, then the others in the order they were saved.
+        let outputs = model.outputs.filter { $0.uid == model.outputUID } + model.outputs.filter { $0.uid != model.outputUID }
         List {
-            if let o = model.currentOutput {
-                ConfigRows(output: o, renaming: $renaming)
-            } else if model.outputUID.isEmpty {
-                Section { Text("No output yet.").foregroundStyle(.secondary) }
-            } else {
+            if model.currentOutput == nil {
                 Section {
-                    Button("Save current settings for \(model.outputName)", systemImage: "square.and.arrow.down") {
-                        model.saveForCurrentOutput()
+                    if model.outputUID.isEmpty {
+                        Text("No output yet.").foregroundStyle(.secondary)
+                    } else {
+                        Button("Save current settings for \(model.outputName)", systemImage: "square.and.arrow.down") {
+                            model.saveForCurrentOutput()
+                        }
                     }
                 } header: {
-                    Text(model.outputName)
+                    OutputHeader(uid: model.outputUID, name: model.outputUID.isEmpty ? "Output" : model.outputName, inUse: true)
                 } footer: {
-                    Text("\(model.outputName) then switches to them whenever it's chosen.")
+                    if outputs.isEmpty { Text(Self.help) }
                 }
             }
-            let others = model.outputs.filter { $0.uid != model.outputUID }
-            if !others.isEmpty {
-                Section {
-                    ForEach(others) { o in
-                        NavigationLink {
-                            OutputConfigsView(uid: o.uid)
-                        } label: {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(o.name)
-                                Text(o.configs.count == 1 ? o.active.name : "\(o.active.name) · \(o.configs.count) configs")
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                        .swipeActions {
-                            Button("Forget", role: .destructive) { model.forgetOutput(o.uid) }
-                        }
-                    }
-                } header: {
-                    Text("Other outputs")
-                } footer: {
-                    Text("Swipe an output to forget its configs.")
-                }
+            ForEach(outputs) { o in
+                ConfigRows(output: o, inUse: o.uid == model.outputUID, renaming: $renaming,
+                           footer: o.uid == outputs.last?.uid ? Self.help : nil)
             }
         }
-        .navigationTitle("Configs")
+        .navigationTitle("Outputs")
         .renameConfigAlert($renaming)
     }
 }
 
-/// Another output's configs: the checked one is loaded the next time it is chosen.
-private struct OutputConfigsView: View {
-    @EnvironmentObject private var model: AppModel
-    @Environment(\.dismiss) private var dismiss
+/// An output's name, with "In use" for the current output.
+private struct OutputHeader: View {
     let uid: String
-    @State private var renaming: ConfigRef?
+    let name: String
+    let inUse: Bool
 
     var body: some View {
-        let output = model.outputs.first { $0.uid == uid }
-        List {
-            if let output { ConfigRows(output: output, renaming: $renaming) }
+        HStack(spacing: 6) {
+            Image(systemName: uid.hasPrefix("airplay:") ? "airplayaudio" : "hifispeaker")
+            Text(name)
+            if inUse { Text("· In use").foregroundStyle(Theme.accent) }
         }
-        .navigationTitle(output?.name ?? "")
-        .renameConfigAlert($renaming)
-        // Its last config deleted: the output is forgotten.
-        .onChange(of: output == nil) { _, gone in if gone { dismiss() } }
     }
 }
 
@@ -79,11 +60,13 @@ private struct ConfigRef: Identifiable {
     var name: String
 }
 
-/// An output's configs, the checked one first in use, and "New config".
+/// An output's configs, with "New config".
 private struct ConfigRows: View {
     @EnvironmentObject private var model: AppModel
     let output: OutputConfigs
+    let inUse: Bool
     @Binding var renaming: ConfigRef?
+    let footer: String?
 
     var body: some View {
         Section {
@@ -105,14 +88,13 @@ private struct ConfigRows: View {
                     Button("Rename") { renaming = ConfigRef(uid: output.uid, id: p.id, name: p.name) }.tint(.blue)
                     Button("Duplicate") { model.addConfig(to: output.uid, copying: p) }.tint(.gray)
                 }
+                .accessibilityAddTraits(p.id == output.activeID ? .isSelected : [])
             }
-        } header: {
-            Text(output.name)
-        } footer: {
-            Text("\(output.name) switches to the checked config whenever it's chosen. Swipe a config to rename, duplicate or delete it.")
-        }
-        Section {
             Button("New config", systemImage: "plus") { model.addConfig(to: output.uid) }
+        } header: {
+            OutputHeader(uid: output.uid, name: output.name, inUse: inUse)
+        } footer: {
+            if let footer { Text(footer) }
         }
     }
 

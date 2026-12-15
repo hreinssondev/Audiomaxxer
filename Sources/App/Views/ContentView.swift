@@ -190,8 +190,7 @@ struct ContentView: View {
                     .frame(width: 42, height: 42)
                     .background(Circle().fill(Theme.panel))
             }
-            .accessibilityLabel("More")
-            .lockedWhileOff(model.bypass)
+            .accessibilityLabel("More")   // usable while the EQ is off too
         }
     }
 

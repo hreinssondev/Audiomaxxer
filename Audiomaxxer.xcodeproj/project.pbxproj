@@ -7,7 +7,6 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		020C75925E62560753F40155 /* PresetViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43AFE106A06D960A3AE67C69 /* PresetViews.swift */; };
 		05D9F5F217CDAD0745FA2D85 /* ConfigViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64851EDCC9D5C78DC9087CA9 /* ConfigViews.swift */; };
 		0879486DB573398062F10961 /* AudiomaxxerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19073517710963D42CFB75EF /* AudiomaxxerApp.swift */; };
 		1B72E953DAE1F95EC032CD24 /* Demo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00A0972AB6191AA8E427291C /* Demo.swift */; };
@@ -80,7 +79,6 @@
 		38C701D8FEA8854BFCE50DF7 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		3AE0EA9181717580FF5713EE /* PreampSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreampSection.swift; sourceTree = "<group>"; };
 		3F1C60D2CC7AB71B25A62959 /* AudiomaxxerExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.extensionkit-extension"; includeInIndex = 0; path = AudiomaxxerExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
-		43AFE106A06D960A3AE67C69 /* PresetViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresetViews.swift; sourceTree = "<group>"; };
 		441DDCC8074F7F9635BC4D64 /* LayerPanels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayerPanels.swift; sourceTree = "<group>"; };
 		530AA90EB3A64C9C33D26523 /* Extension-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Extension-Bridging-Header.h"; sourceTree = "<group>"; };
 		5C875BBE259E4356C4CF7637 /* AirPlayBrowser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirPlayBrowser.swift; sourceTree = "<group>"; };
@@ -155,7 +153,6 @@
 				441DDCC8074F7F9635BC4D64 /* LayerPanels.swift */,
 				80E943669F1BF355D54F4FEF /* OtherViews.swift */,
 				3AE0EA9181717580FF5713EE /* PreampSection.swift */,
-				43AFE106A06D960A3AE67C69 /* PresetViews.swift */,
 				78039AE2946BB9949ABFDA03 /* RoutePicker.swift */,
 				0DD7E5F2DD8D2609D7E72DAF /* Theme.swift */,
 			);
@@ -396,7 +393,6 @@
 				8F3E2F59FE68269C3185AC0A /* OutputColors.swift in Sources */,
 				D5F26271F016391C30664CEE /* PreampSection.swift in Sources */,
 				2BC8CB79DCE960441300CD05 /* Premades.swift in Sources */,
-				020C75925E62560753F40155 /* PresetViews.swift in Sources */,
 				E32FB949A34FC5710D678B25 /* Presets.swift in Sources */,
 				2BF44AEFF399C4FDAD1F885F /* RAOPSession.swift in Sources */,
 				9ACC6A05DC3D30F33BCD89D1 /* ReceiverVolume.swift in Sources */,

@@ -119,8 +119,10 @@ final class FilledRoutePickerView: AVRoutePickerView {
 
 /// The status line's menu while Audiomaxxer is the output: an invisible UIKit button whose
 /// native menu has "AirPlay" (where the processed sound plays: this iPhone or a receiver, see
-/// AudioIO.startAirPlay), "Change Output" (iOS's own picker again, `SystemRoutePicker(openNow:)`)
-/// and "Play without Audiomaxxer" (`AudioIO.release`). The menu is set once
+/// AudioIO.startAirPlay), "Change Output" (where the processed sound plays, with Audiomaxxer
+/// kept as the output: the speaker, the connected device, AirPlay receivers, or iOS's own picker
+/// via "Other Device…", `SystemRoutePicker(openNow:)`) and "Play without Audiomaxxer"
+/// (`AudioIO.release`). The menu is set once
 /// and only replaced when the output changes, so SwiftUI's redraws never touch it; the AirPlay
 /// list is built each time it opens.
 struct ReleaseMenuButton: UIViewRepresentable {
@@ -162,20 +164,68 @@ struct ReleaseMenuButton: UIViewRepresentable {
         }
         let airPlay = UIMenu(title: "AirPlay", subtitle: airPlayName ?? "Off",
                              image: UIImage(systemName: "airplay.audio"), children: [receivers])
-        let change = UIAction(title: "Change Output",
-                              image: UIImage(systemName: "hifispeaker.2")) { _ in c.changeOutput?() }
+        // Separate parts, so the local outputs don't wait for the AirPlay search.
+        let local = UIDeferredMenuElement.uncached { completion in
+            Task { @MainActor in completion(Self.localItems()) }
+        }
+        let remote = UIDeferredMenuElement.uncached { completion in
+            Task { @MainActor in
+                await AudioIO.shared.airPlayBrowser.ready()
+                completion([UIMenu(title: "AirPlay", options: .displayInline,
+                                   children: Self.receiverItems())])
+            }
+        }
+        let other = UIAction(title: "Other Device…", subtitle: "Then choose Audiomaxxer again",
+                             image: UIImage(systemName: "list.bullet")) { _ in c.changeOutput?() }
+        let change = UIMenu(title: "Change Output", subtitle: routeName,
+                            image: UIImage(systemName: "hifispeaker.2"),
+                            children: [UIMenu(options: .displayInline, children: [local]), remote,
+                                       UIMenu(options: .displayInline, children: [other])])
         let item = UIAction(title: "Play without Audiomaxxer", subtitle: "Back to \(localRouteName)",
                             image: UIImage(systemName: "speaker.wave.2")) { _ in c.action?() }
         b.menu = UIMenu(children: [airPlay, change, item])
     }
 
+    /// Change Output: the iPhone's speaker and the device iOS has connected (AudioIO.playOnSpeaker).
+    @MainActor private static func localItems() -> [UIMenuElement] {
+        let io = AudioIO.shared
+        let local = io.airPlay == nil
+        let onSpeaker = io.routeKind == .speaker
+        var items: [UIMenuElement] = [
+            UIAction(title: "iPhone Speaker", image: UIImage(systemName: "iphone"),
+                     state: local && onSpeaker ? .on : .off) { _ in io.playOnSpeaker() },
+        ]
+        if let d = io.externalDevice {
+            items.append(UIAction(title: d.name, image: UIImage(systemName: icon(d.kind)),
+                                  state: local && !onSpeaker ? .on : .off) { _ in io.playOnDevice() })
+        } else {
+            items.append(UIAction(title: "No headphones or Bluetooth connected", attributes: .disabled) { _ in })
+        }
+        return items
+    }
+
+    private static func icon(_ kind: OutputKind) -> String {
+        switch kind {
+        case .bluetooth, .wired: "headphones"
+        case .usb: "cable.connector"
+        case .carPlay: "car"
+        default: "hifispeaker"
+        }
+    }
+
     @MainActor private static func airPlayItems() -> [UIMenuElement] {
         let io = AudioIO.shared
-        let current = io.airPlay?.id
-        var items: [UIMenuElement] = [
+        return [
             UIAction(title: "This iPhone", subtitle: io.localRouteName, image: UIImage(systemName: "iphone"),
-                     state: current == nil ? .on : .off) { _ in io.stopAirPlay() },
-        ]
+                     state: io.airPlay == nil ? .on : .off) { _ in io.stopAirPlay() },
+        ] + receiverItems()
+    }
+
+    /// The AirPlay receivers found, or a line saying there are none.
+    @MainActor private static func receiverItems() -> [UIMenuElement] {
+        let io = AudioIO.shared
+        let current = io.airPlay?.id
+        var items: [UIMenuElement] = []
         let receivers = io.airPlayBrowser.receivers
         for r in receivers {
             items.append(UIAction(title: r.name, subtitle: r.supported ? nil : "Not supported (needs pairing)",

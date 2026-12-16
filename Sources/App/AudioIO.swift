@@ -20,6 +20,11 @@
 //  and if the sound still comes at call quality the session falls back to .playback
 //  (CarPlayAudio.swift). Every other output keeps the session exactly as before (mode .normal).
 //
+//  Change Output (2026-12-16): the status-line menu moves our own output between the iPhone's
+//  speaker and the headphones/Bluetooth/USB device iOS has connected, while Audiomaxxer stays the
+//  system output (picking another output in iOS's picker would replace Audiomaxxer). Only the
+//  speaker override is in our hands: apps can't list or choose Bluetooth devices. See playOnSpeaker.
+//
 //  The rest of this file is as it was at the tag manual-changing (2026-12-13), restored on
 //  2026-12-14: the output-selection tracking that came after it is gone again.
 
@@ -70,6 +75,19 @@ final class AudioIO: ObservableObject {
     /// "Play without Audiomaxxer" was tapped and the extension hasn't gone yet (up to ~0.3 s).
     @Published private(set) var releasing = false
 
+    // Change Output
+    struct LocalDevice: Equatable {
+        let name: String
+        let uid: String
+        let kind: OutputKind
+    }
+    /// The headphones, Bluetooth device, USB DAC… iOS routes our output to when we let it, while
+    /// it seems connected. Change Output offers it beside the speaker.
+    @Published private(set) var externalDevice: LocalDevice?
+    /// Change Output → iPhone Speaker: our output is held on the speaker although a device is
+    /// connected (overrideOutputAudioPort, set again after every restart of the session).
+    @Published private(set) var speakerForced = false
+
     // AirPlay
     struct AirPlayTarget: Equatable {
         let id: String
@@ -113,8 +131,10 @@ final class AudioIO: ObservableObject {
     private func observeSession() {
         let nc = NotificationCenter.default
         observers.append(nc.addObserver(forName: AVAudioSession.routeChangeNotification,
-                                        object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.routeChanged() }
+                                        object: nil, queue: .main) { [weak self] note in
+            let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+            let reason = raw.flatMap(AVAudioSession.RouteChangeReason.init(rawValue:)) ?? .unknown
+            Task { @MainActor in self?.routeChanged(reason) }
         })
         observers.append(nc.addObserver(forName: AVAudioSession.interruptionNotification,
                                         object: nil, queue: .main) { [weak self] note in
@@ -159,7 +179,8 @@ final class AudioIO: ObservableObject {
         start()
     }
 
-    private func routeChanged() {
+    private func routeChanged(_ reason: AVAudioSession.RouteChangeReason) {
+        if speakerForced { keepSpeaker(after: reason) }
         refreshRoute()
         // CarPlay came or went: set the session up for it. Never on other outputs.
         if checkCarPlay() { return }
@@ -212,6 +233,8 @@ final class AudioIO: ObservableObject {
             if mode == .pinnedMic, !pinInputToBuiltInMic(session) {
                 log.notice("CarPlay: the iPhone mic couldn't be made the input")
             }
+            // A new category drops the override.
+            if speakerForced { overrideOutput(toSpeaker: true) }
         } catch {
             if mode == .playback {
                 // Back to the iPhone mic at the next try, rather than no sound at all.
@@ -331,6 +354,15 @@ final class AudioIO: ObservableObject {
         // If our own output points at the virtual device the audio would loop forever.
         // The virtual device reports transport RemoteStreaming (shows as AirPlay), so match by name.
         let loop = outs.contains { $0.portName.localizedCaseInsensitiveContains("Audiomaxxer") }
+        if !loop, let port = outs.first?.portType {
+            if port == .builtInSpeaker || port == .builtInReceiver {
+                // Left to itself iOS would play on a connected device: there is none.
+                if !speakerForced, externalDevice != nil { externalDevice = nil }
+            } else {
+                let d = LocalDevice(name: name, uid: uid, kind: localRouteKind)
+                if externalDevice != d { externalDevice = d }
+            }
+        }
         if loopback != loop {
             loopback = loop
             dsp?.setMuted(loop)
@@ -353,6 +385,61 @@ final class AudioIO: ObservableObject {
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(4))
             self?.releasing = false
+        }
+    }
+
+    // MARK: - Change Output
+
+    /// Our output to the iPhone's speaker, though headphones or a Bluetooth device are connected.
+    /// Audiomaxxer stays the system output.
+    func playOnSpeaker() {
+        stopAirPlay()
+        guard localRouteKind != .speaker || speakerForced else { return }
+        speakerForced = true
+        overrideOutput(toSpeaker: true)
+        log.notice("change output: speaker")
+    }
+
+    /// Our output back to the connected device (`externalDevice`), where iOS puts it by itself.
+    func playOnDevice() {
+        stopAirPlay()
+        guard speakerForced else { return }
+        speakerForced = false
+        overrideOutput(toSpeaker: false)
+        log.notice("change output: \(self.externalDevice?.name ?? "device", privacy: .public)")
+    }
+
+    private func overrideOutput(toSpeaker: Bool) {
+        let s = AVAudioSession.sharedInstance()
+        // Only .playAndRecord can (not CarPlay's .playback fallback).
+        guard s.category == .playAndRecord else { return }
+        do {
+            try s.overrideOutputAudioPort(toSpeaker ? .speaker : .none)
+        } catch {
+            log.error("output override \(toSpeaker) failed \((error as NSError).code)")
+        }
+    }
+
+    /// iOS drops the speaker override at every route change.
+    private func keepSpeaker(after reason: AVAudioSession.RouteChangeReason) {
+        switch reason {
+        case .newDeviceAvailable:
+            // Headphones plugged in or Bluetooth connected: they get the sound, as everywhere in iOS.
+            speakerForced = false
+            overrideOutput(toSpeaker: false)
+            log.notice("change output: new device, speaker no longer held")
+        case .oldDeviceUnavailable:
+            // The device went: nothing left to hold the speaker against.
+            speakerForced = false
+            externalDevice = nil
+            overrideOutput(toSpeaker: false)
+            log.notice("change output: device gone")
+        default:
+            let outs = AVAudioSession.sharedInstance().currentRoute.outputs
+            let loop = outs.contains { $0.portName.localizedCaseInsensitiveContains("Audiomaxxer") }
+            if let first = outs.first, first.portType != .builtInSpeaker, !loop {
+                overrideOutput(toSpeaker: true)
+            }
         }
     }
 

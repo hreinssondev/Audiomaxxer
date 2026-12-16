@@ -158,7 +158,8 @@ struct ContentView: View {
     private var header: some View {
         HStack(alignment: .center, spacing: 10) {
             StatusLine { sheet = .outputGuide }
-            Spacer(minLength: 8)
+                .layoutPriority(1)
+            Spacer(minLength: 4)
             // Save: the Saved page (⋯ → Saved), which saves over the checked config or as a new one. The dot
             // means changes not saved in the checked config. Usable while the EQ is off too.
             Button { sheet = .outputs } label: {
@@ -604,7 +605,36 @@ struct StatusLine: View {
         }
     }
 
-    private func label(icon: String?, alert: Bool = false) -> some View {
+    @ViewBuilder private func label(icon: String?, alert: Bool = false) -> some View {
+        if alert && !io.releasing { callout } else { line(icon: icon) }
+    }
+
+    /// Not chosen yet ("Select Audiomaxxer as the output"): a yellow pill the height of the
+    /// header's buttons, with a bigger pulsing "!" and the text on up to two lines.
+    private var callout: some View {
+        let shape = RoundedRectangle(cornerRadius: 21, style: .continuous)
+        return HStack(spacing: 7) {
+            AlertBadge(size: 20)
+            // Broken where it reads best; the pill is too narrow for "Audiomaxxer as the output".
+            Text(text == Self.notChosen ? "Select Audiomaxxer\nas the output" : text)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(AlertBadge.light)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+                // Its own width, or the header squeezes it into "Audiomaxxer…".
+                .fixedSize(horizontal: text == Self.notChosen, vertical: true)
+        }
+        .padding(.leading, 8)
+        .padding(.trailing, 11)
+        .padding(.vertical, 4)
+        .frame(minHeight: 42)
+        .background(shape.fill(AlertBadge.yellow.opacity(0.16)))
+        .overlay(shape.stroke(AlertBadge.yellow.opacity(0.9), lineWidth: 1.2))
+        .shadow(color: AlertBadge.yellow.opacity(0.3), radius: 6)
+        .contentShape(shape)
+    }
+
+    private func line(icon: String?) -> some View {
         HStack(spacing: 6) {
             Circle().fill(color).frame(width: 7, height: 7)
                 .shadow(color: color.opacity(0.8), radius: receiving ? 3 : 0)
@@ -615,7 +645,6 @@ struct StatusLine: View {
             } else if let icon {
                 Image(systemName: icon).font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
             }
-            if alert && !io.releasing { AlertBadge() }
         }
         .contentShape(Rectangle())
     }
@@ -635,19 +664,24 @@ struct StatusLine: View {
         if let v = io.volumeMessage { return "\(io.routeName) · \(v)" }
         if receiving { return "Processing · \(io.routeName)" }
         if io.extensionConnected { return "Waiting for audio · \(io.routeName)" }
-        return "Select Audiomaxxer as the output"
+        return Self.notChosen
     }
+
+    private static let notChosen = "Select Audiomaxxer as the output"
 }
 
-/// "!" cut out of a dark yellow disc, after "Select Audiomaxxer as the output". Pulses.
+/// "!" cut out of a dark yellow disc, before "Select Audiomaxxer as the output". Pulses.
 private struct AlertBadge: View {
     static let yellow = Color(red: 0.80, green: 0.60, blue: 0.05)
+    /// For text on the dark background.
+    static let light = Color(red: 1.0, green: 0.83, blue: 0.30)
+    var size: CGFloat = 17
 
     var body: some View {
         Circle().fill(Self.yellow)
-            .frame(width: 17, height: 17)
+            .frame(width: size, height: size)
             .overlay {
-                Image(systemName: "exclamationmark").font(.system(size: 12, weight: .heavy))
+                Image(systemName: "exclamationmark").font(.system(size: size * 0.7, weight: .heavy))
                     .blendMode(.destinationOut)
             }
             .compositingGroup()

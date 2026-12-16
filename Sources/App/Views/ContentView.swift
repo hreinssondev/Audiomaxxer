@@ -609,28 +609,40 @@ struct StatusLine: View {
         if alert && !io.releasing { callout } else { line(icon: icon) }
     }
 
-    /// Not chosen yet ("Select Audiomaxxer as the output"): a yellow pill the height of the
-    /// header's buttons, with a bigger pulsing "!" and the text on up to two lines.
+    /// Not chosen yet ("Select Audiomaxxer as the output"): a pulsing yellow pill the height of
+    /// the header's buttons, with a "!" and the text on up to two lines.
     private var callout: some View {
         let shape = RoundedRectangle(cornerRadius: 21, style: .continuous)
+        let chosen = text == Self.notChosen
         return HStack(spacing: 7) {
             AlertBadge(size: 20)
-            // Broken where it reads best; the pill is too narrow for "Audiomaxxer as the output".
-            Text(text == Self.notChosen ? "Select Audiomaxxer\nas the output" : text)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(AlertBadge.light)
-                .lineLimit(2)
-                .multilineTextAlignment(.leading)
-                // Its own width, or the header squeezes it into "Audiomaxxer…".
-                .fixedSize(horizontal: text == Self.notChosen, vertical: true)
+            Group {
+                if chosen {
+                    // Broken where it reads best; the pill is too narrow for "Audiomaxxer as the
+                    // output". The name in yellow, the rest white.
+                    Text("Select \(Text("Audiomaxxer").foregroundStyle(AlertBadge.light))\nas the output")
+                } else {
+                    Text(text)
+                }
+            }
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(.white)
+            .lineLimit(2)
+            .multilineTextAlignment(.leading)
+            // Its own width, or the header squeezes it into "Audiomaxxer…".
+            .fixedSize(horizontal: chosen, vertical: true)
         }
         .padding(.leading, 8)
         .padding(.trailing, 11)
         .padding(.vertical, 4)
         .frame(minHeight: 42)
-        .background(shape.fill(AlertBadge.yellow.opacity(0.16)))
-        .overlay(shape.stroke(AlertBadge.yellow.opacity(0.9), lineWidth: 1.2))
-        .shadow(color: AlertBadge.yellow.opacity(0.3), radius: 6)
+        // The whole pill pulses: fill, outline and glow brighten, and it swells a little.
+        .phaseAnimator([false, true]) { pill, lit in
+            pill.background(shape.fill(AlertBadge.yellow.opacity(lit ? 0.26 : 0.12)))
+                .overlay(shape.stroke(AlertBadge.yellow.opacity(lit ? 1 : 0.6), lineWidth: 1.2))
+                .shadow(color: AlertBadge.yellow.opacity(lit ? 0.55 : 0.1), radius: lit ? 9 : 3)
+                .scaleEffect(lit ? 1.03 : 0.98)
+        } animation: { _ in .easeInOut(duration: 0.8) }
         .contentShape(shape)
     }
 
@@ -670,7 +682,8 @@ struct StatusLine: View {
     private static let notChosen = "Select Audiomaxxer as the output"
 }
 
-/// "!" cut out of a dark yellow disc, before "Select Audiomaxxer as the output". Pulses.
+/// "!" cut out of a dark yellow disc, before "Select Audiomaxxer as the output" (the pill
+/// around them pulses).
 private struct AlertBadge: View {
     static let yellow = Color(red: 0.80, green: 0.60, blue: 0.05)
     /// For text on the dark background.
@@ -685,11 +698,6 @@ private struct AlertBadge: View {
                     .blendMode(.destinationOut)
             }
             .compositingGroup()
-            .phaseAnimator([false, true]) { badge, lit in
-                badge.scaleEffect(lit ? 1.12 : 0.9)
-                    .opacity(lit ? 1 : 0.55)
-                    .shadow(color: Self.yellow.opacity(lit ? 0.9 : 0), radius: lit ? 5 : 0)
-            } animation: { _ in .easeInOut(duration: 0.8) }
     }
 }
 

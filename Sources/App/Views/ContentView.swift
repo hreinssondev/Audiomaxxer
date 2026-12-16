@@ -160,23 +160,17 @@ struct ContentView: View {
             StatusLine { sheet = .outputGuide }
                 .layoutPriority(1)
             Spacer(minLength: 4)
-            // Save: the Saved page (⋯ → Saved), which saves over the checked config or as a new one. The dot
-            // means changes not saved in the checked config. Usable while the EQ is off too.
+            // Save: the Saved page (⋯ → Saved), which saves over the checked config or as a new one.
+            // Usable while the EQ is off too.
             Button { sheet = .outputs } label: {
                 Image(systemName: Theme.icon(.graphic10))
                     .font(.system(size: 17, weight: .bold))
                     .foregroundStyle(.primary)
                     .frame(width: 42, height: 42)
                     .background(Circle().fill(Theme.panel))
-                    .overlay(alignment: .topTrailing) {
-                        if model.hasUnsavedChanges {
-                            Circle().fill(Theme.accent).frame(width: 10, height: 10).offset(x: -2, y: 2)
-                        }
-                    }
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Save")
-            .accessibilityValue(model.hasUnsavedChanges ? "Unsaved changes" : "")
             Button {
                 model.bypass.toggle()
             } label: {

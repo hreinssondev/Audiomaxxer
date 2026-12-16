@@ -1,7 +1,7 @@
 import DSPKit
 import SwiftUI
 
-/// The save button and ⋯ → Outputs: saving the settings in use (over the checked config or as a
+/// The save button and ⋯ → Saved: saving the settings in use (over the checked config or as a
 /// new one), then every output with saved configs, the output in use first. Tap a config to check
 /// it (the output in use loads it now, as saved; another output the next time it is chosen);
 /// swipe to rename, duplicate or delete.
@@ -52,7 +52,7 @@ struct OutputsView: View {
                            footer: o.uid == outputs.last?.uid ? Self.help : nil)
             }
         }
-        .navigationTitle("Outputs")
+        .navigationTitle("Saved")
         .renameConfigAlert($renaming)
         .alert("Save as new config", isPresented: Binding(get: { newName != nil }, set: { if !$0 { newName = nil } })) {
             TextField("Name", text: Binding(get: { newName ?? "" }, set: { newName = $0 }))

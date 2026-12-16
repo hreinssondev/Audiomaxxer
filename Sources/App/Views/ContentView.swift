@@ -93,7 +93,7 @@ struct ContentView: View {
             Button("Save") { model.answerAskingOutput(save: true) }
             Button("Not now", role: .cancel) { model.answerAskingOutput(save: false) }
         } message: {
-            Text("Audiomaxxer then switches to them whenever \(model.askingOutput?.name ?? "it") is chosen. You can keep several configs per output in ⋯ → Outputs.")
+            Text("Audiomaxxer then switches to them whenever \(model.askingOutput?.name ?? "it") is chosen. You can keep several configs per output in ⋯ → Saved.")
         }
     }
 
@@ -159,10 +159,10 @@ struct ContentView: View {
         HStack(alignment: .center, spacing: 10) {
             StatusLine { sheet = .outputGuide }
             Spacer(minLength: 8)
-            // Save: the Outputs page, which saves over the checked config or as a new one. The dot
+            // Save: the Saved page (⋯ → Saved), which saves over the checked config or as a new one. The dot
             // means changes not saved in the checked config. Usable while the EQ is off too.
             Button { sheet = .outputs } label: {
-                Image(systemName: "square.and.arrow.down")
+                Image(systemName: Theme.icon(.graphic10))
                     .font(.system(size: 17, weight: .bold))
                     .foregroundStyle(.primary)
                     .frame(width: 42, height: 42)
@@ -192,7 +192,7 @@ struct ContentView: View {
             Menu {
                 // A plain button, not a submenu: the menu opens on its own items.
                 Button { sheet = .outputs } label: {
-                    Label { Text("Outputs"); Text(outputsSubtitle) } icon: { Image(systemName: "hifispeaker") }
+                    Label { Text("Saved"); Text(outputsSubtitle) } icon: { Image(systemName: "hifispeaker") }
                 }
                 ForEach(Premade.all) { p in
                     Button(p.name, systemImage: "wand.and.stars") { loading = p }

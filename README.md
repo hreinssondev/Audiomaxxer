@@ -47,7 +47,7 @@ or an **AirPlay receiver**.
   output (named in a popover) and **Load saved** lists the output's configs (tap to load one as
   saved, long-press to rename or delete). Both take the output's color (each kind of output,
   e.g. Bluetooth, speaker, wired, USB DAC, AirPlay, CarPlay, has its own colors, and each output
-  its own shade) and are dimmed while Audiomaxxer isn't the output. The save button (left of the power button, with a dot
+  its own shade); while Audiomaxxer isn't the output they have no outline and can't be tapped. The save button (left of the power button, with a dot
   while there are unsaved changes) overwrites the checked config or saves the settings as a new
   one. It opens the same page as ⋯ → Outputs, which lists every output with saved configs: keep several per output and
   pick which one each output uses (tap the checked one to go back to its saved version; swipe to

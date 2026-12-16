@@ -4,7 +4,7 @@ import SwiftUI
 /// Save as | Load saved, two capsules side by side at the top of the EQ screen, for the current
 /// output's configs, in the output's color. Save as keeps the settings in use as a new config
 /// (named in a popover) and checks it; Load saved lists the output's configs and loads one as
-/// saved. Dimmed and not touchable while Audiomaxxer isn't the output.
+/// saved. Without an outline and not touchable while Audiomaxxer isn't the output.
 struct ConfigButtons: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var io: AudioIO
@@ -47,7 +47,6 @@ struct ConfigButtons: View {
         }
         .padding(.horizontal, 14)
         .disabled(!enabled)
-        .opacity(enabled ? 1 : 0.4)
         .animation(.easeInOut(duration: 0.25), value: enabled)
         .animation(.easeInOut(duration: 0.25), value: model.outputUID)
         .onChange(of: enabled) { if !enabled { saving = false; loading = false } }
@@ -63,7 +62,7 @@ struct ConfigButtons: View {
             .frame(height: 36)
             .background(Capsule().fill(Theme.panelHighlight)
                 .overlay(Capsule().fill(enabled ? color.opacity(0.14) : .clear)))
-            .overlay(Capsule().stroke(enabled ? color.opacity(0.85) : Color.white.opacity(0.18), lineWidth: 1.2))
+            .overlay(Capsule().stroke(enabled ? color.opacity(0.85) : .clear, lineWidth: 1.2))
             .contentShape(Capsule())
     }
 }

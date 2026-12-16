@@ -1,10 +1,10 @@
 import DSPKit
 import SwiftUI
 
-/// "Save setup for <output>" | "Saved", two capsules side by side at the top of the EQ screen,
+/// "Save setup for <output>" | "Setups", two capsules side by side at the top of the EQ screen,
 /// for the current output's configs, styled like the EQ's Save | Load (Save setup about 1.5× its
-/// old half width, Saved just wide enough). Save setup keeps the settings in use as a new config
-/// (named in a popover) and checks it; Saved lists the output's configs, loads one as saved, and
+/// old half width, Setups just wide enough). Save setup keeps the settings in use as a new config
+/// (named in a popover) and checks it; Setups lists the output's configs, loads one as saved, and
 /// marks the Auto-load one. Without an outline and not touchable while Audiomaxxer isn't the output.
 struct ConfigButtons: View {
     @EnvironmentObject private var model: AppModel
@@ -18,10 +18,10 @@ struct ConfigButtons: View {
         HStack(spacing: 10) {
             Button { saving = true } label: {
                 capsule(fill: true) {
-                    Image(systemName: "square.and.arrow.down").font(.caption.weight(.semibold))
                     Text(model.outputUID.isEmpty ? "Save setup" : "Save setup for \(model.outputName)")
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
+                    Image(systemName: "square.and.arrow.down").font(.caption.weight(.semibold))
                 }
             }
             .buttonStyle(.plain)
@@ -34,7 +34,7 @@ struct ConfigButtons: View {
 
             Button { loading = true } label: {
                 capsule(fill: false) {
-                    Text("Saved")
+                    Text("Setups")
                     Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
                         .rotationEffect(.degrees(loading ? 180 : 0))
                 }

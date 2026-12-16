@@ -13,7 +13,7 @@ struct OutputConfigs: Codable, Identifiable, Hashable {
     var configs: [Profile]
     /// The checked config.
     var activeID: UUID
-    /// The Auto-load config when it isn't the checked one (chosen in the Saved list's long-press
+    /// The Auto-load config when it isn't the checked one (chosen in the Setups list's long-press
     /// menu); nil: the checked one, i.e. the last one picked. Missing in older files.
     var autoLoadID: UUID?
 

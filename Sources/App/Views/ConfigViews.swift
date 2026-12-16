@@ -2,7 +2,7 @@ import DSPKit
 import SwiftUI
 
 /// Save as | Load saved, two capsules side by side at the top of the EQ screen, for the current
-/// output's configs, in the output's color. Save as keeps the settings in use as a new config
+/// output's configs, styled like the EQ's Save | Load. Save as keeps the settings in use as a new config
 /// (named in a popover) and checks it; Load saved lists the output's configs and loads one as
 /// saved. Without an outline and not touchable while Audiomaxxer isn't the output.
 struct ConfigButtons: View {
@@ -12,7 +12,6 @@ struct ConfigButtons: View {
     @State private var loading = false
 
     private var enabled: Bool { (io.extensionConnected || Demo.on) && !io.loopback && !model.outputUID.isEmpty }
-    private var color: Color { model.outputColor ?? Theme.accent }
 
     var body: some View {
         HStack(spacing: 10) {
@@ -33,7 +32,7 @@ struct ConfigButtons: View {
             Button { loading = true } label: {
                 capsule {
                     Text("Load saved")
-                    Image(systemName: "chevron.down").font(.caption2.weight(.bold)).opacity(0.7)
+                    Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
                         .rotationEffect(.degrees(loading ? 180 : 0))
                 }
             }
@@ -66,12 +65,11 @@ struct ConfigButtons: View {
     private func capsule<C: View>(@ViewBuilder _ content: () -> C) -> some View {
         HStack(spacing: 6) { content() }
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(enabled ? color : Color.secondary)
+            .foregroundStyle(enabled ? Color.primary : Color.secondary)
             .frame(maxWidth: .infinity)
             .frame(height: 36)
-            .background(Capsule().fill(Theme.panelHighlight)
-                .overlay(Capsule().fill(enabled ? color.opacity(0.14) : .clear)))
-            .overlay(Capsule().stroke(enabled ? color.opacity(0.85) : .clear, lineWidth: 1.2))
+            .background(Capsule().fill(Theme.panelHighlight))
+            .overlay(Capsule().stroke(enabled ? Theme.accent.opacity(0.7) : .clear, lineWidth: 1.2))
             .contentShape(Capsule())
     }
 }

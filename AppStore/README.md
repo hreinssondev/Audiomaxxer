@@ -1,9 +1,9 @@
 # App Store assets
 
-- `screenshot-1…7.jpg`: the 6.9" iPhone screenshots (1290×2796), in listing order (0.2.0).
-  Taken on the iPhone with the debug launch flags (`-- -demoStatus` alone, then with
-  `-openLoadSaved`, `-openOutputs`, `-openLayerPicker`, `-showGraphic`, `-showAutoEq`,
-  `-openGuardInfo`), captured ~2.3 s after launch (before the status text starts to slide),
+- `screenshot-1…5.jpg`: the 6.9" iPhone screenshots (1290×2796), in listing order (0.2.0;
+  the user dropped the Load saved list and the Your setups page). Taken on the iPhone with the
+  debug launch flags (`-- -demoStatus` alone, then with `-openLayerPicker`, `-showGraphic`,
+  `-showAutoEq`, `-openGuardInfo`; `-openLoadSaved` and `-openOutputs` also exist), captured ~2.3 s after launch (before the status text starts to slide),
   then scaled up (`sips -z 2796 1290`). Uploaded for en-GB and no.
 - `header-3840x1646` and `header-5244x2950` (`.png`, `.jpg`): the product page header, in both sizes App Store Connect lists. Made from `header.html` (`?w=…&h=…` sets the size):
   ```

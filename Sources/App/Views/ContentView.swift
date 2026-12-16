@@ -660,7 +660,7 @@ struct StatusLine: View {
     }
 
     private var text: String {
-        if Self.demo { return "Processing · iPhone Speaker" }
+        if Self.demo { return "Processing · Speaker" }
         if !io.running { return io.status }
         if io.releasing && io.extensionConnected { return "Switching to \(io.routeName)…" }
         if let m = io.airPlayMessage { return m }

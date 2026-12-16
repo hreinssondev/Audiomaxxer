@@ -23,7 +23,8 @@ struct PresetButtons: View {
             .disabled(!canSave)
             .opacity(canSave ? 1 : 0.4)
             .accessibilityHint("Saves the \(EQPreset.Group(layer.kind).label) EQ under a name")
-            .popover(isPresented: $saving, arrowEdge: .top) {
+            // Above the button: below it, the keyboard pushed the popover aside and under the keys.
+            .popover(isPresented: $saving, arrowEdge: .bottom) {
                 SavePresetView(layer: layer) { saving = false }
                     .environmentObject(model)
                     .presentationCompactAdaptation(.popover)

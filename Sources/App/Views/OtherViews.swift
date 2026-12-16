@@ -1,7 +1,7 @@
 import DSPKit
 import SwiftUI
 
-/// The save button and ⋯ → Saved: saving the settings in use (over the checked config or as a
+/// The save button and ⋯ → Setups: saving the settings in use (over the checked config or as a
 /// new one), then every output with saved configs, the output in use first. Tap a config to check
 /// it (the output in use loads it now, as saved; another output the next time it is chosen);
 /// swipe to rename, duplicate or delete.
@@ -12,7 +12,7 @@ struct OutputsView: View {
     /// The name for "Save as new setup", while its prompt is up.
     @State private var newName: String?
 
-    private static let help = "Whenever an output is chosen, or Audiomaxxer starts processing it, its Auto-load config is loaded: the last one you picked, unless you swipe another and choose Auto-load. Changes are kept until you save them; tap the checked config to go back to its saved version. Swipe a config to rename, duplicate or delete it; deleting an output's last config forgets the output."
+    private static let help = "Whenever an output is chosen, or Audiomaxxer starts processing it, its Auto-load setup is loaded: the last one you picked, unless you swipe another and choose Auto-load. Changes are kept until you save them; tap the checked setup to go back to its saved version. Swipe a setup to rename, duplicate or delete it; deleting an output's last setup forgets the output."
 
     var body: some View {
         // The output in use first, then the others in the order they were saved.
@@ -63,7 +63,7 @@ struct OutputsView: View {
                 saved()
             }
         } message: {
-            Text("For \(model.outputName). The current settings become this new config; the others keep theirs.")
+            Text("For \(model.outputName). The current settings become this new setup; the others keep theirs.")
         }
     }
 
@@ -140,7 +140,7 @@ private struct ConfigRows: View {
                 }
                 .accessibilityAddTraits(p.id == output.activeID ? .isSelected : [])
             }
-            Button("New config", systemImage: "plus") { model.addConfig(to: output.uid) }
+            Button("New setup", systemImage: "plus") { model.addConfig(to: output.uid) }
         } header: {
             OutputHeader(uid: output.uid, name: output.name, inUse: inUse)
         } footer: {
@@ -160,7 +160,7 @@ private struct RenameConfigAlert: ViewModifier {
     @Binding var renaming: ConfigRef?
 
     func body(content: Content) -> some View {
-        content.alert("Rename config", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+        content.alert("Rename setup", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: Binding(get: { renaming?.name ?? "" }, set: { renaming?.name = $0 }))
             Button("Cancel", role: .cancel) { renaming = nil }
             Button("Save") {

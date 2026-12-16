@@ -84,7 +84,7 @@ struct ContentView: View {
             }
             Button("Cancel", role: .cancel) { loading = nil }
         } message: {
-            Text("Replaces the EQs, gain and crossfeed in use. They're saved in a config only when you save them.")
+            Text("Replaces the EQs, gain and crossfeed in use. They're saved in a setup only when you save them.")
         }
         // An output chosen for the first time. Waits while a sheet or the load alert is up.
         .alert("Save the current settings for \(model.askingOutput?.name ?? "")?",
@@ -93,7 +93,7 @@ struct ContentView: View {
             Button("Save") { model.answerAskingOutput(save: true) }
             Button("Not now", role: .cancel) { model.answerAskingOutput(save: false) }
         } message: {
-            Text("Audiomaxxer then switches to them whenever \(model.askingOutput?.name ?? "it") is chosen. You can keep several configs per output in ⋯ → Saved.")
+            Text("Audiomaxxer then switches to them whenever \(model.askingOutput?.name ?? "it") is chosen. You can keep several setups per output in ⋯ → Setups.")
         }
     }
 
@@ -160,7 +160,7 @@ struct ContentView: View {
             StatusLine { sheet = .outputGuide }
                 .layoutPriority(1)
             Spacer(minLength: 4)
-            // Save: the Saved page (⋯ → Saved), which saves over the checked config or as a new one.
+            // Save: the Your setups page (⋯ → Setups), which saves over the checked setup or as a new one.
             // Usable while the EQ is off too.
             Button { sheet = .outputs } label: {
                 Image(systemName: Theme.icon(.graphic10))
@@ -187,7 +187,7 @@ struct ContentView: View {
             Menu {
                 // A plain button, not a submenu: the menu opens on its own items.
                 Button { sheet = .outputs } label: {
-                    Label { Text("Saved"); Text(outputsSubtitle) } icon: { Image(systemName: "hifispeaker") }
+                    Label { Text("Setups"); Text(outputsSubtitle) } icon: { Image(systemName: "hifispeaker") }
                 }
                 ForEach(Premade.all) { p in
                     Button(p.name, systemImage: "wand.and.stars") { loading = p }

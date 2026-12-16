@@ -25,7 +25,7 @@ struct ConfigButtons: View {
                 }
             }
             .buttonStyle(.plain)
-            .accessibilityHint(enabled ? "Saves the settings in use as a new config for \(model.outputName)" : Self.offHint)
+            .accessibilityHint(enabled ? "Saves the settings in use as a new setup for \(model.outputName)" : Self.offHint)
             .popover(isPresented: $saving, arrowEdge: .top) {
                 SaveConfigView { saving = false }
                     .environmentObject(model)
@@ -40,7 +40,7 @@ struct ConfigButtons: View {
                 }
             }
             .buttonStyle(.plain)
-            .accessibilityHint(enabled ? "Shows the saved configs for \(model.outputName)" : Self.offHint)
+            .accessibilityHint(enabled ? "Shows the saved setups for \(model.outputName)" : Self.offHint)
             .popover(isPresented: $loading, arrowEdge: .top) {
                 ConfigList { loading = false }
                     .environmentObject(model)
@@ -138,7 +138,7 @@ struct ConfigList: View {
     var body: some View {
         let output = model.currentOutput
         VStack(alignment: .leading, spacing: 6) {
-            Text(model.outputUID.isEmpty ? "SAVED CONFIGS" : "SAVED FOR \(model.outputName.uppercased())")
+            Text(model.outputUID.isEmpty ? "SETUPS" : "SETUPS FOR \(model.outputName.uppercased())")
                 .font(.caption2.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
                 .padding(.horizontal, 12).padding(.top, 6)
             if let output {
@@ -165,7 +165,7 @@ struct ConfigList: View {
         }
         .padding(8)
         .frame(width: 290)
-        .alert("Rename config", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+        .alert("Rename setup", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $renameText)
             Button("Cancel", role: .cancel) { renaming = nil }
             Button("Rename") {

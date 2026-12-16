@@ -47,7 +47,7 @@ or an **AirPlay receiver**.
   chosen or Audiomaxxer starts processing it: the last one picked, unless another was set.
   While Audiomaxxer isn't the output both buttons have no outline and can't be tapped. The save
   button (left of the power button) overwrites the checked setup or saves the settings as a new
-  one. It opens the same page as ⋯ → Saved, which lists every output with saved configs: keep several per output and
+  one. It opens the same page as ⋯ → Setups, which lists every output with saved setups: keep several per output and
   pick which one each output uses (tap the checked one to go back to its saved version; swipe to
   rename, duplicate or delete).
 - **AirPlay**: tap the status line → AirPlay and pick a receiver (an AV receiver, AirPlay

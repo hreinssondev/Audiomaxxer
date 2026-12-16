@@ -118,7 +118,7 @@ private struct ConfigRows: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(p.name).foregroundStyle(.primary)
-                            Text(summary(p)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                            Text(p.summary).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                         }
                         Spacer()
                         if inUse, p.id == output.activeID, model.hasUnsavedChanges {
@@ -140,13 +140,6 @@ private struct ConfigRows: View {
         } footer: {
             if let footer { Text(footer) }
         }
-    }
-
-    private func summary(_ p: Profile) -> String {
-        let parts = p.layers.filter { !$0.isFlat }.map {
-            ($0.autoEq.map { "AutoEq: \($0.headphone)" } ?? $0.name) + ($0.enabled ? "" : " (off)")
-        }
-        return parts.isEmpty ? "Flat" : parts.joined(separator: " · ")
     }
 }
 

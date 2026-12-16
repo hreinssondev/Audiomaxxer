@@ -1,0 +1,193 @@
+import DSPKit
+import SwiftUI
+
+/// Save as | Load saved, two capsules side by side at the top of the EQ screen, for the current
+/// output's configs. Save as keeps the settings in use as a new config (named in a popover) and
+/// checks it; Load saved lists the output's configs and loads one as saved.
+struct ConfigButtons: View {
+    @EnvironmentObject private var model: AppModel
+    @State private var saving = false
+    @State private var loading = false
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Button { saving = true } label: {
+                capsule {
+                    Image(systemName: "square.and.arrow.down").font(.caption.weight(.semibold))
+                    Text("Save as")
+                }
+            }
+            .buttonStyle(.plain)
+            .disabled(model.outputUID.isEmpty)
+            .opacity(model.outputUID.isEmpty ? 0.4 : 1)
+            .accessibilityHint("Saves the settings in use as a new config for \(model.outputName)")
+            .popover(isPresented: $saving, arrowEdge: .top) {
+                SaveConfigView { saving = false }
+                    .environmentObject(model)
+                    .presentationCompactAdaptation(.popover)
+            }
+
+            Button { loading = true } label: {
+                capsule {
+                    Text("Load saved")
+                    Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(loading ? 180 : 0))
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Shows the saved configs for \(model.outputName)")
+            .popover(isPresented: $loading, arrowEdge: .top) {
+                ConfigList { loading = false }
+                    .environmentObject(model)
+                    .presentationCompactAdaptation(.popover)
+            }
+        }
+        .padding(.horizontal, 14)
+    }
+
+    private func capsule<C: View>(@ViewBuilder _ content: () -> C) -> some View {
+        HStack(spacing: 6) { content() }
+            .font(.subheadline.weight(.semibold))
+            .frame(maxWidth: .infinity)
+            .frame(height: 36)
+            .background(Capsule().fill(Theme.panelHighlight))
+            .overlay(Capsule().stroke(Theme.accent.opacity(0.7), lineWidth: 1.2))
+            .contentShape(Capsule())
+    }
+}
+
+/// Name field for Save as; Enter (or Save) keeps the settings in use as a new config.
+struct SaveConfigView: View {
+    @EnvironmentObject private var model: AppModel
+    var done: () -> Void
+    @State private var name = ""
+    @FocusState private var focused: Bool
+
+    private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Save as new config").font(.headline)
+                Text("For \(model.outputName)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            TextField("Name", text: $name)
+                .font(.body)
+                .padding(.horizontal, 12)
+                .frame(height: 42)
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.08)))
+                .focused($focused)
+                .submitLabel(.done)
+                .onSubmit(save)
+            HStack {
+                Button("Cancel", action: done)
+                Spacer()
+                Button("Save", action: save).fontWeight(.semibold).disabled(trimmed.isEmpty)
+            }
+        }
+        .padding(16)
+        .frame(width: 290)
+        .onAppear { name = model.nextConfigNameForCurrentOutput }
+        .task {
+            try? await Task.sleep(for: .seconds(0.15))
+            focused = true
+        }
+    }
+
+    private func save() {
+        guard !trimmed.isEmpty else { return }
+        model.saveAsNewConfig(named: trimmed)
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        done()
+    }
+}
+
+/// The current output's configs. Tap one to load it as saved (the checked one too, which drops
+/// unsaved changes); long-press to rename or delete.
+struct ConfigList: View {
+    @EnvironmentObject private var model: AppModel
+    var done: () -> Void
+    @State private var renaming: Profile?
+    @State private var renameText = ""
+
+    private static let rowHeight: CGFloat = 52
+
+    var body: some View {
+        let output = model.currentOutput
+        VStack(alignment: .leading, spacing: 6) {
+            Text(model.outputUID.isEmpty ? "SAVED CONFIGS" : "SAVED FOR \(model.outputName.uppercased())")
+                .font(.caption2.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
+                .padding(.horizontal, 12).padding(.top, 6)
+            if let output {
+                ScrollView {
+                    VStack(spacing: 4) {
+                        ForEach(output.configs) { row($0, isChecked: $0.id == output.activeID) }
+                    }
+                }
+                .frame(height: min(CGFloat(output.configs.count) * (Self.rowHeight + 4), 340))
+                .scrollBounceBehavior(.basedOnSize)
+                Text("Long-press to rename or delete.")
+                    .font(.caption2).foregroundStyle(.tertiary)
+                    .padding(.horizontal, 12).padding(.bottom, 4)
+            } else {
+                Text(model.outputUID.isEmpty ? "No output yet."
+                     : "Nothing saved for \(model.outputName) yet. Tap Save as to keep the settings in use.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 12).padding(.bottom, 8)
+            }
+        }
+        .padding(8)
+        .frame(width: 290)
+        .alert("Rename config", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField("Name", text: $renameText)
+            Button("Cancel", role: .cancel) { renaming = nil }
+            Button("Rename") {
+                if let r = renaming { model.renameConfig(r.id, of: model.outputUID, to: renameText) }
+                renaming = nil
+            }
+        }
+    }
+
+    private func row(_ p: Profile, isChecked: Bool) -> some View {
+        let edited = isChecked && model.hasUnsavedChanges
+        return Button {
+            model.selectConfig(p.id, of: model.outputUID)
+            done()
+        } label: {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(p.name).font(.body.weight(isChecked ? .semibold : .regular)).lineLimit(1)
+                    Text(p.summary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                if edited { Text("Edited").font(.caption).foregroundStyle(Theme.accent) }
+                if isChecked {
+                    Image(systemName: "checkmark").font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent)
+                }
+            }
+            .padding(.horizontal, 12)
+            .frame(height: Self.rowHeight)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(isChecked ? Theme.accent.opacity(0.12) : .clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(isChecked ? (edited ? "Current, edited" : "Current") : "")
+        .accessibilityHint(edited ? "Loads it as saved, dropping the changes" : "Loads it")
+        .contextMenu {
+            Button("Rename", systemImage: "pencil") { renameText = p.name; renaming = p }
+            Button("Delete", systemImage: "trash", role: .destructive) { model.deleteConfig(p.id, of: model.outputUID) }
+        }
+    }
+}
+
+extension Profile {
+    /// The EQs that do something, e.g. "Parametric · AutoEq: HD 600 (off)", or "Flat".
+    var summary: String {
+        let parts = layers.filter { !$0.isFlat }.map {
+            ($0.autoEq.map { "AutoEq: \($0.headphone)" } ?? $0.name) + ($0.enabled ? "" : " (off)")
+        }
+        return parts.isEmpty ? "Flat" : parts.joined(separator: " · ")
+    }
+}

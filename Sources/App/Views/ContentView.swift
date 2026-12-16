@@ -1,8 +1,8 @@
 import DSPKit
 import SwiftUI
 
-/// The EQ screen: the EQ dropdown, the gain, the selected EQ's graph (with the combined curve)
-/// and its controls.
+/// The EQ screen: Save as | Load saved for the output's configs, the gain, the selected EQ's graph
+/// (with the combined curve), the EQ dropdown with Save | Load, and the selected EQ's controls.
 struct ContentView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var io: AudioIO
@@ -38,8 +38,8 @@ struct ContentView: View {
     private var totalBands: [EQBand] { model.active.activeBands }
 
     var body: some View {
-        // While the EQ is off, only the save, power and ⋯ buttons, the "EQ off" pill, the output
-        // status line and the EQ dropdown can be touched.
+        // While the EQ is off, only the save, power and ⋯ buttons, Save as | Load saved, the
+        // "EQ off" pill, the output status line and the EQ dropdown can be touched.
         eqPage
         .overlayPreferenceValue(GraphBoundsKey.self) { anchor in
             if model.bypass, let anchor {
@@ -101,8 +101,7 @@ struct ContentView: View {
         VStack(spacing: 12) {
             header.padding(.horizontal, 16)
 
-            // Locks its own Save | Load while the EQ is off; the dropdown stays usable.
-            LayerPicker(selected: layer.id, select: select)
+            ConfigButtons()
 
             PreGainBar()
                 .lockedWhileOff(model.bypass)
@@ -113,6 +112,9 @@ struct ContentView: View {
                 .anchorPreference(key: GraphBoundsKey.self, value: .bounds) { $0 }
                 .padding(.horizontal, 10)
                 .lockedWhileOff(model.bypass)
+
+            // Locks its own Save | Load while the EQ is off; the dropdown stays usable.
+            LayerPicker(selected: layer.id, select: select)
 
             ScrollView {
                 VStack(spacing: 14) {

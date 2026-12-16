@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		020C75925E62560753F40155 /* PresetViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43AFE106A06D960A3AE67C69 /* PresetViews.swift */; };
+		05D9F5F217CDAD0745FA2D85 /* ConfigViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64851EDCC9D5C78DC9087CA9 /* ConfigViews.swift */; };
 		0879486DB573398062F10961 /* AudiomaxxerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19073517710963D42CFB75EF /* AudiomaxxerApp.swift */; };
 		2A78DBE1D48598251946A391 /* CoreAudio.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F020C5507F3306D9C56140D9 /* CoreAudio.framework */; };
 		2BC8CB79DCE960441300CD05 /* Premades.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73C62755BBEB33981BDD65EC /* Premades.swift */; };
@@ -82,6 +83,7 @@
 		5C875BBE259E4356C4CF7637 /* AirPlayBrowser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirPlayBrowser.swift; sourceTree = "<group>"; };
 		6218B8E8416F3A35F5FF3B23 /* AudioToolbox.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AudioToolbox.framework; path = System/Library/Frameworks/AudioToolbox.framework; sourceTree = SDKROOT; };
 		62E7857C3DB64B648A1E6DD7 /* MediaDevice.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MediaDevice.framework; path = System/Library/Frameworks/MediaDevice.framework; sourceTree = SDKROOT; };
+		64851EDCC9D5C78DC9087CA9 /* ConfigViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfigViews.swift; sourceTree = "<group>"; };
 		64A618C777DBC3B8D36969DD /* ReceiverVolume.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReceiverVolume.swift; sourceTree = "<group>"; };
 		6B2CF1162F93A7FF35D2D4BE /* LocalLink.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LocalLink.m; sourceTree = "<group>"; };
 		6DE05783F640249D8AA57BD0 /* MDPDriver.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = MDPDriver.m; sourceTree = "<group>"; };
@@ -143,6 +145,7 @@
 			isa = PBXGroup;
 			children = (
 				AFCC5637980DEF42F7DF1264 /* AutoEqSearchView.swift */,
+				64851EDCC9D5C78DC9087CA9 /* ConfigViews.swift */,
 				6F03AE1BED82C7E48036C845 /* ContentView.swift */,
 				A7F6CCCE210CFABF18DB4D75 /* EQGraph.swift */,
 				441DDCC8074F7F9635BC4D64 /* LayerPanels.swift */,
@@ -377,6 +380,7 @@
 				BC0479DD20E21492C6E85E18 /* AutoEqCatalog.swift in Sources */,
 				46523D94BBB74C64C30BF1EF /* AutoEqSearchView.swift in Sources */,
 				587813AABD9B3CB30C1C913F /* CarPlayAudio.swift in Sources */,
+				05D9F5F217CDAD0745FA2D85 /* ConfigViews.swift in Sources */,
 				ABEAFDDA283C3A037C92EF0A /* ContentView.swift in Sources */,
 				B6B8F9A5E00D118FBC675198 /* EQGraph.swift in Sources */,
 				72C82A708B19B7A169F4329F /* LayerPanels.swift in Sources */,

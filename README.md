@@ -21,10 +21,10 @@ or an **AirPlay receiver**.
   curve over; the 10 | 32 switch is in its panel) and AutoEq. A dropdown chooses which one the graph shows and edits, and has
   an on/off switch for each. The graph shows the selected EQ and, dashed, all of them
   together. A global power button turns everything off for A/B comparison.
-- **Save | Load** beside the EQ dropdown: name and keep the selected EQ as it is, then
+- **Save | Load** beside the EQ dropdown (below the graph): name and keep the selected EQ as it is, then
   switch between saved ones (kept per EQ type, shared by all configs; long-press to rename
   or delete).
-- **Gain** under the EQ dropdown: one gain for all EQs together, −24 to +24 dB in 0.5 dB
+- **Gain** above the graph: one gain for all EQs together, −24 to +24 dB in 0.5 dB
   steps, set by hand. Nothing limits it: past full scale the music clips. The shield
   button beside it switches the distortion guard (see below).
 - **Graphic EQs**: set the bands with the faders (the graph only shows the curve). ±12 dB in
@@ -43,9 +43,11 @@ or an **AirPlay receiver**.
 - **Configs per output**: the first time you choose an output (AirPods, a DAC, an AirPlay
   receiver…), Audiomaxxer asks whether to save the current settings for it. From then on it
   switches to that output's config whenever the output is chosen. Changes aren't saved until
-  you save them: the save button (left of the power button, with a dot while there are unsaved
-  changes) overwrites the checked config or saves the settings as a new one. It opens the same
-  page as ⋯ → Outputs, which lists every output with saved configs: keep several per output and
+  you save them. At the top, **Save as** keeps the settings in use as a new config for the
+  output (named in a popover) and **Load saved** lists the output's configs (tap to load one as
+  saved, long-press to rename or delete). The save button (left of the power button, with a dot
+  while there are unsaved changes) overwrites the checked config or saves the settings as a new
+  one. It opens the same page as ⋯ → Outputs, which lists every output with saved configs: keep several per output and
   pick which one each output uses (tap the checked one to go back to its saved version; swipe to
   rename, duplicate or delete).
 - **AirPlay**: tap the status line → AirPlay and pick a receiver (an AV receiver, AirPlay

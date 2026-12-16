@@ -58,9 +58,12 @@ final class AudioIO: ObservableObject {
     /// Where the processed sound goes: the AirPlay receiver while streaming, else the local output.
     @Published private(set) var routeName = "—"
     @Published private(set) var routeUID = ""
+    /// What `routeUID` is (AirPlay while streaming, else the local output's kind).
+    @Published private(set) var routeKind = OutputKind.other
     /// The phone's own output (speaker, headphones…), AirPlay or not.
     @Published private(set) var localRouteName = "—"
     private var localRouteUID = ""
+    private var localRouteKind = OutputKind.other
     /// Our own output is going into the virtual device (would feed back): muted.
     @Published private(set) var loopback = false
     @Published private(set) var outputVolume: Float = 0
@@ -321,6 +324,7 @@ final class AudioIO: ObservableObject {
         let uid = outs.map(\.uid).joined(separator: "+")
         if localRouteName != (name.isEmpty ? "—" : name) { localRouteName = name.isEmpty ? "—" : name }
         localRouteUID = uid
+        localRouteKind = OutputKind(outs.first?.portType)
         routeIsCarPlay = outs.contains { $0.portType == .carAudio }
         publishRoute()
 
@@ -355,14 +359,17 @@ final class AudioIO: ObservableObject {
     // MARK: - AirPlay
 
     private func publishRoute() {
-        let name: String, uid: String
+        let name: String, uid: String, kind: OutputKind
         if let a = airPlay, a.connected {
             name = a.name
             uid = "airplay:\(a.id)"
+            kind = .airPlay
         } else {
             name = localRouteName
             uid = localRouteUID
+            kind = localRouteKind
         }
+        if routeKind != kind { routeKind = kind }
         if routeName != name { routeName = name }
         if routeUID != uid { routeUID = uid }
     }

@@ -80,8 +80,9 @@ struct OutputsView: View {
     }
 }
 
-/// An output's name, with "In use" for the current output.
+/// An output's name, its icon in the output's color, with "In use" for the current output.
 private struct OutputHeader: View {
+    @EnvironmentObject private var model: AppModel
     let uid: String
     let name: String
     let inUse: Bool
@@ -89,6 +90,7 @@ private struct OutputHeader: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: uid.hasPrefix("airplay:") ? "airplayaudio" : "hifispeaker")
+                .foregroundStyle(model.color(ofOutput: uid) ?? Color.secondary)
             Text(name)
             if inUse { Text("· In use").foregroundStyle(Theme.accent) }
         }

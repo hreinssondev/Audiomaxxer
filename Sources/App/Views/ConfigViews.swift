@@ -2,12 +2,17 @@ import DSPKit
 import SwiftUI
 
 /// Save as | Load saved, two capsules side by side at the top of the EQ screen, for the current
-/// output's configs. Save as keeps the settings in use as a new config (named in a popover) and
-/// checks it; Load saved lists the output's configs and loads one as saved.
+/// output's configs, in the output's color. Save as keeps the settings in use as a new config
+/// (named in a popover) and checks it; Load saved lists the output's configs and loads one as
+/// saved. Dimmed and not touchable while Audiomaxxer isn't the output.
 struct ConfigButtons: View {
     @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var io: AudioIO
     @State private var saving = false
     @State private var loading = false
+
+    private var enabled: Bool { io.extensionConnected && !io.loopback && !model.outputUID.isEmpty }
+    private var color: Color { model.outputColor ?? Theme.accent }
 
     var body: some View {
         HStack(spacing: 10) {
@@ -18,9 +23,7 @@ struct ConfigButtons: View {
                 }
             }
             .buttonStyle(.plain)
-            .disabled(model.outputUID.isEmpty)
-            .opacity(model.outputUID.isEmpty ? 0.4 : 1)
-            .accessibilityHint("Saves the settings in use as a new config for \(model.outputName)")
+            .accessibilityHint(enabled ? "Saves the settings in use as a new config for \(model.outputName)" : Self.offHint)
             .popover(isPresented: $saving, arrowEdge: .top) {
                 SaveConfigView { saving = false }
                     .environmentObject(model)
@@ -30,12 +33,12 @@ struct ConfigButtons: View {
             Button { loading = true } label: {
                 capsule {
                     Text("Load saved")
-                    Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
+                    Image(systemName: "chevron.down").font(.caption2.weight(.bold)).opacity(0.7)
                         .rotationEffect(.degrees(loading ? 180 : 0))
                 }
             }
             .buttonStyle(.plain)
-            .accessibilityHint("Shows the saved configs for \(model.outputName)")
+            .accessibilityHint(enabled ? "Shows the saved configs for \(model.outputName)" : Self.offHint)
             .popover(isPresented: $loading, arrowEdge: .top) {
                 ConfigList { loading = false }
                     .environmentObject(model)
@@ -43,15 +46,24 @@ struct ConfigButtons: View {
             }
         }
         .padding(.horizontal, 14)
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.4)
+        .animation(.easeInOut(duration: 0.25), value: enabled)
+        .animation(.easeInOut(duration: 0.25), value: model.outputUID)
+        .onChange(of: enabled) { if !enabled { saving = false; loading = false } }
     }
+
+    private static let offHint = "Choose Audiomaxxer as the output first"
 
     private func capsule<C: View>(@ViewBuilder _ content: () -> C) -> some View {
         HStack(spacing: 6) { content() }
             .font(.subheadline.weight(.semibold))
+            .foregroundStyle(enabled ? color : Color.secondary)
             .frame(maxWidth: .infinity)
             .frame(height: 36)
-            .background(Capsule().fill(Theme.panelHighlight))
-            .overlay(Capsule().stroke(Theme.accent.opacity(0.7), lineWidth: 1.2))
+            .background(Capsule().fill(Theme.panelHighlight)
+                .overlay(Capsule().fill(enabled ? color.opacity(0.14) : .clear)))
+            .overlay(Capsule().stroke(enabled ? color.opacity(0.85) : Color.white.opacity(0.18), lineWidth: 1.2))
             .contentShape(Capsule())
     }
 }

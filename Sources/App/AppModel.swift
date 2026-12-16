@@ -63,6 +63,9 @@ final class AppModel: ObservableObject {
     private var lastBands: [EQBand]?
     private var lastRouteUID = ""
     private var routeChangedAt: TimeInterval = 0
+    /// Each output's kind and place among the outputs of its kind, which pick its color. Given
+    /// when an output is first seen; kept.
+    @Published private(set) var outputSlots: [String: OutputSlot] { didSet { scheduleSave() } }
     /// Outputs answered "Not now": not asked about again.
     private var declined: Set<String>
     /// The output already asked about while it is the output (until another one is chosen).
@@ -98,6 +101,8 @@ final class AppModel: ObservableObject {
         var outputName: String
         var declined: [String]
         var legacyGroups: [Profile]
+        /// Missing in files from before output colors.
+        var slots: [String: OutputSlot]?
     }
 
     private static var dir: URL {
@@ -128,6 +133,7 @@ final class AppModel: ObservableObject {
             outputName = o.outputName
             declined = Set(o.declined)
             legacyGroups = o.legacyGroups
+            outputSlots = o.slots ?? [:]
             startedFresh = false
         } else {
             // From groups: each group's outputs get it as their config, the group in use stays in
@@ -148,6 +154,7 @@ final class AppModel: ObservableObject {
             outputUID = ""
             outputName = ""
             declined = []
+            outputSlots = [:]
             legacyGroups = groups.filter { $0.id != inUse?.id && $0.pinnedOutputs.isEmpty }
             startedFresh = groups.isEmpty
             if !groups.isEmpty {
@@ -173,6 +180,22 @@ final class AppModel: ObservableObject {
     var active: Profile {
         get { current }
         set { current = newValue }
+    }
+
+    /// An output's color (nil until it has been seen as the output).
+    func color(ofOutput uid: String) -> Color? { outputSlots[uid]?.color }
+
+    /// The current output's color.
+    var outputColor: Color? { color(ofOutput: outputUID) }
+
+    /// Gives an output its color the first time it is seen (or when its kind changes): the next
+    /// shade of its kind's colors.
+    private func assignSlot(_ uid: String, kind: OutputKind) {
+        guard outputSlots[uid]?.kind != kind else { return }
+        let taken = Set(outputSlots.values.filter { $0.kind == kind }.map(\.index))
+        var i = 0
+        while taken.contains(i) { i += 1 }
+        outputSlots[uid] = OutputSlot(kind: kind, index: i)
     }
 
     /// The current output's checked config, as saved.
@@ -433,6 +456,7 @@ final class AppModel: ObservableObject {
         let uid = io.routeUID, name = io.routeName
         // No output (yet), or our own sound looping into Audiomaxxer: not an output to save for.
         guard !uid.isEmpty, !io.loopback else { return }
+        assignSlot(uid, kind: io.routeKind)
         if uid == outputUID {
             if outputName != name { outputName = name }
             if let o = outputIndex, outputs[o].name != name { outputs[o].name = name }
@@ -548,7 +572,7 @@ final class AppModel: ObservableObject {
             group.pinnedOutputs = []
             let s = Saved(profiles: [group], activeID: group.id, bypass: bypass, presets: presets)
             let o = SavedOutputs(outputs: outputs, unsaved: current, current: current, outputUID: outputUID, outputName: outputName,
-                                 declined: declined.sorted(), legacyGroups: legacyGroups)
+                                 declined: declined.sorted(), legacyGroups: legacyGroups, slots: outputSlots)
             do {
                 try JSONEncoder().encode(s).write(to: Self.stateURL, options: .atomic)
                 try JSONEncoder().encode(o).write(to: Self.outputsURL, options: .atomic)

@@ -23,6 +23,7 @@
 		6FA3112406FD1C3E0A6A8803 /* OtherViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80E943669F1BF355D54F4FEF /* OtherViews.swift */; };
 		72C82A708B19B7A169F4329F /* LayerPanels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 441DDCC8074F7F9635BC4D64 /* LayerPanels.swift */; };
 		87981E1EB0771DBAF04FEF75 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38C701D8FEA8854BFCE50DF7 /* AppModel.swift */; };
+		8F3E2F59FE68269C3185AC0A /* OutputColors.swift in Sources */ = {isa = PBXBuildFile; fileRef = 944F10DEE864C4E44D5827E4 /* OutputColors.swift */; };
 		9270FA4FAC28DD2DB0005DEF /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 2EE1AF34949EC7D849C41CF6 /* PrivacyInfo.xcprivacy */; };
 		9692D14253DB768B90687F9D /* AudioToolbox.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6218B8E8416F3A35F5FF3B23 /* AudioToolbox.framework */; };
 		9ACC6A05DC3D30F33BCD89D1 /* ReceiverVolume.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64A618C777DBC3B8D36969DD /* ReceiverVolume.swift */; };
@@ -97,6 +98,7 @@
 		86A29A0F180F6249106203BC /* LocalLink.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LocalLink.h; sourceTree = "<group>"; };
 		8AA3B65AAB9CAAB5DE33C582 /* Audiomaxxer.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Audiomaxxer.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		8CF7F13CEFC3446D988DE6EE /* ExtensionFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ExtensionFoundation.framework; path = System/Library/Frameworks/ExtensionFoundation.framework; sourceTree = SDKROOT; };
+		944F10DEE864C4E44D5827E4 /* OutputColors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutputColors.swift; sourceTree = "<group>"; };
 		9841DB64AAE1E4D921026CD2 /* AudioIO.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioIO.swift; sourceTree = "<group>"; };
 		9BB8337DC88D837F19FA6038 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		9EA081C0E8D791D559F93C6F /* MDPDriver.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MDPDriver.h; sourceTree = "<group>"; };
@@ -234,6 +236,7 @@
 				BA96A3BBE534725A92856EF1 /* AutoEqCatalog.swift */,
 				16C23F3DDA26208A3F5B08FB /* CarPlayAudio.swift */,
 				837F82639EEBB21AF00B68E6 /* Info.plist */,
+				944F10DEE864C4E44D5827E4 /* OutputColors.swift */,
 				73C62755BBEB33981BDD65EC /* Premades.swift */,
 				AD27A94F2E02CE9ACBACC18F /* Presets.swift */,
 				E4DDBD059388C38B7C7CA770 /* PrivacyInfo.xcprivacy */,
@@ -386,6 +389,7 @@
 				72C82A708B19B7A169F4329F /* LayerPanels.swift in Sources */,
 				341CEB158B175C9B88387458 /* LocalLink.m in Sources */,
 				6FA3112406FD1C3E0A6A8803 /* OtherViews.swift in Sources */,
+				8F3E2F59FE68269C3185AC0A /* OutputColors.swift in Sources */,
 				D5F26271F016391C30664CEE /* PreampSection.swift in Sources */,
 				2BC8CB79DCE960441300CD05 /* Premades.swift in Sources */,
 				020C75925E62560753F40155 /* PresetViews.swift in Sources */,

@@ -48,7 +48,6 @@ struct PresetButtons: View {
         }
         .frame(height: 36)
         .background(Capsule().fill(Theme.panelHighlight))
-        .overlay(Capsule().stroke(Theme.accent.opacity(0.7), lineWidth: 1.2))
         #if DEBUG
         // For screenshots on a device: `devicectl device process launch … -- -openSave` / `-openLoad`
         .task {

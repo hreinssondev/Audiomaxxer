@@ -551,6 +551,8 @@ struct StatusLine: View {
     private static let demo = Demo.on
 
     @Environment(\.scenePhase) private var scenePhase
+    /// "Change Output" was chosen: iOS's picker is mounted until it closes (see RoutePicker).
+    @State private var changingOutput = false
 
     /// Not chosen yet: the status line opens iOS's output picker (see RoutePicker). Not while our
     /// own output is dragged onto Audiomaxxer (`loopback`), so the session restart can free it.
@@ -561,17 +563,35 @@ struct StatusLine: View {
     }
 
     var body: some View {
-        // Chosen: the picker is no use (it shows Audiomaxxer's own output, the speaker, as
-        // selected), and leaving it mounted made iOS drop Audiomaxxer. A menu ends it instead:
+        status
+            .overlay {
+                // Outside the if below: choosing another output there ends Audiomaxxer, and the
+                // picker must not go while it is still open.
+                if changingOutput {
+                    SystemRoutePicker(openNow: true) { changingOutput = false }
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .background { changingOutput = false }
+            }
+    }
+
+    @ViewBuilder private var status: some View {
+        // Chosen: the picker isn't kept mounted (it shows Audiomaxxer's own output, the speaker,
+        // as selected, and leaving it mounted made iOS drop Audiomaxxer); "Change Output" mounts
+        // it for one opening only. A menu ends Audiomaxxer instead:
         // UIKit's (ReleaseMenuButton, invisible over the label). SwiftUI's Menu here lost taps
         // and needed a second one, even shielded from the meters' ~10 redraws a second.
         if io.extensionConnected && !Self.demo {
             label(icon: "chevron.down")
                 .overlay {
                     ReleaseMenuButton(routeName: io.routeName, localRouteName: io.localRouteName,
-                                      airPlayName: io.airPlay?.name, enabled: !io.releasing) { io.release() }
+                                      airPlayName: io.airPlay?.name, enabled: !io.releasing,
+                                      changeOutput: { changingOutput = true }) { io.release() }
                         .accessibilityLabel("Output")
-                        .accessibilityHint("AirPlay, or play without Audiomaxxer")
+                        .accessibilityHint("AirPlay, change the output, or play without Audiomaxxer")
                 }
         } else {
             Button { showSetup() } label: { label(icon: nil, alert: pickerShown) }

@@ -20,16 +20,62 @@ import os
 /// It must stay mounted while the app is merely inactive: iOS makes the app inactive while it
 /// opens the picker, and removing the view then cancels it ("Error occurred while attempting to
 /// present remote view controller"; the tap only flickers).
+///
+/// "Change Output" (2026-12-16, the status-line menu while Audiomaxxer is the output): `openNow`
+/// mounts it only for one opening. It opens itself and calls `onClose` once iOS's picker has
+/// closed (or never opened), so the status line can take it away again at once.
 struct SystemRoutePicker: UIViewRepresentable {
+    var openNow = false
+    var onClose: (() -> Void)?
+
+    final class Coordinator: NSObject, AVRoutePickerViewDelegate {
+        var onClose: (() -> Void)?
+        var opened = false
+        private var closed = false
+
+        func close() {
+            guard !closed else { return }
+            closed = true
+            onClose?()
+        }
+
+        func routePickerViewWillBeginPresentingRoutes(_ routePickerView: AVRoutePickerView) {
+            MainActor.assumeIsolated { opened = true }
+        }
+
+        func routePickerViewDidEndPresentingRoutes(_ routePickerView: AVRoutePickerView) {
+            MainActor.assumeIsolated { close() }
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
     func makeUIView(context: Context) -> FilledRoutePickerView {
         let v = FilledRoutePickerView()
         // Invisible: the status line shows through; the picker's button takes the tap.
         v.tintColor = .clear
         v.activeTintColor = .clear
+        if openNow {
+            let c = context.coordinator
+            c.onClose = onClose
+            v.delegate = c
+            Task { @MainActor [weak v] in
+                // After the menu has gone: iOS won't present over a menu still closing.
+                try? await Task.sleep(for: .milliseconds(400))
+                guard let v, v.window != nil else { c.close(); return }
+                let result = v.present()
+                Logger(subsystem: "com.hreinsson.SoundMaXXer", category: "picker")
+                    .notice("change output: \(result, privacy: .public)")
+                try? await Task.sleep(for: .seconds(1.5))
+                if !c.opened { c.close() }
+            }
+        }
         return v
     }
 
-    func updateUIView(_ v: FilledRoutePickerView, context: Context) {}
+    func updateUIView(_ v: FilledRoutePickerView, context: Context) {
+        context.coordinator.onClose = onClose
+    }
 }
 
 /// Stretches the picker's button over the whole view, so all of the status line opens it.
@@ -46,11 +92,35 @@ final class FilledRoutePickerView: AVRoutePickerView {
                 .notice("route picker \(self.bounds.debugDescription, privacy: .public): \(tree, privacy: .public)")
         }
     }
+
+    /// Opens iOS's picker as a tap on it would. AVRoutePickerView has no call for that, so the
+    /// tap's action goes to its button (worked on iOS 27.2, 2026-12-14). Returns what was done.
+    func present() -> String {
+        guard let b = Self.button(in: self) else {
+            return "no button to tap (\(subviews.map { "\(type(of: $0))" }.joined(separator: ", ")))"
+        }
+        // A target on touchUpInside, or a UIAction (primaryActionTriggered); not both, or it
+        // would open twice.
+        let events = b.allControlEvents
+        let event: UIControl.Event = events.contains(.touchUpInside) || !events.contains(.primaryActionTriggered)
+            ? .touchUpInside : .primaryActionTriggered
+        b.sendActions(for: event)
+        return "sent \(event == .touchUpInside ? "touchUpInside" : "primaryActionTriggered") to \(type(of: b))"
+    }
+
+    private static func button(in v: UIView) -> UIButton? {
+        for s in v.subviews {
+            if let b = s as? UIButton { return b }
+            if let b = button(in: s) { return b }
+        }
+        return nil
+    }
 }
 
 /// The status line's menu while Audiomaxxer is the output: an invisible UIKit button whose
 /// native menu has "AirPlay" (where the processed sound plays: this iPhone or a receiver, see
-/// AudioIO.startAirPlay) and "Play without Audiomaxxer" (`AudioIO.release`). The menu is set once
+/// AudioIO.startAirPlay), "Change Output" (iOS's own picker again, `SystemRoutePicker(openNow:)`)
+/// and "Play without Audiomaxxer" (`AudioIO.release`). The menu is set once
 /// and only replaced when the output changes, so SwiftUI's redraws never touch it; the AirPlay
 /// list is built each time it opens.
 struct ReleaseMenuButton: UIViewRepresentable {
@@ -59,10 +129,12 @@ struct ReleaseMenuButton: UIViewRepresentable {
     let localRouteName: String
     let airPlayName: String?
     let enabled: Bool
+    let changeOutput: () -> Void
     let action: () -> Void
 
     final class Coordinator {
         var key: String?
+        var changeOutput: (() -> Void)?
         var action: (() -> Void)?
     }
 
@@ -76,6 +148,7 @@ struct ReleaseMenuButton: UIViewRepresentable {
 
     func updateUIView(_ b: UIButton, context: Context) {
         let c = context.coordinator
+        c.changeOutput = changeOutput
         c.action = action
         if b.isEnabled != enabled { b.isEnabled = enabled }
         let key = "\(routeName)|\(localRouteName)|\(airPlayName ?? "")"
@@ -89,9 +162,11 @@ struct ReleaseMenuButton: UIViewRepresentable {
         }
         let airPlay = UIMenu(title: "AirPlay", subtitle: airPlayName ?? "Off",
                              image: UIImage(systemName: "airplay.audio"), children: [receivers])
+        let change = UIAction(title: "Change Output",
+                              image: UIImage(systemName: "hifispeaker.2")) { _ in c.changeOutput?() }
         let item = UIAction(title: "Play without Audiomaxxer", subtitle: "Back to \(localRouteName)",
                             image: UIImage(systemName: "speaker.wave.2")) { _ in c.action?() }
-        b.menu = UIMenu(children: [airPlay, item])
+        b.menu = UIMenu(children: [airPlay, change, item])
     }
 
     @MainActor private static func airPlayItems() -> [UIMenuElement] {

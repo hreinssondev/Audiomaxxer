@@ -243,16 +243,16 @@ final class AppModel: ObservableObject {
 
     // MARK: - Configs per output
 
-    /// A new config's default name: "EQ n" with the lowest n not in `taken`. (Configs saved
-    /// before 2026-12-16 keep their "Config n".)
+    /// A new config's default name: just a number, the lowest n with none of "n", "EQ n" and
+    /// "Config n" in `taken`, so it follows older names. (Configs saved before keep those.)
     static func nextConfigName(taken: [String]) -> String {
         let taken = Set(taken)
         var n = 1
-        while taken.contains("EQ \(n)") { n += 1 }
-        return "EQ \(n)"
+        while ["\(n)", "EQ \(n)", "Config \(n)"].contains(where: taken.contains) { n += 1 }
+        return "\(n)"
     }
 
-    /// A group's name as a config: "Group n" (or the old "Default") becomes the next "EQ n";
+    /// A group's name as a config: "Group n" (or the old "Default") becomes the next number;
     /// a name the user gave is kept.
     private static func configName(fromGroup name: String, taken: [String]) -> String {
         let numbered = name.hasPrefix("Group ") && Int(name.dropFirst(6)) != nil

@@ -9,7 +9,7 @@ struct OutputsView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @State private var renaming: ConfigRef?
-    /// The name for "Save as new config", while its prompt is up.
+    /// The name for "Save as new setup", while its prompt is up.
     @State private var newName: String?
 
     private static let help = "Whenever an output is chosen, or Audiomaxxer starts processing it, its Auto-load config is loaded: the last one you picked, unless you swipe another and choose Auto-load. Changes are kept until you save them; tap the checked config to go back to its saved version. Swipe a config to rename, duplicate or delete it; deleting an output's last config forgets the output."
@@ -28,7 +28,7 @@ struct OutputsView: View {
                     }
                     .foregroundStyle(model.hasUnsavedChanges ? Theme.accent : Color.secondary)
                     .disabled(!model.hasUnsavedChanges)
-                    Button("Save as new config", systemImage: "plus.square.on.square") {
+                    Button("Save as new setup", systemImage: "plus.square.on.square") {
                         newName = model.nextConfigNameForCurrentOutput
                     }
                 } else {
@@ -54,7 +54,7 @@ struct OutputsView: View {
         }
         .navigationTitle("Your setups")
         .renameConfigAlert($renaming)
-        .alert("Save as new config", isPresented: Binding(get: { newName != nil }, set: { if !$0 { newName = nil } })) {
+        .alert("Save as new setup", isPresented: Binding(get: { newName != nil }, set: { if !$0 { newName = nil } })) {
             TextField("Name", text: Binding(get: { newName ?? "" }, set: { newName = $0 }))
             Button("Cancel", role: .cancel) { newName = nil }
             Button("Save") {

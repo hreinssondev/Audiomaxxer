@@ -91,7 +91,7 @@ struct SaveConfigView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Save as new config").font(.headline)
+                Text("Save as new setup").font(.headline)
                 Text("For \(model.outputName)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             TextField("Name", text: $name)

@@ -213,7 +213,7 @@ struct ContentView: View {
         }
     }
 
-    /// "Config 1 · AirPods Pro", or "Not saved for AirPods Pro".
+    /// "EQ 1 · AirPods Pro", or "Not saved for AirPods Pro".
     private var outputsSubtitle: String {
         if let o = model.currentOutput { return "\(o.active.name) · \(o.name)" }
         return model.outputUID.isEmpty ? "" : "Not saved for \(model.outputName)"
@@ -620,11 +620,11 @@ struct StatusLine: View {
         if let v = io.volumeMessage { return "\(io.routeName) · \(v)" }
         if receiving { return "Processing · \(io.routeName)" }
         if io.extensionConnected { return "Waiting for audio · \(io.routeName)" }
-        return "Currently not selected as output"
+        return "Select Audiomaxxer as the output"
     }
 }
 
-/// "!" cut out of a dark yellow disc, after "Currently not selected as output". Pulses.
+/// "!" cut out of a dark yellow disc, after "Select Audiomaxxer as the output". Pulses.
 private struct AlertBadge: View {
     static let yellow = Color(red: 0.80, green: 0.60, blue: 0.05)
 

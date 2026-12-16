@@ -52,7 +52,7 @@ struct OutputsView: View {
                            footer: o.uid == outputs.last?.uid ? Self.help : nil)
             }
         }
-        .navigationTitle("Saved")
+        .navigationTitle("Your setups")
         .renameConfigAlert($renaming)
         .alert("Save as new config", isPresented: Binding(get: { newName != nil }, set: { if !$0 { newName = nil } })) {
             TextField("Name", text: Binding(get: { newName ?? "" }, set: { newName = $0 }))

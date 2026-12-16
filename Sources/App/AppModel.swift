@@ -150,7 +150,7 @@ final class AppModel: ObservableObject {
                 }
             }
             outputs = outs
-            current = inUse.map { var p = $0; p.pinnedOutputs = []; return p } ?? Profile(name: "Config 1")
+            current = inUse.map { var p = $0; p.pinnedOutputs = []; return p } ?? Profile(name: "EQ 1")
             outputUID = ""
             outputName = ""
             declined = []
@@ -236,15 +236,16 @@ final class AppModel: ObservableObject {
 
     // MARK: - Configs per output
 
-    /// "Config n" with the lowest n not in `taken`.
+    /// A new config's default name: "EQ n" with the lowest n not in `taken`. (Configs saved
+    /// before 2026-12-16 keep their "Config n".)
     static func nextConfigName(taken: [String]) -> String {
         let taken = Set(taken)
         var n = 1
-        while taken.contains("Config \(n)") { n += 1 }
-        return "Config \(n)"
+        while taken.contains("EQ \(n)") { n += 1 }
+        return "EQ \(n)"
     }
 
-    /// A group's name as a config: "Group n" (or the old "Default") becomes the next "Config n";
+    /// A group's name as a config: "Group n" (or the old "Default") becomes the next "EQ n";
     /// a name the user gave is kept.
     private static func configName(fromGroup name: String, taken: [String]) -> String {
         let numbered = name.hasPrefix("Group ") && Int(name.dropFirst(6)) != nil

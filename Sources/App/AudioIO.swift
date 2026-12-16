@@ -365,7 +365,8 @@ final class AudioIO: ObservableObject {
             uid = "airplay:\(a.id)"
             kind = .airPlay
         } else {
-            name = localRouteName
+            // Screenshots: the speaker's English name, whatever the phone's language.
+            name = Demo.on && localRouteKind == .speaker ? "iPhone Speaker" : localRouteName
             uid = localRouteUID
             kind = localRouteKind
         }

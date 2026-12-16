@@ -10,6 +10,7 @@
 		020C75925E62560753F40155 /* PresetViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43AFE106A06D960A3AE67C69 /* PresetViews.swift */; };
 		05D9F5F217CDAD0745FA2D85 /* ConfigViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64851EDCC9D5C78DC9087CA9 /* ConfigViews.swift */; };
 		0879486DB573398062F10961 /* AudiomaxxerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19073517710963D42CFB75EF /* AudiomaxxerApp.swift */; };
+		1B72E953DAE1F95EC032CD24 /* Demo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00A0972AB6191AA8E427291C /* Demo.swift */; };
 		2A78DBE1D48598251946A391 /* CoreAudio.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F020C5507F3306D9C56140D9 /* CoreAudio.framework */; };
 		2BC8CB79DCE960441300CD05 /* Premades.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73C62755BBEB33981BDD65EC /* Premades.swift */; };
 		2BF44AEFF399C4FDAD1F885F /* RAOPSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = B07B1BEBA4E7F4F9058AB46C /* RAOPSession.swift */; };
@@ -71,6 +72,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		00A0972AB6191AA8E427291C /* Demo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Demo.swift; sourceTree = "<group>"; };
 		0DD7E5F2DD8D2609D7E72DAF /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		16C23F3DDA26208A3F5B08FB /* CarPlayAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarPlayAudio.swift; sourceTree = "<group>"; };
 		19073517710963D42CFB75EF /* AudiomaxxerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudiomaxxerApp.swift; sourceTree = "<group>"; };
@@ -235,6 +237,7 @@
 				19073517710963D42CFB75EF /* AudiomaxxerApp.swift */,
 				BA96A3BBE534725A92856EF1 /* AutoEqCatalog.swift */,
 				16C23F3DDA26208A3F5B08FB /* CarPlayAudio.swift */,
+				00A0972AB6191AA8E427291C /* Demo.swift */,
 				837F82639EEBB21AF00B68E6 /* Info.plist */,
 				944F10DEE864C4E44D5827E4 /* OutputColors.swift */,
 				73C62755BBEB33981BDD65EC /* Premades.swift */,
@@ -385,6 +388,7 @@
 				587813AABD9B3CB30C1C913F /* CarPlayAudio.swift in Sources */,
 				05D9F5F217CDAD0745FA2D85 /* ConfigViews.swift in Sources */,
 				ABEAFDDA283C3A037C92EF0A /* ContentView.swift in Sources */,
+				1B72E953DAE1F95EC032CD24 /* Demo.swift in Sources */,
 				B6B8F9A5E00D118FBC675198 /* EQGraph.swift in Sources */,
 				72C82A708B19B7A169F4329F /* LayerPanels.swift in Sources */,
 				341CEB158B175C9B88387458 /* LocalLink.m in Sources */,

@@ -11,7 +11,7 @@ struct ConfigButtons: View {
     @State private var saving = false
     @State private var loading = false
 
-    private var enabled: Bool { io.extensionConnected && !io.loopback && !model.outputUID.isEmpty }
+    private var enabled: Bool { (io.extensionConnected || Demo.on) && !io.loopback && !model.outputUID.isEmpty }
     private var color: Color { model.outputColor ?? Theme.accent }
 
     var body: some View {
@@ -50,6 +50,15 @@ struct ConfigButtons: View {
         .animation(.easeInOut(duration: 0.25), value: enabled)
         .animation(.easeInOut(duration: 0.25), value: model.outputUID)
         .onChange(of: enabled) { if !enabled { saving = false; loading = false } }
+        #if DEBUG
+        // For screenshots on a device: `devicectl device process launch … -- -openSaveAs` / `-openLoadSaved`
+        .task {
+            let args = ProcessInfo.processInfo.arguments
+            guard args.contains("-openSaveAs") || args.contains("-openLoadSaved") else { return }
+            try? await Task.sleep(for: .seconds(1.2))
+            if args.contains("-openSaveAs") { saving = true } else { loading = true }
+        }
+        #endif
     }
 
     private static let offHint = "Choose Audiomaxxer as the output first"

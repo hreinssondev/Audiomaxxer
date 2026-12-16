@@ -547,13 +547,8 @@ struct StatusLine: View {
     var showSetup: () -> Void
 
     private var receiving: Bool { model.meters?.receiving ?? false || Self.demo }
-    /// For App Store screenshots: `devicectl device process launch … -- -demoStatus` shows the
-    /// status as if audio were coming in through the speaker.
-    #if DEBUG
-    private static let demo = ProcessInfo.processInfo.arguments.contains("-demoStatus")
-    #else
-    private static let demo = false
-    #endif
+    /// For App Store screenshots (see Demo).
+    private static let demo = Demo.on
 
     @Environment(\.scenePhase) private var scenePhase
 

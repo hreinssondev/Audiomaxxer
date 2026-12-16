@@ -2,7 +2,7 @@ import DSPKit
 import SwiftUI
 
 /// The EQ screen: Save as | Load saved for the output's configs, the gain, the selected EQ's graph
-/// (with the combined curve), the EQ dropdown with Save | Load, and the selected EQ's controls.
+/// (with the combined curve), the EQ dropdown, and the selected EQ's controls.
 struct ContentView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var io: AudioIO
@@ -113,7 +113,7 @@ struct ContentView: View {
                 .padding(.horizontal, 10)
                 .lockedWhileOff(model.bypass)
 
-            // Locks its own Save | Load while the EQ is off; the dropdown stays usable.
+            // Stays usable while the EQ is off.
             LayerPicker(selected: layer.id, select: select)
 
             ScrollView {
@@ -283,7 +283,7 @@ private extension View {
 
 /// Which EQ is shown and edited: a dropdown button. Its popover lists the EQs and crossfeed with an
 /// on/off switch each; tap a name to edit that EQ. On the first launch it
-/// opens by itself. Save | Load for the selected EQ takes the other half of the row.
+/// opens by itself. It takes the whole row (Save | Load per EQ was removed: setups are the only saving).
 struct LayerPicker: View {
     @EnvironmentObject private var model: AppModel
     let selected: UUID
@@ -337,8 +337,6 @@ struct LayerPicker: View {
                 .presentationCompactAdaptation(.popover)
             }
 
-            // Crossfeed is only a choice of three, so there is nothing to save.
-            if current.kind != .crossfeed { PresetButtons(layer: current).lockedWhileOff(model.bypass) }
         }
         .padding(.horizontal, 14)
         .task {

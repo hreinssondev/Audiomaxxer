@@ -1,8 +1,9 @@
 import DSPKit
 import Foundation
 
-/// A saved EQ: a snapshot of one layer's settings under a name. Saved EQs are shared by every
-/// config and kept per EQ kind (parametric, graphic, AutoEq): Load lists the selected EQ's kind.
+/// A saved EQ: a snapshot of one layer's settings under a name, from the per-EQ Save | Load that
+/// was removed on 2026-12-16 (setups are the only saving now). Still read and written with
+/// state.json, unused, so an older build finds them. `Group` tells EQ kinds apart for sameSettings.
 struct EQPreset: Codable, Identifiable, Hashable {
     var id = UUID()
     var name: String
@@ -18,28 +19,6 @@ struct EQPreset: Codable, Identifiable, Hashable {
             case .autoEq: self = .autoEq
             case .crossfeed: self = .crossfeed
             }
-        }
-
-        var label: String {
-            switch self {
-            case .parametric: "Parametric"
-            case .graphic: "Graphic EQ"
-            case .autoEq: "AutoEq"
-            case .crossfeed: "Crossfeed"
-            }
-        }
-    }
-
-    var group: Group { Group(layer.kind) }
-
-    /// "5 bands", "32 bands" or the headphone.
-    var detail: String {
-        switch layer.kind {
-        case .parametric: "\(layer.bands.count) bands"
-        case .graphic10: "10 bands"
-        case .graphic32: "32 bands"
-        case .autoEq: layer.autoEq?.headphone ?? "AutoEq"
-        case .crossfeed: layer.crossfeedPreset.name
         }
     }
 }
@@ -57,22 +36,5 @@ extension EQLayer {
         case .autoEq: return autoEq == o.autoEq && bands.map(key) == o.bands.map(key)
         case .crossfeed: return crossfeedPreset == o.crossfeedPreset
         }
-    }
-
-    /// Takes `preset`'s settings, keeping this layer's id and name, and turns it on.
-    mutating func load(_ preset: EQLayer) {
-        switch kind {
-        case .parametric:
-            bands = preset.bands.map { var b = $0; b.id = UUID(); return b }
-        case .graphic10, .graphic32:
-            kind = preset.kind
-            gains = preset.gains
-        case .autoEq:
-            bands = preset.bands
-            autoEq = preset.autoEq
-        case .crossfeed:
-            crossfeed = preset.crossfeed
-        }
-        enabled = true
     }
 }

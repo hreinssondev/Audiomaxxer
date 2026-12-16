@@ -46,8 +46,9 @@ final class AppModel: ObservableObject {
     @Published private(set) var askingOutput: PinnedOutput?
     /// Global A/B switch: everything off (flat, unity gain).
     @Published var bypass = false { didSet { push(); scheduleSave() } }
-    /// Saved EQs, shared by all configs.
-    @Published var presets: [EQPreset] = [] { didSet { scheduleSave() } }
+    /// Saved EQs from the per-EQ Save | Load (removed 2026-12-16; setups are the only saving now).
+    /// Only carried through state.json, so going back to an older build still finds them.
+    private var presets: [EQPreset] = []
 
     /// No saved state when the app started: the EQ dropdown opens by itself, and the first switch
     /// flipped in it says that the EQs add up. (`-firstLaunch` forces it in debug builds.)
@@ -411,51 +412,6 @@ final class AppModel: ObservableObject {
         declined.remove(uid)
         outputs.remove(at: o)
     }
-
-    // MARK: - Saved EQs
-
-    /// Saved EQs that can load into a layer of `kind`, by name.
-    func presets(for kind: LayerKind) -> [EQPreset] {
-        let g = EQPreset.Group(kind)
-        return presets.filter { $0.group == g }
-            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-    }
-
-    /// The saved EQ the layer currently matches, if any.
-    func matchingPreset(_ layer: EQLayer) -> EQPreset? {
-        presets(for: layer.kind).first { $0.layer.sameSettings(as: layer) }
-    }
-
-    /// Saves the layer's settings under `name`, replacing a saved EQ of the same group and name.
-    func savePreset(named name: String, from layerID: UUID) {
-        guard let l = active.layers.first(where: { $0.id == layerID }) else { return }
-        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, l.kind != .autoEq || l.autoEq != nil else { return }
-        var snapshot = l
-        snapshot.name = name
-        snapshot.enabled = true
-        let g = EQPreset.Group(l.kind)
-        if let i = presets.firstIndex(where: { $0.group == g && $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
-            presets[i].name = name
-            presets[i].layer = snapshot
-        } else {
-            presets.append(EQPreset(name: name, layer: snapshot))
-        }
-    }
-
-    func loadPreset(_ p: EQPreset, into layerID: UUID) {
-        guard let i = active.layers.firstIndex(where: { $0.id == layerID }),
-              EQPreset.Group(active.layers[i].kind) == p.group else { return }
-        active.layers[i].load(p.layer)
-    }
-
-    func renamePreset(_ id: UUID, to name: String) {
-        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, let i = presets.firstIndex(where: { $0.id == id }) else { return }
-        presets[i].name = name
-    }
-
-    func deletePreset(_ id: UUID) { presets.removeAll { $0.id == id } }
 
     // MARK: - Layers of the settings in use (parametric, graphic, AutoEq, crossfeed)
 

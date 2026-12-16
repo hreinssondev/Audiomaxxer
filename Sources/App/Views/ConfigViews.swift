@@ -2,7 +2,7 @@ import DSPKit
 import SwiftUI
 
 /// "Save setup for <output>" | "Setups", two capsules side by side at the top of the EQ screen,
-/// for the current output's configs, styled like the EQ's Save | Load (Save setup about 1.5× its
+/// for the current output's configs, the app's only saving (Save setup about 1.5× its
 /// old half width, Setups just wide enough). Save setup keeps the settings in use as a new config
 /// (named in a popover) and checks it; Setups lists the output's configs, loads one as saved, and
 /// marks the Auto-load one. Without an outline and not touchable while Audiomaxxer isn't the output.

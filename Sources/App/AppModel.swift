@@ -3,7 +3,8 @@ import Foundation
 import os
 import SwiftUI
 
-/// One output's saved configs. Whenever the output is chosen, its checked config is loaded.
+/// One output's saved configs. Whenever the output is chosen, or Audiomaxxer starts processing
+/// it, its Auto-load config is loaded: the last one picked, or one long-pressed → Auto-load.
 struct OutputConfigs: Codable, Identifiable, Hashable {
     /// The app's route UID for the output (`AudioIO.routeUID`; "airplay:<id>" for AirPlay).
     var uid: String
@@ -12,9 +13,13 @@ struct OutputConfigs: Codable, Identifiable, Hashable {
     var configs: [Profile]
     /// The checked config.
     var activeID: UUID
+    /// The Auto-load config when it isn't the checked one (chosen in the Saved list's long-press
+    /// menu); nil: the checked one, i.e. the last one picked. Missing in older files.
+    var autoLoadID: UUID?
 
     var id: String { uid }
     var active: Profile { configs.first { $0.id == activeID } ?? configs[0] }
+    var autoLoad: Profile { autoLoadID.flatMap { id in configs.first { $0.id == id } } ?? active }
 }
 
 /// Configs per output, the gain, the distortion guard and persistence.
@@ -63,6 +68,8 @@ final class AppModel: ObservableObject {
     private var lastBands: [EQBand]?
     private var lastRouteUID = ""
     private var routeChangedAt: TimeInterval = 0
+    /// Audiomaxxer was the output at the last tick.
+    private var processing = false
     /// Each output's kind and place among the outputs of its kind, which pick its color. Given
     /// when an output is first seen; kept.
     @Published private(set) var outputSlots: [String: OutputSlot] { didSet { scheduleSave() } }
@@ -298,6 +305,7 @@ final class AppModel: ObservableObject {
         current = c
         outputs[o].configs.append(c)
         outputs[o].activeID = c.id
+        outputs[o].autoLoadID = nil
         log.notice("saved new \(c.name, privacy: .public) for \(self.outputName, privacy: .public)")
     }
 
@@ -332,8 +340,28 @@ final class AppModel: ObservableObject {
         guard let o = outputs.firstIndex(where: { $0.uid == uid }),
               outputs[o].configs.contains(where: { $0.id == id }) else { return }
         outputs[o].activeID = id
+        outputs[o].autoLoadID = nil   // the last one picked auto-loads
         drafts[uid] = nil
         if uid == outputUID { loadCheckedConfig() }
+    }
+
+    /// Makes `id` the config `uid` loads whenever it is chosen, without loading it now.
+    func setAutoLoad(_ id: UUID, of uid: String) {
+        guard let o = outputs.firstIndex(where: { $0.uid == uid }),
+              outputs[o].configs.contains(where: { $0.id == id }) else { return }
+        outputs[o].autoLoadID = id == outputs[o].activeID ? nil : id
+        log.notice("auto-load \(self.outputs[o].autoLoad.name, privacy: .public) for \(self.outputs[o].name, privacy: .public)")
+    }
+
+    /// Loads the current output's Auto-load config when it was set apart from the checked one
+    /// (Audiomaxxer started processing the output). Unsaved changes to the checked one go.
+    private func applyAutoLoad() {
+        guard let o = outputIndex, let id = outputs[o].autoLoadID else { return }
+        outputs[o].autoLoadID = nil
+        guard id != outputs[o].activeID else { return }
+        outputs[o].activeID = id
+        loadCheckedConfig()
+        log.notice("auto-loaded \(self.current.name, privacy: .public) for \(self.outputName, privacy: .public)")
     }
 
     /// Adds a config to `uid` (flat, or a copy of `source`) and checks it.
@@ -347,6 +375,7 @@ final class AppModel: ObservableObject {
         for i in p.layers.indices { p.layers[i].id = UUID() }
         outputs[o].configs.append(p)
         outputs[o].activeID = p.id
+        outputs[o].autoLoadID = nil
         drafts[uid] = nil
         if uid == outputUID { loadCheckedConfig() }
     }
@@ -365,6 +394,7 @@ final class AppModel: ObservableObject {
         guard let o = outputs.firstIndex(where: { $0.uid == uid }) else { return }
         if outputs[o].configs.count <= 1 { forgetOutput(uid); return }
         outputs[o].configs.removeAll { $0.id == id }
+        if outputs[o].autoLoadID == id { outputs[o].autoLoadID = nil }
         if !outputs[o].configs.contains(where: { $0.id == outputs[o].activeID }) {
             outputs[o].activeID = outputs[o].configs[0].id
             drafts[uid] = nil
@@ -465,12 +495,14 @@ final class AppModel: ObservableObject {
         }
         // Unsaved changes are kept for when this output comes back.
         if outputIndex != nil, hasUnsavedChanges { drafts[outputUID] = current }
-        // An output with configs loads its checked one (or its unsaved changes to it); one with
+        // An output with configs loads its Auto-load one (or its unsaved changes to it); one with
         // none keeps the settings in use. Set before the switch, so the engine never gets older
         // settings in between.
         if let o = outputs.firstIndex(where: { $0.uid == uid }) {
             if outputs[o].name != name { outputs[o].name = name }
-            let saved = outputs[o].active
+            let saved = outputs[o].autoLoad
+            outputs[o].activeID = saved.id
+            outputs[o].autoLoadID = nil
             if let d = drafts.removeValue(forKey: uid), d.id == saved.id { current = d } else { current = saved }
         }
         outputName = name
@@ -478,6 +510,7 @@ final class AppModel: ObservableObject {
         askedUID = nil
         if askingOutput != nil { askingOutput = nil }
         log.notice("output \(name, privacy: .public) -> \(self.currentOutput?.active.name ?? "settings in use", privacy: .public)")
+        processing = io.extensionConnected
         if startedFresh {
             // A new install: nothing to ask about, the first output gets the (flat) settings.
             startedFresh = false
@@ -521,6 +554,12 @@ final class AppModel: ObservableObject {
             lastRouteUID = io.routeUID
             routeChangedAt = now
             outputChanged()
+        }
+        // Audiomaxxer chosen again with the output unchanged: its Auto-load config, if one was
+        // set apart from the checked one.
+        if io.extensionConnected != processing {
+            processing = io.extensionConnected
+            if processing, outputUID == io.routeUID { applyAutoLoad() }
         }
         // An output chosen for the first time: ask once it has stayed a second (routes flicker
         // while they change).

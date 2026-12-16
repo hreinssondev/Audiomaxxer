@@ -1,10 +1,11 @@
 import DSPKit
 import SwiftUI
 
-/// Save as | Load saved, two capsules side by side at the top of the EQ screen, for the current
-/// output's configs, styled like the EQ's Save | Load. Save as keeps the settings in use as a new config
-/// (named in a popover) and checks it; Load saved lists the output's configs and loads one as
-/// saved. Without an outline and not touchable while Audiomaxxer isn't the output.
+/// "Save setup for <output>" | "Saved", two capsules side by side at the top of the EQ screen,
+/// for the current output's configs, styled like the EQ's Save | Load (Save setup about 1.5× its
+/// old half width, Saved just wide enough). Save setup keeps the settings in use as a new config
+/// (named in a popover) and checks it; Saved lists the output's configs, loads one as saved, and
+/// marks the Auto-load one. Without an outline and not touchable while Audiomaxxer isn't the output.
 struct ConfigButtons: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var io: AudioIO
@@ -16,9 +17,11 @@ struct ConfigButtons: View {
     var body: some View {
         HStack(spacing: 10) {
             Button { saving = true } label: {
-                capsule {
+                capsule(fill: true) {
                     Image(systemName: "square.and.arrow.down").font(.caption.weight(.semibold))
-                    Text("Save as")
+                    Text(model.outputUID.isEmpty ? "Save setup" : "Save setup for \(model.outputName)")
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                 }
             }
             .buttonStyle(.plain)
@@ -30,8 +33,8 @@ struct ConfigButtons: View {
             }
 
             Button { loading = true } label: {
-                capsule {
-                    Text("Load saved")
+                capsule(fill: false) {
+                    Text("Saved")
                     Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
                         .rotationEffect(.degrees(loading ? 180 : 0))
                 }
@@ -62,11 +65,13 @@ struct ConfigButtons: View {
 
     private static let offHint = "Choose Audiomaxxer as the output first"
 
-    private func capsule<C: View>(@ViewBuilder _ content: () -> C) -> some View {
+    /// `fill`: takes the width left over; else just its content's.
+    private func capsule<C: View>(fill: Bool, @ViewBuilder _ content: () -> C) -> some View {
         HStack(spacing: 6) { content() }
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(enabled ? Color.primary : Color.secondary)
-            .frame(maxWidth: .infinity)
+            .padding(.horizontal, fill ? 12 : 18)
+            .frame(maxWidth: fill ? .infinity : nil)
             .frame(height: 36)
             .background(Capsule().fill(Theme.panelHighlight))
             .overlay(Capsule().stroke(enabled ? Theme.accent.opacity(0.7) : .clear, lineWidth: 1.2))
@@ -139,17 +144,20 @@ struct ConfigList: View {
             if let output {
                 ScrollView {
                     VStack(spacing: 4) {
-                        ForEach(output.configs) { row($0, isChecked: $0.id == output.activeID) }
+                        ForEach(output.configs) {
+                            row($0, isChecked: $0.id == output.activeID, isAutoLoad: $0.id == output.autoLoad.id)
+                        }
                     }
                 }
                 .frame(height: min(CGFloat(output.configs.count) * (Self.rowHeight + 4), 340))
                 .scrollBounceBehavior(.basedOnSize)
-                Text("Long-press to rename or delete.")
+                Text("Auto-load: loaded whenever \(model.outputName) is processed. Long-press to change it, rename or delete.")
+                    .fixedSize(horizontal: false, vertical: true)
                     .font(.caption2).foregroundStyle(.tertiary)
                     .padding(.horizontal, 12).padding(.bottom, 4)
             } else {
                 Text(model.outputUID.isEmpty ? "No output yet."
-                     : "Nothing saved for \(model.outputName) yet. Tap Save as to keep the settings in use.")
+                     : "Nothing saved for \(model.outputName) yet. Tap Save setup to keep the settings in use.")
                     .font(.subheadline).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 12).padding(.bottom, 8)
@@ -167,7 +175,7 @@ struct ConfigList: View {
         }
     }
 
-    private func row(_ p: Profile, isChecked: Bool) -> some View {
+    private func row(_ p: Profile, isChecked: Bool, isAutoLoad: Bool) -> some View {
         let edited = isChecked && model.hasUnsavedChanges
         return Button {
             model.selectConfig(p.id, of: model.outputUID)
@@ -176,7 +184,11 @@ struct ConfigList: View {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(p.name).font(.body.weight(isChecked ? .semibold : .regular)).lineLimit(1)
-                    Text(p.summary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    // Under the name, which keeps the room it needs.
+                    HStack(spacing: 6) {
+                        if isAutoLoad { AutoLoadTag() }
+                        Text(p.summary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
                 }
                 Spacer(minLength: 8)
                 if edited { Text("Edited").font(.caption).foregroundStyle(Theme.accent) }
@@ -191,12 +203,34 @@ struct ConfigList: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityValue(isChecked ? (edited ? "Current, edited" : "Current") : "")
+        .accessibilityValue([isChecked ? (edited ? "Current, edited" : "Current") : nil,
+                             isAutoLoad ? "Auto-load" : nil].compactMap { $0 }.joined(separator: ", "))
         .accessibilityHint(edited ? "Loads it as saved, dropping the changes" : "Loads it")
         .contextMenu {
+            Button {
+                model.setAutoLoad(p.id, of: model.outputUID)
+            } label: {
+                Label { Text("Auto-load"); Text("Loads whenever \(model.outputName) is processed") } icon: {
+                    Image(systemName: isAutoLoad ? "checkmark" : "bolt")
+                }
+            }
+            .disabled(isAutoLoad)
             Button("Rename", systemImage: "pencil") { renameText = p.name; renaming = p }
             Button("Delete", systemImage: "trash", role: .destructive) { model.deleteConfig(p.id, of: model.outputUID) }
         }
+    }
+}
+
+/// Marks the config an output loads whenever it is processed (OutputConfigs.autoLoad).
+struct AutoLoadTag: View {
+    var body: some View {
+        Text("Auto-load")
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(Theme.accent)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(Capsule().fill(Theme.accent.opacity(0.15)))
+            .fixedSize()
     }
 }
 

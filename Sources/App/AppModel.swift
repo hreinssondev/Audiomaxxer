@@ -10,8 +10,7 @@ import SwiftUI
 /// settings last used on any output, in its Last used. Changing anything on a saved
 /// setup (Default too) leaves the setup as it is: the change goes into the output's one Auto-save,
 /// named "Last used", which is checked from then on and keeps every later change as it is made.
-/// Choosing the saved setup again loads it as saved; the next change there replaces the Auto-save
-/// (asked first if the Auto-save holds settings no other setup has).
+/// Choosing the saved setup again loads it as saved; the next change there replaces the Auto-save.
 struct OutputConfigs: Codable, Identifiable, Hashable {
     /// The app's route UID for the output (`AudioIO.routeUID`; "airplay:<id>" for AirPlay).
     var uid: String
@@ -37,21 +36,8 @@ struct OutputConfigs: Codable, Identifiable, Hashable {
         guard let id = autoSaveSourceID, id != defaultID else { return nil }
         return configs.first { $0.id == id }
     }
-    /// The Auto-save has settings no other setup of the output has: replacing it would lose them.
-    var autoSaveHasOwnSettings: Bool {
-        guard let a = autoSave else { return false }
-        return !configs.contains { $0.id != a.id && $0.sameSettings(as: a) }
-    }
     func isDefault(_ id: UUID) -> Bool { id == defaultID }
     func isAutoSave(_ id: UUID) -> Bool { id == autoSaveID }
-}
-
-/// A change to a saved setup while the Auto-save holds settings no other setup has: asked
-/// whether to replace the Auto-save with it.
-struct PendingReplace: Equatable {
-    let uid: String
-    let autoSaveName: String
-    let setupName: String
 }
 
 /// Setups per output, the gain, the distortion guard and persistence.
@@ -72,8 +58,6 @@ final class AppModel: ObservableObject {
     /// The output the settings in use are for: the app's route ("" until one is seen).
     @Published private(set) var outputUID: String { didSet { if oldValue != outputUID { profilesChanged() } } }
     @Published private(set) var outputName: String
-    /// A change waiting for "Replace <Auto-save>?". Until it is answered changes aren't saved.
-    @Published private(set) var replacing: PendingReplace?
     /// Global A/B switch: everything off (flat, unity gain).
     @Published var bypass = false { didSet { push(); scheduleSave() } }
     /// Saved EQs from the per-EQ Save | Load (removed 2026-12-16; setups are the only saving now).
@@ -195,7 +179,7 @@ final class AppModel: ObservableObject {
 
     /// The settings in use at launch: the current output's checked setup. Settings in use that no
     /// setup has (build 5's unsaved changes, or an output it wasn't asked to save for) become the
-    /// output's Auto-save, unless it has one already (then they were a change never confirmed).
+    /// output's Auto-save, if it has none.
     private func settleAtLaunch() {
         guard !outputUID.isEmpty else { return }
         let o = outputIndex ?? addOutput(uid: outputUID, name: outputName)
@@ -314,11 +298,10 @@ final class AppModel: ObservableObject {
     }
 
     /// A change to the settings in use. On the Auto-save it is saved there; on a saved setup
-    /// (Default too) it starts the Auto-save from that setup, asking first if that would replace
-    /// settings no other setup has.
+    /// (Default too) it starts the Auto-save from that setup, replacing what the Auto-save held.
     private func edit(_ p: Profile) {
         current = p
-        guard replacing == nil, let o = outputIndex else { return }
+        guard let o = outputIndex else { return }
         if outputs[o].isAutoSaveChecked {
             guard let i = outputs[o].configs.firstIndex(where: { $0.id == current.id }) else { return }
             var a = current
@@ -327,10 +310,6 @@ final class AppModel: ObservableObject {
             return
         }
         guard !current.sameSettings(as: outputs[o].active) else { return }
-        if outputs[o].autoSaveHasOwnSettings, let a = outputs[o].autoSave {
-            replacing = PendingReplace(uid: outputUID, autoSaveName: a.name, setupName: outputs[o].active.name)
-            return
-        }
         startAutoSave(o)
     }
 
@@ -353,36 +332,6 @@ final class AppModel: ObservableObject {
         // Layer ids stay, so the screen stays on the EQ being edited.
         current = a
         log.notice("\(a.name, privacy: .public) for \(self.outputName, privacy: .public)")
-    }
-
-    enum ReplaceAnswer {
-        case replace
-        /// Keep the Auto-save as it is under this name first.
-        case saveFirst(String)
-        /// Drop the change: back to the setup as saved.
-        case cancel
-    }
-
-    /// The answer to "Replace <Auto-save>?".
-    func answerReplacing(_ answer: ReplaceAnswer) {
-        guard let r = replacing else { return }
-        replacing = nil
-        guard r.uid == outputUID, let o = outputIndex else { return }
-        switch answer {
-        case .cancel:
-            current = outputs[o].active
-        case .replace:
-            startAutoSave(o)
-        case .saveFirst(let name):
-            if var a = outputs[o].autoSave {
-                a.id = UUID()
-                a.name = Self.cleanName(name) ?? Self.nextConfigName(taken: outputs[o].configs.map(\.name))
-                for i in a.layers.indices { a.layers[i].id = UUID() }
-                outputs[o].configs.append(a)
-                log.notice("kept the Auto-save as \(a.name, privacy: .public)")
-            }
-            startAutoSave(o)
-        }
     }
 
     /// A new setup's default name: just a number, the lowest n with none of "n", "EQ n" and
@@ -529,11 +478,6 @@ final class AppModel: ObservableObject {
             if outputName != name { outputName = name }
             if let o = outputIndex, outputs[o].name != name { outputs[o].name = name }
             return
-        }
-        // A change still waiting for "Replace?" isn't kept, nor carried to a new output.
-        if replacing != nil {
-            replacing = nil
-            if let o = outputIndex { current = outputs[o].active }
         }
         let isNew = !outputs.contains { $0.uid == uid }
         let o = outputs.firstIndex { $0.uid == uid } ?? addOutput(uid: uid, name: name)

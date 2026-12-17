@@ -42,8 +42,7 @@ or an **AirPlay receiver**.
   **Default**: flat, everything off. Changing anything never changes a setup: the change goes
   into the output's one auto-saving setup, **Last used**, which is checked from then on and
   keeps every change as you make it, across launches. Tap a setup to go back to it as saved;
-  changing it then replaces Last used (if Last used holds settings no setup has, you're
-  asked first: save it as a new setup, replace it, or cancel the change). Each output loads the
+  changing it then replaces Last used. Each output loads the
   last setup used on it whenever it is chosen. At the top, **Save setup for <output>** keeps the
   settings in use as a new setup (named in a popover, a number by default) and **Setups** lists
   the output's setups (tap to load one, long-press to rename or delete). While Audiomaxxer isn't

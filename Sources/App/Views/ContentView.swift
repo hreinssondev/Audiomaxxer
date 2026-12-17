@@ -12,8 +12,6 @@ struct ContentView: View {
     @State private var sheet: Sheet?
     /// A built-in setup waiting for "Load" in its confirmation.
     @State private var loading: Premade?
-    /// The name for "Save it as a new setup…" in the Replace prompt, while it is up.
-    @State private var keepingName: String?
 
     enum Sheet: Identifiable {
         case outputs, outputGuide
@@ -88,27 +86,6 @@ struct ContentView: View {
         } message: {
             Text("Replaces the EQs, gain and crossfeed in use. They go into Last used; your setups stay as saved.")
         }
-        // A change to a saved setup that would replace an Auto-save holding settings no setup has.
-        // Waits while a sheet or the load alert is up.
-        .alert("Replace “\(model.replacing?.autoSaveName ?? "")”?",
-               isPresented: Binding(get: { model.replacing != nil && sheet == nil && loading == nil && keepingName == nil },
-                                    set: { _ in })) {
-            Button("Save it as a new setup…") { keepingName = model.nextConfigNameForCurrentOutput }
-            Button("Replace", role: .destructive) { model.answerReplacing(.replace) }
-            Button("Cancel", role: .cancel) { model.answerReplacing(.cancel) }
-        } message: {
-            Text("It has settings no setup has. Your change to “\(model.replacing?.setupName ?? "")” goes into “\(AppModel.autoSaveName)” in their place. Cancel undoes the change.")
-        }
-        .alert("Save as new setup", isPresented: Binding(get: { keepingName != nil }, set: { if !$0 { keepingName = nil } })) {
-            TextField("Name", text: Binding(get: { keepingName ?? "" }, set: { keepingName = $0 }))
-            Button("Back", role: .cancel) { keepingName = nil }
-            Button("Save") {
-                model.answerReplacing(.saveFirst(keepingName ?? ""))
-                keepingName = nil
-            }
-        } message: {
-            Text("Keeps “\(model.replacing?.autoSaveName ?? "")” as it is under this name. Your change then goes into “\(AppModel.autoSaveName)”.")
-        }
     }
 
     private var eqPage: some View {
@@ -149,15 +126,20 @@ struct ContentView: View {
     /// Shown on the graph while the EQ is off; tapping it (or a margin around it) turns it on.
     private var eqOffButton: some View {
         Button { model.bypass = false } label: {
-            Label("EQ off", systemImage: "power")
-                .font(.subheadline.weight(.semibold))
-                .padding(.horizontal, 12).padding(.vertical, 6)
-                .background(Capsule().fill(.black.opacity(0.7)))
-                .padding(20)  // tap margin
-                .contentShape(Rectangle())
+            VStack(spacing: 2) {
+                Label("Off", systemImage: "power")
+                    .font(.subheadline.weight(.semibold))
+                Text("All audio is back to normal")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.black.opacity(0.7)))
+            .padding(20)  // tap margin
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("EQ off")
+        .accessibilityLabel("Off. All audio is back to normal")
         .accessibilityHint("Turns the EQ on")
     }
 

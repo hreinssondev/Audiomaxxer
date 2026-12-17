@@ -126,20 +126,16 @@ struct ContentView: View {
     /// Shown on the graph while the EQ is off; tapping it (or a margin around it) turns it on.
     private var eqOffButton: some View {
         Button { model.bypass = false } label: {
-            VStack(spacing: 2) {
-                Label("Off", systemImage: "power")
-                    .font(.subheadline.weight(.semibold))
-                Text("All audio is back to normal")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 14).padding(.vertical, 8)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.black.opacity(0.7)))
-            .padding(20)  // tap margin
-            .contentShape(Rectangle())
+            Text("OFF")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .background(Capsule().fill(.black.opacity(0.7)))
+                .padding(20)  // tap margin
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Off. All audio is back to normal")
+        .accessibilityLabel("EQ off")
         .accessibilityHint("Turns the EQ on")
     }
 

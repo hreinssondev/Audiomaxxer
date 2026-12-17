@@ -37,8 +37,7 @@ or an **AirPlay receiver**.
 - **Import** (in the ⋯ menu) Equalizer APO / `ParametricEQ.txt` text into the parametric EQ.
 - **Pre-made 1** (in the ⋯ menu): a built-in setup (EQs, gain and crossfeed) that replaces the
   ones in use, after a confirmation.
-- **Setups per output**: a new output (AirPods, a DAC, an AirPlay receiver…) starts with the
-  settings last used, on whatever output, in its **Last used**. Every output also has
+- **Setups per output**: every output (AirPods, a DAC, an AirPlay receiver…) starts on
   **Default**: flat, everything off. Changing anything never changes a setup: the change goes
   into the output's one auto-saving setup, **Last used**, which is checked from then on and
   keeps every change as you make it, across launches. Tap a setup to go back to it as saved;

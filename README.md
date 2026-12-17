@@ -39,16 +39,16 @@ or an **AirPlay receiver**.
   ones in use, after a confirmation.
 - **Setups per output**: every output (AirPods, a DAC, an AirPlay receiver…) starts on
   **Default**: flat, everything off. Changing anything never changes a setup: the change goes
-  into the output's one **Auto-save** ("<setup> Auto-save"), which is checked from then on and
+  into the output's one auto-saving setup, **Last used**, which is checked from then on and
   keeps every change as you make it, across launches. Tap a setup to go back to it as saved;
-  changing it then replaces the Auto-save (if the Auto-save holds settings no setup has, you're
+  changing it then replaces Last used (if Last used holds settings no setup has, you're
   asked first: save it as a new setup, replace it, or cancel the change). Each output loads the
   last setup used on it whenever it is chosen. At the top, **Save setup for <output>** keeps the
   settings in use as a new setup (named in a popover, a number by default) and **Setups** lists
   the output's setups (tap to load one, long-press to rename or delete). While Audiomaxxer isn't
   the output both buttons have no outline and can't be tapped. The save button (left of the
-  power button) writes the Auto-save over the setup it started from or saves it as a new setup
-  (the Auto-save stays and keeps saving). It opens the same page as ⋯ → Setups, which lists the
+  power button) writes Last used over the setup it started from or saves it as a new setup
+  (Last used stays and keeps saving). It opens the same page as ⋯ → Setups, which lists the
   output in use and every output with saved setups (swipe to rename, duplicate or delete;
   Default can't be changed).
 - **AirPlay**: tap the status line → AirPlay and pick a receiver (an AV receiver, AirPlay

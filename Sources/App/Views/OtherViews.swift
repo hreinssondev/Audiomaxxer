@@ -12,7 +12,7 @@ struct OutputsView: View {
     /// The name for "Save as new setup", while its prompt is up.
     @State private var newName: String?
 
-    private static let help = "Every output starts on Default: flat, everything off. Changing anything leaves your setups as they are: the change goes into the output's Auto-save, which keeps every change from then on. Tap a setup to go back to it as saved; changing it then replaces the Auto-save (you're asked first if that would lose settings no setup has). Whenever an output is chosen, the last setup used on it loads. Swipe a setup to rename, duplicate or delete it."
+    private static let help = "Every output starts on Default: flat, everything off. Changing anything leaves your setups as they are: the change goes into the output's “Last used”, which keeps every change from then on. Tap a setup to go back to it as saved; changing it then replaces Last used (you're asked first if that would lose settings no setup has). Whenever an output is chosen, the last setup used on it loads. Swipe a setup to rename, duplicate or delete it."
 
     var body: some View {
         // The output in use first, then the others in the order they were saved.
@@ -70,7 +70,7 @@ struct OutputsView: View {
             let source = o.autoSaveSource.map { " “\($0.name)” keeps its saved version." } ?? ""
             return "Changes are saved in “\(checked.name)” as you make them.\(source)"
         }
-        return "Changing anything starts “\(checked.name) Auto-save”; “\(checked.name)” stays as saved."
+        return "Changing anything saves it in “\(AppModel.autoSaveName)”; “\(checked.name)” stays as saved."
     }
 
     private func saved() {
@@ -126,7 +126,7 @@ private struct ConfigRows: View {
                     }
                 }
                 .swipeActions {
-                    // Default stays as it is; the Auto-save is named after its setup.
+                    // Default stays as it is; the Auto-save keeps its name.
                     if !output.isDefault(p.id) {
                         Button("Delete", role: .destructive) { model.deleteConfig(p.id, of: output.uid) }
                         if !output.isAutoSave(p.id) {

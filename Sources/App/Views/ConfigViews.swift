@@ -149,7 +149,7 @@ struct ConfigList: View {
                 }
                 .frame(height: min(CGFloat(output.configs.count) * (Self.rowHeight + 4), 340))
                 .scrollBounceBehavior(.basedOnSize)
-                Text("The checked one loads whenever \(model.outputName) is chosen. Changes go into the Auto-save; setups stay as saved. Long-press to rename or delete.")
+                Text("The checked one loads whenever \(model.outputName) is chosen. Changes go into Last used; setups stay as saved. Long-press to rename or delete.")
                     .fixedSize(horizontal: false, vertical: true)
                     .font(.caption2).foregroundStyle(.tertiary)
                     .padding(.horizontal, 12).padding(.bottom, 4)

@@ -8,7 +8,7 @@ import SwiftUI
 ///
 /// Default (flat, everything off) comes first and never changes. Changing anything on a saved
 /// setup (Default too) leaves the setup as it is: the change goes into the output's one Auto-save,
-/// "<setup> Auto-save", which is checked from then on and keeps every later change as it is made.
+/// named "Last used", which is checked from then on and keeps every later change as it is made.
 /// Choosing the saved setup again loads it as saved; the next change there replaces the Auto-save
 /// (asked first if the Auto-save holds settings no other setup has).
 struct OutputConfigs: Codable, Identifiable, Hashable {
@@ -264,6 +264,8 @@ final class AppModel: ObservableObject {
     // MARK: - Setups per output
 
     static let defaultName = "Default"
+    /// The Auto-save's name.
+    static let autoSaveName = "Last used"
 
     /// Default: flat, with every EQ and crossfeed off.
     static func defaultSetup(id: UUID = UUID()) -> Profile {
@@ -281,7 +283,12 @@ final class AppModel: ObservableObject {
         o.configs.removeAll { $0.id == d.id }
         o.configs.insert(d, at: 0)
         o.defaultID = d.id
-        if o.autoSave == nil { o.autoSaveID = nil; o.autoSaveSourceID = nil }
+        if let i = o.configs.firstIndex(where: { $0.id == o.autoSaveID }) {
+            o.configs[i].name = autoSaveName
+        } else {
+            o.autoSaveID = nil
+            o.autoSaveSourceID = nil
+        }
         if let s = o.autoSaveSourceID, !o.configs.contains(where: { $0.id == s }) { o.autoSaveSourceID = nil }
         if !o.configs.contains(where: { $0.id == o.activeID }) { o.activeID = d.id }
         return o
@@ -331,7 +338,7 @@ final class AppModel: ObservableObject {
         let source = outputs[o].active
         var a = current
         a.id = outputs[o].autoSaveID ?? UUID()
-        a.name = "\(source.name) Auto-save"
+        a.name = Self.autoSaveName
         a.pinnedOutputs = []
         if let i = outputs[o].configs.firstIndex(where: { $0.id == a.id }) {
             outputs[o].configs[i] = a
@@ -418,7 +425,6 @@ final class AppModel: ObservableObject {
             for i in c.layers.indices { c.layers[i].id = UUID() }
             outputs[o].configs.append(c)
             outputs[o].autoSaveSourceID = c.id
-            renameAutoSave(o, after: c.name)
         } else {
             // Layer ids stay, so the screen stays on the EQ being edited.
             outputs[o].configs.append(c)
@@ -426,13 +432,6 @@ final class AppModel: ObservableObject {
             current = c
         }
         log.notice("saved new \(c.name, privacy: .public) for \(self.outputName, privacy: .public)")
-    }
-
-    /// Names the output's Auto-save after the setup it started from.
-    private func renameAutoSave(_ o: Int, after name: String) {
-        guard let id = outputs[o].autoSaveID, let i = outputs[o].configs.firstIndex(where: { $0.id == id }) else { return }
-        outputs[o].configs[i].name = "\(name) Auto-save"
-        if outputs[o].uid == outputUID, current.id == id { current.name = outputs[o].configs[i].name }
     }
 
     /// The name a new setup gets by default.
@@ -466,7 +465,7 @@ final class AppModel: ObservableObject {
         if uid == outputUID { current = outputs[o].active }
     }
 
-    /// Renames a saved setup (not Default or the Auto-save); the Auto-save started from it follows.
+    /// Renames a saved setup (not Default or the Auto-save).
     func renameConfig(_ id: UUID, of uid: String, to name: String) {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, let o = outputs.firstIndex(where: { $0.uid == uid }),
@@ -474,7 +473,6 @@ final class AppModel: ObservableObject {
               let i = outputs[o].configs.firstIndex(where: { $0.id == id }) else { return }
         outputs[o].configs[i].name = name
         if uid == outputUID, current.id == id { current.name = name }
-        if outputs[o].autoSaveSourceID == id { renameAutoSave(o, after: name) }
     }
 
     /// Deletes a setup (not Default). If it was checked, the setup the Auto-save started from (when

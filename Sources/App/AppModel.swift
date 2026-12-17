@@ -6,7 +6,8 @@ import SwiftUI
 /// One output's setups. Whenever the output is chosen, its checked setup loads: the last one used
 /// on it.
 ///
-/// Default (flat, everything off) comes first and never changes. Changing anything on a saved
+/// Default (flat, everything off) comes first and never changes. A new output starts on the
+/// settings last used on any output, in its Last used. Changing anything on a saved
 /// setup (Default too) leaves the setup as it is: the change goes into the output's one Auto-save,
 /// named "Last used", which is checked from then on and keeps every later change as it is made.
 /// Choosing the saved setup again loads it as saved; the next change there replaces the Auto-save
@@ -294,8 +295,9 @@ final class AppModel: ObservableObject {
         return o
     }
 
-    /// An output seen for the first time: Default, checked. Groups from before setups per output
-    /// join the first one, the group that was in use checked.
+    /// An output seen for the first time: Default, checked (`outputChanged` then puts the settings
+    /// in use into its Last used). Groups from before setups per output join the first one, the
+    /// group that was in use checked.
     @discardableResult
     private func addOutput(uid: String, name: String) -> Int {
         let d = Self.defaultSetup()
@@ -515,7 +517,9 @@ final class AppModel: ObservableObject {
 
     // MARK: - Output changes
 
-    /// The app's output changed: load the last setup used on it (Default for a new output).
+    /// The app's output changed: load the last setup used on it. A new output starts with the
+    /// settings in use, the last ones used on any output, in its Last used (or on Default if they
+    /// are Default's).
     private func outputChanged() {
         let uid = io.routeUID, name = io.routeName
         // No output (yet), or our own sound looping into Audiomaxxer: not an output to save for.
@@ -526,16 +530,15 @@ final class AppModel: ObservableObject {
             if let o = outputIndex, outputs[o].name != name { outputs[o].name = name }
             return
         }
-        // A change still waiting for "Replace?" isn't kept.
-        if replacing != nil { replacing = nil }
-        // Changes made before any output was seen (settings in use that aren't a setup or a group
-        // waiting for one) go into the first one's Auto-save.
-        let id = current.id
-        let unsaved = outputUID.isEmpty && !outputs.contains { $0.configs.contains { $0.id == id } }
-            && !legacyGroups.contains { $0.id == id }
+        // A change still waiting for "Replace?" isn't kept, nor carried to a new output.
+        if replacing != nil {
+            replacing = nil
+            if let o = outputIndex { current = outputs[o].active }
+        }
+        let isNew = !outputs.contains { $0.uid == uid }
         let o = outputs.firstIndex { $0.uid == uid } ?? addOutput(uid: uid, name: name)
         if outputs[o].name != name { outputs[o].name = name }
-        let keep = unsaved && outputs[o].autoSaveID == nil && !current.sameSettings(as: outputs[o].active)
+        let keep = isNew && !current.sameSettings(as: outputs[o].active)
         // Set before the switch, so the engine never gets older settings in between.
         if keep { startAutoSave(o) } else { current = outputs[o].active }
         outputName = name

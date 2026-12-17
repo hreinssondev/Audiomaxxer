@@ -3,27 +3,60 @@ import Foundation
 import os
 import SwiftUI
 
-/// One output's saved configs. Whenever the output is chosen, its checked config is loaded: the
-/// last one used on it.
+/// One output's setups. Whenever the output is chosen, its checked setup loads: the last one used
+/// on it.
+///
+/// Default (flat, everything off) comes first and never changes. Changing anything on a saved
+/// setup (Default too) leaves the setup as it is: the change goes into the output's one Auto-save,
+/// "<setup> Auto-save", which is checked from then on and keeps every later change as it is made.
+/// Choosing the saved setup again loads it as saved; the next change there replaces the Auto-save
+/// (asked first if the Auto-save holds settings no other setup has).
 struct OutputConfigs: Codable, Identifiable, Hashable {
     /// The app's route UID for the output (`AudioIO.routeUID`; "airplay:<id>" for AirPlay).
     var uid: String
     var name: String
-    /// Never empty: deleting the last config forgets the output.
+    /// Never empty: Default, the Auto-save (if there is one), then the saved setups.
     var configs: [Profile]
-    /// The checked config: the last one used on the output. (Build 5's `autoLoadID`, a config
-    /// set to load instead, is no longer read; older builds find it missing, i.e. the checked one.)
+    /// The checked setup: the last one used on the output. (Build 5's `autoLoadID`, a setup set
+    /// to load instead, is no longer read; older builds find it missing, i.e. the checked one.)
     var activeID: UUID
+    /// Default's id. Missing in files from before Default, which is added when they load.
+    var defaultID: UUID?
+    /// The Auto-save's id, if there is one.
+    var autoSaveID: UUID?
+    /// The setup the Auto-save started from (or was last saved as): Overwrite writes it there.
+    var autoSaveSourceID: UUID?
 
     var id: String { uid }
     var active: Profile { configs.first { $0.id == activeID } ?? configs[0] }
+    var autoSave: Profile? { autoSaveID.flatMap { id in configs.first { $0.id == id } } }
+    var isAutoSaveChecked: Bool { autoSaveID != nil && autoSaveID == activeID }
+    /// The saved setup the Auto-save can be written over: where it started, unless that's Default.
+    var autoSaveSource: Profile? {
+        guard let id = autoSaveSourceID, id != defaultID else { return nil }
+        return configs.first { $0.id == id }
+    }
+    /// The Auto-save has settings no other setup of the output has: replacing it would lose them.
+    var autoSaveHasOwnSettings: Bool {
+        guard let a = autoSave else { return false }
+        return !configs.contains { $0.id != a.id && $0.sameSettings(as: a) }
+    }
+    func isDefault(_ id: UUID) -> Bool { id == defaultID }
+    func isAutoSave(_ id: UUID) -> Bool { id == autoSaveID }
 }
 
-/// Configs per output, the gain, the distortion guard and persistence.
+/// A change to a saved setup while the Auto-save holds settings no other setup has: asked
+/// whether to replace the Auto-save with it.
+struct PendingReplace: Equatable {
+    let uid: String
+    let autoSaveName: String
+    let setupName: String
+}
+
+/// Setups per output, the gain, the distortion guard and persistence.
 ///
-/// The settings in use (`current`) are a working copy: edits stay there until they are saved
-/// (the save button: overwrite the checked config or save as a new one). Choosing a config or an
-/// output loads its saved version.
+/// The settings in use (`current`) are the current output's checked setup. Changes made to them
+/// are saved as they are made, into the output's Auto-save (see `OutputConfigs`).
 @MainActor
 final class AppModel: ObservableObject {
 
@@ -31,16 +64,15 @@ final class AppModel: ObservableObject {
 
     private let log = Logger(subsystem: "com.hreinsson.SoundMaXXer", category: "model")
 
-    /// Saved configs, per output. Edits don't change them; saving does.
-    @Published var outputs: [OutputConfigs] { didSet { profilesChanged() } }
-    /// The settings in use, with unsaved changes. Loaded from the current output's checked config
-    /// (same id); an output with no saved configs keeps those in use before it was chosen.
+    /// Setups, per output.
+    @Published var outputs: [OutputConfigs] { didSet { scheduleSave() } }
+    /// The settings in use: the current output's checked setup (same id), as changed.
     @Published private(set) var current: Profile { didSet { profilesChanged() } }
     /// The output the settings in use are for: the app's route ("" until one is seen).
     @Published private(set) var outputUID: String { didSet { if oldValue != outputUID { profilesChanged() } } }
     @Published private(set) var outputName: String
-    /// Outputs chosen for the first time, waiting for "Save the current settings for it?".
-    @Published private(set) var askingOutput: PinnedOutput?
+    /// A change waiting for "Replace <Auto-save>?". Until it is answered changes aren't saved.
+    @Published private(set) var replacing: PendingReplace?
     /// Global A/B switch: everything off (flat, unity gain).
     @Published var bypass = false { didSet { push(); scheduleSave() } }
     /// Saved EQs from the per-EQ Save | Load (removed 2026-12-16; setups are the only saving now).
@@ -65,22 +97,12 @@ final class AppModel: ObservableObject {
     private var distortion = DistortionGuard()
     private var lastBands: [EQBand]?
     private var lastRouteUID = ""
-    private var routeChangedAt: TimeInterval = 0
     /// Each output's kind and place among the outputs of its kind, which pick its color. Given
     /// when an output is first seen; kept.
     @Published private(set) var outputSlots: [String: OutputSlot] { didSet { scheduleSave() } }
-    /// Outputs answered "Not now": not asked about again.
-    private var declined: Set<String>
-    /// The output already asked about while it is the output (until another one is chosen).
-    private var askedUID: String?
-    /// Groups from before configs per output that weren't in use and had no output. They join the
-    /// first output saved, so nothing is lost.
+    /// Groups from before setups per output that had no output. They join the first output seen
+    /// (the one in use first, checked), so nothing is lost.
     private var legacyGroups: [Profile]
-    /// Nothing saved yet: the first output seen gets the settings without asking.
-    private var startedFresh: Bool
-    /// Unsaved changes of outputs left since the app started, by output: back on the output (with
-    /// the same config checked) they are still there, so a route that flickers loses nothing.
-    private var drafts: [String: Profile] = [:]
     private var timer: Timer?
     private var saveTask: Task<Void, Never>?
 
@@ -98,10 +120,11 @@ final class AppModel: ObservableObject {
         var outputs: [OutputConfigs]
         /// The settings in use (read by older builds for an output with no saved configs).
         var unsaved: Profile
-        /// The settings in use, with unsaved changes. Missing in files from before manual saving.
+        /// The settings in use. Missing in files from before manual saving.
         var current: Profile?
         var outputUID: String
         var outputName: String
+        /// Outputs build 5 doesn't ask about ("Not now"); written empty, every output has setups.
         var declined: [String]
         var legacyGroups: [Profile]
         /// Missing in files from before output colors.
@@ -129,18 +152,15 @@ final class AppModel: ObservableObject {
 
         if let data = try? Data(contentsOf: Self.outputsURL),
            let o = try? JSONDecoder().decode(SavedOutputs.self, from: data) {
-            let outs = o.outputs.filter { !$0.configs.isEmpty }
-            outputs = outs
-            current = o.current ?? outs.first { $0.uid == o.outputUID }?.active ?? o.unsaved
+            outputs = o.outputs.filter { !$0.configs.isEmpty }.map(Self.withDefault)
+            current = o.current ?? o.unsaved
             outputUID = o.outputUID
             outputName = o.outputName
-            declined = Set(o.declined)
             legacyGroups = o.legacyGroups
             outputSlots = o.slots ?? [:]
-            startedFresh = false
         } else {
-            // From groups: each group's outputs get it as their config, the group in use stays in
-            // use, and the other groups join the first output saved.
+            // From groups: each group's outputs get it as their setup; the groups with no output
+            // join the first output seen, the one in use first.
             let groups = s?.profiles ?? []
             let inUse = groups.first { $0.id == s?.activeID } ?? groups.first
             var outs: [OutputConfigs] = []
@@ -149,21 +169,21 @@ final class AppModel: ObservableObject {
                     var c = g
                     c.pinnedOutputs = []
                     c.name = Self.configName(fromGroup: g.name, taken: [])
-                    outs.append(OutputConfigs(uid: pin.uid, name: pin.name, configs: [c], activeID: c.id))
+                    outs.append(Self.withDefault(OutputConfigs(uid: pin.uid, name: pin.name, configs: [c], activeID: c.id)))
                 }
             }
             outputs = outs
-            current = inUse.map { var p = $0; p.pinnedOutputs = []; return p } ?? Profile(name: "EQ 1")
+            current = inUse.map { var p = $0; p.pinnedOutputs = []; return p } ?? Self.defaultSetup()
             outputUID = ""
             outputName = ""
-            declined = []
             outputSlots = [:]
-            legacyGroups = groups.filter { $0.id != inUse?.id && $0.pinnedOutputs.isEmpty }
-            startedFresh = groups.isEmpty
+            let unpinned = groups.filter { $0.pinnedOutputs.isEmpty }
+            legacyGroups = unpinned.filter { $0.id == inUse?.id } + unpinned.filter { $0.id != inUse?.id }
             if !groups.isEmpty {
-                log.notice("moved \(groups.count) group(s) to configs: \(outs.count) output(s), \(self.legacyGroups.count) waiting")
+                log.notice("moved \(groups.count) group(s) to setups: \(outs.count) output(s), \(self.legacyGroups.count) waiting")
             }
         }
+        settleAtLaunch()
         io.onEngine = { [weak self] _ in self?.lastBands = nil; self?.profilesChanged() }
         io.start()
         profilesChanged()
@@ -172,17 +192,33 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// The settings in use at launch: the current output's checked setup. Settings in use that no
+    /// setup has (build 5's unsaved changes, or an output it wasn't asked to save for) become the
+    /// output's Auto-save, unless it has one already (then they were a change never confirmed).
+    private func settleAtLaunch() {
+        guard !outputUID.isEmpty else { return }
+        let o = outputIndex ?? addOutput(uid: outputUID, name: outputName)
+        let checked = outputs[o].active
+        if outputs[o].autoSaveID == nil, !current.sameSettings(as: checked) {
+            log.notice("settings in use at launch -> Auto-save for \(self.outputName, privacy: .public)")
+            startAutoSave(o)
+        } else {
+            current = checked
+        }
+    }
+
     // MARK: - Settings in use
 
-    /// The current output's saved configs, if it has any.
+    /// The current output's setups.
     var currentOutput: OutputConfigs? { outputs.first { $0.uid == outputUID } }
 
     private var outputIndex: Int? { outputs.firstIndex { $0.uid == outputUID } }
 
-    /// The settings in use (`current`): what every control edits.
+    /// The settings in use (`current`): what every control edits. Changes are saved as they are
+    /// made (see `edit`).
     var active: Profile {
         get { current }
-        set { current = newValue }
+        set { edit(newValue) }
     }
 
     /// An output's color (nil until it has been seen as the output).
@@ -201,20 +237,8 @@ final class AppModel: ObservableObject {
         outputSlots[uid] = OutputSlot(kind: kind, index: i)
     }
 
-    /// The current output's checked config, as saved.
+    /// The current output's checked setup, as saved.
     var checkedConfig: Profile? { currentOutput?.active }
-
-    /// The settings in use differ from the current output's checked config.
-    var hasUnsavedChanges: Bool {
-        guard let saved = checkedConfig else { return false }
-        return !Self.sameSettings(current, saved)
-    }
-
-    /// Whether two configs sound the same: EQs (and their on/off), gain, guard and crossfeed.
-    private static func sameSettings(_ a: Profile, _ b: Profile) -> Bool {
-        a.preamp == b.preamp && a.layers.count == b.layers.count
-            && zip(a.layers, b.layers).allSatisfy { $0.enabled == $1.enabled && $0.sameSettings(as: $1) }
-    }
 
     var activeBinding: Binding<Profile> {
         Binding(get: { self.active }, set: { self.active = $0 })
@@ -222,8 +246,8 @@ final class AppModel: ObservableObject {
 
     var outputRate: Double { io.dsp?.outputRate ?? io.sampleRate }
 
-    /// Loads a built-in setup into the settings in use: its EQs, gain settings and crossfeed. A
-    /// config keeps its name. Turns the EQ on, so it is heard.
+    /// Loads a built-in setup into the settings in use: its EQs, gain settings and crossfeed. It
+    /// goes into the Auto-save like any change. Turns the EQ on, so it is heard.
     func load(_ premade: Premade) {
         var p = active
         p.layers = premade.layers.map { l in
@@ -237,10 +261,123 @@ final class AppModel: ObservableObject {
         bypass = false
     }
 
-    // MARK: - Configs per output
+    // MARK: - Setups per output
 
-    /// A new config's default name: just a number, the lowest n with none of "n", "EQ n" and
-    /// "Config n" in `taken`, so it follows older names. (Configs saved before keep those.)
+    static let defaultName = "Default"
+
+    /// Default: flat, with every EQ and crossfeed off.
+    static func defaultSetup(id: UUID = UUID()) -> Profile {
+        var p = Profile(name: defaultName)
+        p.id = id
+        for i in p.layers.indices { p.layers[i].enabled = false }
+        return p
+    }
+
+    /// Gives an output Default, first and as it should be (an older build could have changed it),
+    /// and drops ids that point at no setup.
+    private static func withDefault(_ o: OutputConfigs) -> OutputConfigs {
+        var o = o
+        let d = defaultSetup(id: o.defaultID ?? UUID())
+        o.configs.removeAll { $0.id == d.id }
+        o.configs.insert(d, at: 0)
+        o.defaultID = d.id
+        if o.autoSave == nil { o.autoSaveID = nil; o.autoSaveSourceID = nil }
+        if let s = o.autoSaveSourceID, !o.configs.contains(where: { $0.id == s }) { o.autoSaveSourceID = nil }
+        if !o.configs.contains(where: { $0.id == o.activeID }) { o.activeID = d.id }
+        return o
+    }
+
+    /// An output seen for the first time: Default, checked. Groups from before setups per output
+    /// join the first one, the group that was in use checked.
+    @discardableResult
+    private func addOutput(uid: String, name: String) -> Int {
+        let d = Self.defaultSetup()
+        var o = OutputConfigs(uid: uid, name: name, configs: [d], activeID: d.id, defaultID: d.id)
+        for var g in legacyGroups {
+            g.name = Self.configName(fromGroup: g.name, taken: o.configs.map(\.name))
+            o.configs.append(g)
+        }
+        if let first = legacyGroups.first { o.activeID = first.id }
+        legacyGroups = []
+        outputs.append(o)
+        log.notice("new output \(name, privacy: .public)")
+        return outputs.count - 1
+    }
+
+    /// A change to the settings in use. On the Auto-save it is saved there; on a saved setup
+    /// (Default too) it starts the Auto-save from that setup, asking first if that would replace
+    /// settings no other setup has.
+    private func edit(_ p: Profile) {
+        current = p
+        guard replacing == nil, let o = outputIndex else { return }
+        if outputs[o].isAutoSaveChecked {
+            guard let i = outputs[o].configs.firstIndex(where: { $0.id == current.id }) else { return }
+            var a = current
+            a.pinnedOutputs = []
+            outputs[o].configs[i] = a
+            return
+        }
+        guard !current.sameSettings(as: outputs[o].active) else { return }
+        if outputs[o].autoSaveHasOwnSettings, let a = outputs[o].autoSave {
+            replacing = PendingReplace(uid: outputUID, autoSaveName: a.name, setupName: outputs[o].active.name)
+            return
+        }
+        startAutoSave(o)
+    }
+
+    /// Puts the settings in use into the output's Auto-save (made if there is none), started from
+    /// the checked setup, and checks it.
+    private func startAutoSave(_ o: Int) {
+        let source = outputs[o].active
+        var a = current
+        a.id = outputs[o].autoSaveID ?? UUID()
+        a.name = "\(source.name) Auto-save"
+        a.pinnedOutputs = []
+        if let i = outputs[o].configs.firstIndex(where: { $0.id == a.id }) {
+            outputs[o].configs[i] = a
+        } else {
+            outputs[o].configs.insert(a, at: min(1, outputs[o].configs.count))
+        }
+        outputs[o].autoSaveID = a.id
+        outputs[o].autoSaveSourceID = source.id
+        outputs[o].activeID = a.id
+        // Layer ids stay, so the screen stays on the EQ being edited.
+        current = a
+        log.notice("\(a.name, privacy: .public) for \(self.outputName, privacy: .public)")
+    }
+
+    enum ReplaceAnswer {
+        case replace
+        /// Keep the Auto-save as it is under this name first.
+        case saveFirst(String)
+        /// Drop the change: back to the setup as saved.
+        case cancel
+    }
+
+    /// The answer to "Replace <Auto-save>?".
+    func answerReplacing(_ answer: ReplaceAnswer) {
+        guard let r = replacing else { return }
+        replacing = nil
+        guard r.uid == outputUID, let o = outputIndex else { return }
+        switch answer {
+        case .cancel:
+            current = outputs[o].active
+        case .replace:
+            startAutoSave(o)
+        case .saveFirst(let name):
+            if var a = outputs[o].autoSave {
+                a.id = UUID()
+                a.name = Self.cleanName(name) ?? Self.nextConfigName(taken: outputs[o].configs.map(\.name))
+                for i in a.layers.indices { a.layers[i].id = UUID() }
+                outputs[o].configs.append(a)
+                log.notice("kept the Auto-save as \(a.name, privacy: .public)")
+            }
+            startAutoSave(o)
+        }
+    }
+
+    /// A new setup's default name: just a number, the lowest n with none of "n", "EQ n" and
+    /// "Config n" in `taken`, so it follows older names. (Setups saved before keep those.)
     static func nextConfigName(taken: [String]) -> String {
         let taken = Set(taken)
         var n = 1
@@ -248,63 +385,57 @@ final class AppModel: ObservableObject {
         return "\(n)"
     }
 
-    /// A group's name as a config: "Group n" (or the old "Default") becomes the next number;
+    /// A group's name as a setup: "Group n" (or the old "Default") becomes the next number;
     /// a name the user gave is kept.
     private static func configName(fromGroup name: String, taken: [String]) -> String {
         let numbered = name.hasPrefix("Group ") && Int(name.dropFirst(6)) != nil
         return numbered || name == "Default" ? nextConfigName(taken: taken) : name
     }
 
-    /// Saves the settings in use as the current output's first config. From then on choosing the
-    /// output loads them.
-    func saveForCurrentOutput(named name: String? = nil) {
-        guard !outputUID.isEmpty, outputIndex == nil else { return }
-        // Same ids as `current`, so the screen stays on the EQ being edited.
+    /// Writes the Auto-save over the setup it started from (not Default). The Auto-save stays
+    /// checked and keeps saving changes; the setup keeps this version.
+    func overwriteAutoSaveSource() {
+        guard let o = outputIndex, outputs[o].isAutoSaveChecked, let src = outputs[o].autoSaveSource,
+              let i = outputs[o].configs.firstIndex(where: { $0.id == src.id }) else { return }
         var c = current
-        c.name = Self.cleanName(name) ?? Self.nextConfigName(taken: [])
-        current.name = c.name
-        var o = OutputConfigs(uid: outputUID, name: outputName, configs: [c], activeID: c.id)
-        for var g in legacyGroups {
-            g.name = Self.configName(fromGroup: g.name, taken: o.configs.map(\.name))
-            o.configs.append(g)
-        }
-        legacyGroups = []
-        declined.remove(outputUID)
-        if askingOutput?.uid == outputUID { askingOutput = nil }
-        log.notice("saved settings for \(self.outputName, privacy: .public)")
-        outputs.append(o)
-    }
-
-    /// Writes the settings in use over the current output's checked config.
-    func overwriteCheckedConfig() {
-        guard let o = outputIndex else { return }
-        let id = outputs[o].activeID
-        guard let i = outputs[o].configs.firstIndex(where: { $0.id == id }) else { return }
-        var c = current
-        c.id = id
-        c.name = outputs[o].configs[i].name
+        c.id = src.id
+        c.name = src.name
         c.pinnedOutputs = []
-        current = c
         outputs[o].configs[i] = c
         log.notice("saved \(c.name, privacy: .public) for \(self.outputName, privacy: .public)")
     }
 
-    /// Saves the settings in use as a new config of the current output and checks it; the config
-    /// they came from keeps its saved version. With no saved configs, it is the output's first.
+    /// Saves the settings in use as a new setup of the current output. From the Auto-save it is a
+    /// copy: the Auto-save stays checked, keeps saving changes, and counts as started from the copy.
+    /// From a saved setup the copy is checked.
     func saveAsNewConfig(named name: String) {
-        guard let o = outputIndex else { saveForCurrentOutput(named: name); return }
+        guard let o = outputIndex else { return }
         var c = current
         c.id = UUID()
         c.name = Self.cleanName(name) ?? Self.nextConfigName(taken: outputs[o].configs.map(\.name))
         c.pinnedOutputs = []
-        // Layer ids stay, so the screen stays on the EQ being edited.
-        current = c
-        outputs[o].configs.append(c)
-        outputs[o].activeID = c.id
+        if outputs[o].isAutoSaveChecked {
+            for i in c.layers.indices { c.layers[i].id = UUID() }
+            outputs[o].configs.append(c)
+            outputs[o].autoSaveSourceID = c.id
+            renameAutoSave(o, after: c.name)
+        } else {
+            // Layer ids stay, so the screen stays on the EQ being edited.
+            outputs[o].configs.append(c)
+            outputs[o].activeID = c.id
+            current = c
+        }
         log.notice("saved new \(c.name, privacy: .public) for \(self.outputName, privacy: .public)")
     }
 
-    /// The name a new config gets by default.
+    /// Names the output's Auto-save after the setup it started from.
+    private func renameAutoSave(_ o: Int, after name: String) {
+        guard let id = outputs[o].autoSaveID, let i = outputs[o].configs.firstIndex(where: { $0.id == id }) else { return }
+        outputs[o].configs[i].name = "\(name) Auto-save"
+        if outputs[o].uid == outputUID, current.id == id { current.name = outputs[o].configs[i].name }
+    }
+
+    /// The name a new setup gets by default.
     var nextConfigNameForCurrentOutput: String {
         Self.nextConfigName(taken: currentOutput?.configs.map(\.name) ?? [])
     }
@@ -314,75 +445,51 @@ final class AppModel: ObservableObject {
         return n.isEmpty ? nil : n
     }
 
-    /// Loads the current output's checked config as saved, dropping unsaved changes.
-    private func loadCheckedConfig() {
-        guard let o = outputIndex else { return }
-        drafts[outputUID] = nil
-        current = outputs[o].active
-    }
-
-    /// The answer to "Save the current settings for <output>?". "Not now" isn't asked again.
-    func answerAskingOutput(save: Bool) {
-        guard let o = askingOutput else { return }
-        askingOutput = nil
-        guard o.uid == outputUID else { return }
-        if save { saveForCurrentOutput() } else { declined.insert(o.uid); scheduleSave() }
-    }
-
-    /// Checks `id` among `uid`'s configs. For the current output it is loaded now, as saved
-    /// (the checked one too: that drops unsaved changes).
+    /// Checks `id` among `uid`'s setups. For the current output it loads now, as saved.
     func selectConfig(_ id: UUID, of uid: String) {
         guard let o = outputs.firstIndex(where: { $0.uid == uid }),
               outputs[o].configs.contains(where: { $0.id == id }) else { return }
         outputs[o].activeID = id
-        drafts[uid] = nil
-        if uid == outputUID { loadCheckedConfig() }
+        if uid == outputUID { current = outputs[o].active }
     }
 
-    /// Adds a config to `uid` (flat, or a copy of `source`) and checks it.
-    func addConfig(to uid: String, copying source: Profile? = nil) {
+    /// Adds a copy of `source` to `uid`'s setups and checks it.
+    func duplicateConfig(_ source: Profile, of uid: String) {
         guard let o = outputs.firstIndex(where: { $0.uid == uid }) else { return }
-        let taken = outputs[o].configs.map(\.name)
-        var p = source ?? Profile(name: "")
+        var p = source
         p.id = UUID()
-        p.name = source.map { $0.name + " copy" } ?? Self.nextConfigName(taken: taken)
+        p.name = source.name + " copy"
         p.pinnedOutputs = []
         for i in p.layers.indices { p.layers[i].id = UUID() }
         outputs[o].configs.append(p)
         outputs[o].activeID = p.id
-        drafts[uid] = nil
-        if uid == outputUID { loadCheckedConfig() }
+        if uid == outputUID { current = outputs[o].active }
     }
 
+    /// Renames a saved setup (not Default or the Auto-save); the Auto-save started from it follows.
     func renameConfig(_ id: UUID, of uid: String, to name: String) {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, let o = outputs.firstIndex(where: { $0.uid == uid }),
+              !outputs[o].isDefault(id), !outputs[o].isAutoSave(id),
               let i = outputs[o].configs.firstIndex(where: { $0.id == id }) else { return }
         outputs[o].configs[i].name = name
         if uid == outputUID, current.id == id { current.name = name }
-        if drafts[uid]?.id == id { drafts[uid]?.name = name }
+        if outputs[o].autoSaveSourceID == id { renameAutoSave(o, after: name) }
     }
 
-    /// Deletes a config. Deleting an output's last one forgets the output.
+    /// Deletes a setup (not Default). If it was checked, the setup the Auto-save started from (when
+    /// deleting the Auto-save) or Default is checked and loads.
     func deleteConfig(_ id: UUID, of uid: String) {
-        guard let o = outputs.firstIndex(where: { $0.uid == uid }) else { return }
-        if outputs[o].configs.count <= 1 { forgetOutput(uid); return }
+        guard let o = outputs.firstIndex(where: { $0.uid == uid }), !outputs[o].isDefault(id) else { return }
+        let source = outputs[o].isAutoSave(id) ? outputs[o].autoSaveSourceID : nil
         outputs[o].configs.removeAll { $0.id == id }
-        if !outputs[o].configs.contains(where: { $0.id == outputs[o].activeID }) {
-            outputs[o].activeID = outputs[o].configs[0].id
-            drafts[uid] = nil
-            if uid == outputUID { loadCheckedConfig() }
+        if outputs[o].isAutoSave(id) { outputs[o].autoSaveID = nil; outputs[o].autoSaveSourceID = nil }
+        if outputs[o].autoSaveSourceID == id { outputs[o].autoSaveSourceID = nil }
+        if outputs[o].activeID == id {
+            outputs[o].activeID = source.flatMap { s in outputs[o].configs.first { $0.id == s }?.id }
+                ?? outputs[o].defaultID ?? outputs[o].configs[0].id
+            if uid == outputUID { current = outputs[o].active }
         }
-    }
-
-    /// Drops an output's configs: it is asked about again the next time it is chosen. If it is
-    /// the current output, its settings stay in use (not asked again until then).
-    func forgetOutput(_ uid: String) {
-        guard let o = outputs.firstIndex(where: { $0.uid == uid }) else { return }
-        if uid == outputUID { askedUID = uid }
-        drafts[uid] = nil
-        declined.remove(uid)
-        outputs.remove(at: o)
     }
 
     // MARK: - Layers of the settings in use (parametric, graphic, AutoEq, crossfeed)
@@ -410,7 +517,7 @@ final class AppModel: ObservableObject {
 
     // MARK: - Output changes
 
-    /// The app's output changed: load its checked config, or keep the settings in use.
+    /// The app's output changed: load the last setup used on it (Default for a new output).
     private func outputChanged() {
         let uid = io.routeUID, name = io.routeName
         // No output (yet), or our own sound looping into Audiomaxxer: not an output to save for.
@@ -421,26 +528,21 @@ final class AppModel: ObservableObject {
             if let o = outputIndex, outputs[o].name != name { outputs[o].name = name }
             return
         }
-        // Unsaved changes are kept for when this output comes back.
-        if outputIndex != nil, hasUnsavedChanges { drafts[outputUID] = current }
-        // An output with configs loads the last one used on it (or its unsaved changes to it); one
-        // with none keeps the settings in use, i.e. the last ones used. Set before the switch, so
-        // the engine never gets older settings in between.
-        if let o = outputs.firstIndex(where: { $0.uid == uid }) {
-            if outputs[o].name != name { outputs[o].name = name }
-            let saved = outputs[o].active
-            if let d = drafts.removeValue(forKey: uid), d.id == saved.id { current = d } else { current = saved }
-        }
+        // A change still waiting for "Replace?" isn't kept.
+        if replacing != nil { replacing = nil }
+        // Changes made before any output was seen (settings in use that aren't a setup or a group
+        // waiting for one) go into the first one's Auto-save.
+        let id = current.id
+        let unsaved = outputUID.isEmpty && !outputs.contains { $0.configs.contains { $0.id == id } }
+            && !legacyGroups.contains { $0.id == id }
+        let o = outputs.firstIndex { $0.uid == uid } ?? addOutput(uid: uid, name: name)
+        if outputs[o].name != name { outputs[o].name = name }
+        let keep = unsaved && outputs[o].autoSaveID == nil && !current.sameSettings(as: outputs[o].active)
+        // Set before the switch, so the engine never gets older settings in between.
+        if keep { startAutoSave(o) } else { current = outputs[o].active }
         outputName = name
         outputUID = uid
-        askedUID = nil
-        if askingOutput != nil { askingOutput = nil }
-        log.notice("output \(name, privacy: .public) -> \(self.currentOutput?.active.name ?? "settings in use", privacy: .public)")
-        if startedFresh {
-            // A new install: nothing to ask about, the first output gets the (flat) settings.
-            startedFresh = false
-            if outputs.isEmpty { saveForCurrentOutput() }
-        }
+        log.notice("output \(name, privacy: .public) -> \(self.current.name, privacy: .public)")
     }
 
     // MARK: - Parameters
@@ -474,27 +576,10 @@ final class AppModel: ObservableObject {
     private func tick() {
         io.tick()
 
-        let now = ProcessInfo.processInfo.systemUptime
         if io.routeUID != lastRouteUID {
             lastRouteUID = io.routeUID
-            routeChangedAt = now
             outputChanged()
         }
-        // An output chosen for the first time: ask once it has stayed a second (routes flicker
-        // while they change).
-        if askingOutput == nil, outputIndex == nil, !outputUID.isEmpty, outputUID == io.routeUID,
-           askedUID != outputUID, !declined.contains(outputUID), now - routeChangedAt >= 1 {
-            askedUID = outputUID
-            askingOutput = PinnedOutput(uid: outputUID, name: outputName)
-        }
-        #if DEBUG
-        // For screenshots: `devicectl device process launch … -- -askOutput` asks about any output.
-        if !debugAsked, ProcessInfo.processInfo.arguments.contains("-askOutput"), !outputUID.isEmpty,
-           now - routeChangedAt >= 1 {
-            debugAsked = true
-            askingOutput = PinnedOutput(uid: outputUID, name: outputName)
-        }
-        #endif
 
         guard let d = io.dsp else { return }
         let m = d.readMeters(reset: true)
@@ -515,10 +600,6 @@ final class AppModel: ObservableObject {
         if guardCut != pushedGuardCut { push() }
     }
 
-    #if DEBUG
-    private var debugAsked = false
-    #endif
-
     // MARK: - Persistence
 
     private func scheduleSave() {
@@ -531,7 +612,7 @@ final class AppModel: ObservableObject {
             group.pinnedOutputs = []
             let s = Saved(profiles: [group], activeID: group.id, bypass: bypass, presets: presets)
             let o = SavedOutputs(outputs: outputs, unsaved: current, current: current, outputUID: outputUID, outputName: outputName,
-                                 declined: declined.sorted(), legacyGroups: legacyGroups, slots: outputSlots)
+                                 declined: [], legacyGroups: legacyGroups, slots: outputSlots)
             do {
                 try JSONEncoder().encode(s).write(to: Self.stateURL, options: .atomic)
                 try JSONEncoder().encode(o).write(to: Self.outputsURL, options: .atomic)

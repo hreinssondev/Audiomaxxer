@@ -12,6 +12,8 @@ struct ContentView: View {
     @State private var sheet: Sheet?
     /// A built-in setup waiting for "Load" in its confirmation.
     @State private var loading: Premade?
+    /// The name for "Save it as a new setup…" in the Replace prompt, while it is up.
+    @State private var keepingName: String?
 
     enum Sheet: Identifiable {
         case outputs, outputGuide
@@ -84,16 +86,28 @@ struct ContentView: View {
             }
             Button("Cancel", role: .cancel) { loading = nil }
         } message: {
-            Text("Replaces the EQs, gain and crossfeed in use. They're saved in a setup only when you save them.")
+            Text("Replaces the EQs, gain and crossfeed in use. They go into the Auto-save; your setups stay as saved.")
         }
-        // An output chosen for the first time. Waits while a sheet or the load alert is up.
-        .alert("Save the current settings for \(model.askingOutput?.name ?? "")?",
-               isPresented: Binding(get: { model.askingOutput != nil && sheet == nil && loading == nil },
+        // A change to a saved setup that would replace an Auto-save holding settings no setup has.
+        // Waits while a sheet or the load alert is up.
+        .alert("Replace “\(model.replacing?.autoSaveName ?? "")”?",
+               isPresented: Binding(get: { model.replacing != nil && sheet == nil && loading == nil && keepingName == nil },
                                     set: { _ in })) {
-            Button("Save") { model.answerAskingOutput(save: true) }
-            Button("Not now", role: .cancel) { model.answerAskingOutput(save: false) }
+            Button("Save it as a new setup…") { keepingName = model.nextConfigNameForCurrentOutput }
+            Button("Replace", role: .destructive) { model.answerReplacing(.replace) }
+            Button("Cancel", role: .cancel) { model.answerReplacing(.cancel) }
         } message: {
-            Text("Audiomaxxer then switches to them whenever \(model.askingOutput?.name ?? "it") is chosen. You can keep several setups per output in ⋯ → Setups.")
+            Text("It has settings no setup has. Your change to “\(model.replacing?.setupName ?? "")” goes into the Auto-save in their place. Cancel undoes the change.")
+        }
+        .alert("Save as new setup", isPresented: Binding(get: { keepingName != nil }, set: { if !$0 { keepingName = nil } })) {
+            TextField("Name", text: Binding(get: { keepingName ?? "" }, set: { keepingName = $0 }))
+            Button("Back", role: .cancel) { keepingName = nil }
+            Button("Save") {
+                model.answerReplacing(.saveFirst(keepingName ?? ""))
+                keepingName = nil
+            }
+        } message: {
+            Text("Keeps “\(model.replacing?.autoSaveName ?? "")” as it is under this name. Your change then goes into the Auto-save.")
         }
     }
 

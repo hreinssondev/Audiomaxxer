@@ -1,10 +1,10 @@
 import DSPKit
 import SwiftUI
 
-/// The save button and ⋯ → Setups: saving the settings in use (over the checked config or as a
-/// new one), then every output with saved configs, the output in use first. Tap a config to check
-/// it (the output in use loads it now, as saved; another output the next time it is chosen);
-/// swipe to rename, duplicate or delete.
+/// The save button and ⋯ → Setups: saving the settings in use (the Auto-save over the setup it
+/// started from, or as a new one), then the output in use and every output with saved setups.
+/// Tap a setup to check it (the output in use loads it now, as saved; another output the next
+/// time it is chosen); swipe to rename, duplicate or delete.
 struct OutputsView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
@@ -12,38 +12,33 @@ struct OutputsView: View {
     /// The name for "Save as new setup", while its prompt is up.
     @State private var newName: String?
 
-    private static let help = "Whenever an output is chosen, the last setup used on it is loaded (the checked one); an output with no setups keeps the settings in use. Changes are kept until you save them; tap the checked setup to go back to its saved version. Swipe a setup to rename, duplicate or delete it; deleting an output's last setup forgets the output."
+    private static let help = "Every output starts on Default: flat, everything off. Changing anything leaves your setups as they are: the change goes into the output's Auto-save, which keeps every change from then on. Tap a setup to go back to it as saved; changing it then replaces the Auto-save (you're asked first if that would lose settings no setup has). Whenever an output is chosen, the last setup used on it loads. Swipe a setup to rename, duplicate or delete it."
 
     var body: some View {
         // The output in use first, then the others in the order they were saved.
-        let outputs = model.outputs.filter { $0.uid == model.outputUID } + model.outputs.filter { $0.uid != model.outputUID }
+        // Outputs with nothing but Default aren't listed, unless in use.
+        let outputs = model.outputs.filter { $0.uid == model.outputUID }
+            + model.outputs.filter { $0.uid != model.outputUID && $0.configs.count > 1 }
         List {
             Section {
                 if model.outputUID.isEmpty {
                     Text("No output yet.").foregroundStyle(.secondary)
-                } else if let checked = model.checkedConfig {
-                    Button("Overwrite “\(checked.name)”", systemImage: "square.and.arrow.down") {
-                        model.overwriteCheckedConfig()
-                        saved()
+                } else {
+                    if let o = model.currentOutput, o.isAutoSaveChecked, let source = o.autoSaveSource {
+                        let differs = !model.active.sameSettings(as: source)
+                        Button("Overwrite “\(source.name)”", systemImage: "square.and.arrow.down") {
+                            model.overwriteAutoSaveSource()
+                            saved()
+                        }
+                        .foregroundStyle(differs ? Theme.accent : Color.secondary)
+                        .disabled(!differs)
                     }
-                    .foregroundStyle(model.hasUnsavedChanges ? Theme.accent : Color.secondary)
-                    .disabled(!model.hasUnsavedChanges)
                     Button("Save as new setup", systemImage: "plus.square.on.square") {
                         newName = model.nextConfigNameForCurrentOutput
                     }
-                } else {
-                    Button("Save current settings for \(model.outputName)", systemImage: "square.and.arrow.down") {
-                        model.saveForCurrentOutput()
-                        saved()
-                    }
                 }
             } header: {
-                // An output with configs has its own section below.
-                if model.currentOutput != nil || model.outputUID.isEmpty {
-                    Text("Save")
-                } else {
-                    OutputHeader(uid: model.outputUID, name: model.outputName, inUse: true)
-                }
+                Text("Save")
             } footer: {
                 Text(saveFooter + (outputs.isEmpty ? "\n\n" + Self.help : ""))
             }
@@ -69,9 +64,13 @@ struct OutputsView: View {
 
     private var saveFooter: String {
         guard !model.outputUID.isEmpty else { return "" }
-        guard let checked = model.checkedConfig else { return "Not saved for \(model.outputName) yet." }
-        return model.hasUnsavedChanges ? "The settings in use have changes not saved in “\(checked.name)”."
-            : "The settings in use are saved in “\(checked.name)”."
+        guard let o = model.currentOutput else { return "" }
+        let checked = o.active
+        if o.isAutoSaveChecked {
+            let source = o.autoSaveSource.map { " “\($0.name)” keeps its saved version." } ?? ""
+            return "Changes are saved in “\(checked.name)” as you make them.\(source)"
+        }
+        return "Changing anything starts “\(checked.name) Auto-save”; “\(checked.name)” stays as saved."
     }
 
     private func saved() {
@@ -123,20 +122,21 @@ private struct ConfigRows: View {
                             Text(p.summary).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                         }
                         Spacer()
-                        if inUse, p.id == output.activeID, model.hasUnsavedChanges {
-                            Text("Edited").font(.caption).foregroundStyle(Theme.accent)
-                        }
                         if p.id == output.activeID { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
                     }
                 }
                 .swipeActions {
-                    Button("Delete", role: .destructive) { model.deleteConfig(p.id, of: output.uid) }
-                    Button("Rename") { renaming = ConfigRef(uid: output.uid, id: p.id, name: p.name) }.tint(.blue)
-                    Button("Duplicate") { model.addConfig(to: output.uid, copying: p) }.tint(.gray)
+                    // Default stays as it is; the Auto-save is named after its setup.
+                    if !output.isDefault(p.id) {
+                        Button("Delete", role: .destructive) { model.deleteConfig(p.id, of: output.uid) }
+                        if !output.isAutoSave(p.id) {
+                            Button("Rename") { renaming = ConfigRef(uid: output.uid, id: p.id, name: p.name) }.tint(.blue)
+                        }
+                        Button("Duplicate") { model.duplicateConfig(p, of: output.uid) }.tint(.gray)
+                    }
                 }
                 .accessibilityAddTraits(p.id == output.activeID ? .isSelected : [])
             }
-            Button("New setup", systemImage: "plus") { model.addConfig(to: output.uid) }
         } header: {
             OutputHeader(uid: output.uid, name: output.name, inUse: inUse)
         } footer: {

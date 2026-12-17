@@ -38,3 +38,11 @@ extension EQLayer {
         }
     }
 }
+
+extension Profile {
+    /// Whether two setups sound the same: EQs (and their on/off), gain, guard and crossfeed.
+    func sameSettings(as o: Profile) -> Bool {
+        preamp == o.preamp && layers.count == o.layers.count
+            && zip(layers, o.layers).allSatisfy { $0.enabled == $1.enabled && $0.sameSettings(as: $1) }
+    }
+}

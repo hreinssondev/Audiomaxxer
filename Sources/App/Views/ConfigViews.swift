@@ -125,8 +125,8 @@ struct SaveConfigView: View {
     }
 }
 
-/// The current output's configs. Tap one to load it as saved (the checked one too, which drops
-/// unsaved changes); long-press to rename or delete.
+/// The current output's setups: Default, the Auto-save, the saved ones. Tap one to load it as
+/// saved; long-press a saved one to rename or delete it, the Auto-save to delete it.
 struct ConfigList: View {
     @EnvironmentObject private var model: AppModel
     var done: () -> Void
@@ -144,20 +144,18 @@ struct ConfigList: View {
             if let output {
                 ScrollView {
                     VStack(spacing: 4) {
-                        ForEach(output.configs) {
-                            row($0, isChecked: $0.id == output.activeID)
-                        }
+                        ForEach(output.configs) { row($0, of: output) }
                     }
                 }
                 .frame(height: min(CGFloat(output.configs.count) * (Self.rowHeight + 4), 340))
                 .scrollBounceBehavior(.basedOnSize)
-                Text("The checked one loads whenever \(model.outputName) is chosen. Long-press to rename or delete.")
+                Text("The checked one loads whenever \(model.outputName) is chosen. Changes go into the Auto-save; setups stay as saved. Long-press to rename or delete.")
                     .fixedSize(horizontal: false, vertical: true)
                     .font(.caption2).foregroundStyle(.tertiary)
                     .padding(.horizontal, 12).padding(.bottom, 4)
             } else {
                 Text(model.outputUID.isEmpty ? "No output yet."
-                     : "Nothing saved for \(model.outputName) yet. Tap Save setup to keep the settings in use.")
+                     : "Nothing saved for \(model.outputName) yet.")
                     .font(.subheadline).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 12).padding(.bottom, 8)
@@ -175,8 +173,9 @@ struct ConfigList: View {
         }
     }
 
-    private func row(_ p: Profile, isChecked: Bool) -> some View {
-        let edited = isChecked && model.hasUnsavedChanges
+    private func row(_ p: Profile, of output: OutputConfigs) -> some View {
+        let isChecked = p.id == output.activeID
+        let isDefault = output.isDefault(p.id), isAutoSave = output.isAutoSave(p.id)
         return Button {
             model.selectConfig(p.id, of: model.outputUID)
             done()
@@ -187,7 +186,6 @@ struct ConfigList: View {
                     Text(p.summary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 8)
-                if edited { Text("Edited").font(.caption).foregroundStyle(Theme.accent) }
                 if isChecked {
                     Image(systemName: "checkmark").font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent)
                 }
@@ -199,11 +197,15 @@ struct ConfigList: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityValue(isChecked ? (edited ? "Current, edited" : "Current") : "")
-        .accessibilityHint(edited ? "Loads it as saved, dropping the changes" : "Loads it")
+        .accessibilityValue(isChecked ? "Current" : "")
+        .accessibilityHint("Loads it")
         .contextMenu {
-            Button("Rename", systemImage: "pencil") { renameText = p.name; renaming = p }
-            Button("Delete", systemImage: "trash", role: .destructive) { model.deleteConfig(p.id, of: model.outputUID) }
+            if !isDefault && !isAutoSave {
+                Button("Rename", systemImage: "pencil") { renameText = p.name; renaming = p }
+            }
+            if !isDefault {
+                Button("Delete", systemImage: "trash", role: .destructive) { model.deleteConfig(p.id, of: model.outputUID) }
+            }
         }
     }
 }

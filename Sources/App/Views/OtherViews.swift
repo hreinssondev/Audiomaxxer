@@ -12,7 +12,7 @@ struct OutputsView: View {
     /// The name for "Save as new setup", while its prompt is up.
     @State private var newName: String?
 
-    private static let help = "Whenever an output is chosen, or Audiomaxxer starts processing it, its Auto-load setup is loaded: the last one you picked, unless you swipe another and choose Auto-load. Changes are kept until you save them; tap the checked setup to go back to its saved version. Swipe a setup to rename, duplicate or delete it; deleting an output's last setup forgets the output."
+    private static let help = "Whenever an output is chosen, the last setup used on it is loaded (the checked one); an output with no setups keeps the settings in use. Changes are kept until you save them; tap the checked setup to go back to its saved version. Swipe a setup to rename, duplicate or delete it; deleting an output's last setup forgets the output."
 
     var body: some View {
         // The output in use first, then the others in the order they were saved.
@@ -126,7 +126,6 @@ private struct ConfigRows: View {
                         if inUse, p.id == output.activeID, model.hasUnsavedChanges {
                             Text("Edited").font(.caption).foregroundStyle(Theme.accent)
                         }
-                        if p.id == output.autoLoad.id { AutoLoadTag() }
                         if p.id == output.activeID { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
                     }
                 }
@@ -134,9 +133,6 @@ private struct ConfigRows: View {
                     Button("Delete", role: .destructive) { model.deleteConfig(p.id, of: output.uid) }
                     Button("Rename") { renaming = ConfigRef(uid: output.uid, id: p.id, name: p.name) }.tint(.blue)
                     Button("Duplicate") { model.addConfig(to: output.uid, copying: p) }.tint(.gray)
-                    if p.id != output.autoLoad.id {
-                        Button("Auto-load") { model.setAutoLoad(p.id, of: output.uid) }.tint(.teal)
-                    }
                 }
                 .accessibilityAddTraits(p.id == output.activeID ? .isSelected : [])
             }

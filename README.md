@@ -42,9 +42,9 @@ or an **AirPlay receiver**.
   switches to that output's config whenever the output is chosen. Changes aren't saved until
   you save them. Setups are the only way to save. At the top, **Save setup for <output>** keeps
   the settings in use as a new setup for the output (named in a popover, a number by default)
-  and **Setups** lists the output's setups (tap to load one as saved, long-press to make it the
-  **Auto-load** one, rename or delete). Each output loads its Auto-load setup whenever it is
-  chosen or Audiomaxxer starts processing it: the last one picked, unless another was set.
+  and **Setups** lists the output's setups (tap to load one as saved, long-press to rename or
+  delete). Each output loads the last setup used on it whenever it is chosen; an output with no
+  setups keeps the settings in use.
   While Audiomaxxer isn't the output both buttons have no outline and can't be tapped. The save
   button (left of the power button) overwrites the checked setup or saves the settings as a new
   one. It opens the same page as ⋯ → Setups, which lists every output with saved setups: keep several per output and

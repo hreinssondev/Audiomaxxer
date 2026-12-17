@@ -4,8 +4,8 @@ import SwiftUI
 /// "Save setup for <output>" | "Setups", two capsules side by side at the top of the EQ screen,
 /// for the current output's configs, the app's only saving (Save setup about 1.5× its
 /// old half width, Setups just wide enough). Save setup keeps the settings in use as a new config
-/// (named in a popover) and checks it; Setups lists the output's configs, loads one as saved, and
-/// marks the Auto-load one. Without an outline and not touchable while Audiomaxxer isn't the output.
+/// (named in a popover) and checks it; Setups lists the output's configs and loads one as saved.
+/// Without an outline and not touchable while Audiomaxxer isn't the output.
 struct ConfigButtons: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var io: AudioIO
@@ -145,13 +145,13 @@ struct ConfigList: View {
                 ScrollView {
                     VStack(spacing: 4) {
                         ForEach(output.configs) {
-                            row($0, isChecked: $0.id == output.activeID, isAutoLoad: $0.id == output.autoLoad.id)
+                            row($0, isChecked: $0.id == output.activeID)
                         }
                     }
                 }
                 .frame(height: min(CGFloat(output.configs.count) * (Self.rowHeight + 4), 340))
                 .scrollBounceBehavior(.basedOnSize)
-                Text("Auto-load: loaded whenever \(model.outputName) is processed. Long-press to change it, rename or delete.")
+                Text("The checked one loads whenever \(model.outputName) is chosen. Long-press to rename or delete.")
                     .fixedSize(horizontal: false, vertical: true)
                     .font(.caption2).foregroundStyle(.tertiary)
                     .padding(.horizontal, 12).padding(.bottom, 4)
@@ -175,7 +175,7 @@ struct ConfigList: View {
         }
     }
 
-    private func row(_ p: Profile, isChecked: Bool, isAutoLoad: Bool) -> some View {
+    private func row(_ p: Profile, isChecked: Bool) -> some View {
         let edited = isChecked && model.hasUnsavedChanges
         return Button {
             model.selectConfig(p.id, of: model.outputUID)
@@ -184,11 +184,7 @@ struct ConfigList: View {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(p.name).font(.body.weight(isChecked ? .semibold : .regular)).lineLimit(1)
-                    // Under the name, which keeps the room it needs.
-                    HStack(spacing: 6) {
-                        if isAutoLoad { AutoLoadTag() }
-                        Text(p.summary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    }
+                    Text(p.summary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 8)
                 if edited { Text("Edited").font(.caption).foregroundStyle(Theme.accent) }
@@ -203,34 +199,12 @@ struct ConfigList: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityValue([isChecked ? (edited ? "Current, edited" : "Current") : nil,
-                             isAutoLoad ? "Auto-load" : nil].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityValue(isChecked ? (edited ? "Current, edited" : "Current") : "")
         .accessibilityHint(edited ? "Loads it as saved, dropping the changes" : "Loads it")
         .contextMenu {
-            Button {
-                model.setAutoLoad(p.id, of: model.outputUID)
-            } label: {
-                Label { Text("Auto-load"); Text("Loads whenever \(model.outputName) is processed") } icon: {
-                    Image(systemName: isAutoLoad ? "checkmark" : "bolt")
-                }
-            }
-            .disabled(isAutoLoad)
             Button("Rename", systemImage: "pencil") { renameText = p.name; renaming = p }
             Button("Delete", systemImage: "trash", role: .destructive) { model.deleteConfig(p.id, of: model.outputUID) }
         }
-    }
-}
-
-/// Marks the config an output loads whenever it is processed (OutputConfigs.autoLoad).
-struct AutoLoadTag: View {
-    var body: some View {
-        Text("Auto-load")
-            .font(.caption2.weight(.semibold))
-            .foregroundStyle(Theme.accent)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 3)
-            .background(Capsule().fill(Theme.accent.opacity(0.15)))
-            .fixedSize()
     }
 }
 

@@ -79,9 +79,11 @@ struct ContentView: View {
             header.padding(.horizontal, 16)
 
             ConfigButtons()
+                .dimmedWhileOff(model.bypass)
 
             PreGainBar()
                 .lockedWhileOff(model.bypass)
+                .dimmedWhileOff(model.bypass)
 
             EQGraph(layer: model.layerBinding(layer.id), total: totalBands, sampleRate: model.outputRate,
                     bypassed: model.bypass, selectedBand: $selectedBand)
@@ -92,6 +94,7 @@ struct ContentView: View {
 
             // Stays usable while the EQ is off.
             LayerPicker(selected: layer.id, select: select)
+                .dimmedWhileOff(model.bypass)
 
             ScrollView {
                 VStack(spacing: 14) {
@@ -104,6 +107,7 @@ struct ContentView: View {
             }
             .scrollIndicators(.hidden)
             .lockedWhileOff(model.bypass)
+            .dimmedWhileOff(model.bypass)
         }
         .padding(.top, 6)
         .background(Theme.background.ignoresSafeArea())
@@ -112,7 +116,7 @@ struct ContentView: View {
     /// Shown on the graph while the EQ is off; tapping it (or a margin around it) turns it on.
     private var eqOffButton: some View {
         Button { model.bypass = false } label: {
-            Text("OFF")
+            Label("OFF", systemImage: "power")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 12).padding(.vertical, 6)
@@ -137,6 +141,7 @@ struct ContentView: View {
         HStack(alignment: .center, spacing: 10) {
             StatusLine { sheet = .outputGuide }
                 .layoutPriority(1)
+                .dimmedWhileOff(model.bypass)
             Spacer(minLength: 4)
             // Save: the Your setups page (⋯ → Setups), which saves over the checked setup or as a new one.
             // Usable while the EQ is off too.
@@ -149,6 +154,7 @@ struct ContentView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Save")
+            .dimmedWhileOff(model.bypass)
             Button {
                 model.bypass.toggle()
             } label: {
@@ -181,6 +187,7 @@ struct ContentView: View {
                     .background(Circle().fill(Theme.panel))
             }
             .accessibilityLabel("More")   // usable while the EQ is off too
+            .dimmedWhileOff(model.bypass)
         }
     }
 
@@ -250,6 +257,11 @@ private extension View {
     /// Not touchable (nor read by VoiceOver) while the EQ is off.
     func lockedWhileOff(_ off: Bool) -> some View {
         allowsHitTesting(!off).accessibilityHidden(off)
+    }
+
+    /// Dimmed while the EQ is off, like the graph's curves (the power button and the OFF pill aren't).
+    func dimmedWhileOff(_ off: Bool) -> some View {
+        opacity(off ? 0.35 : 1).animation(.easeInOut(duration: 0.07), value: off)
     }
 
     func doneButton() -> some View {
@@ -347,44 +359,49 @@ struct LayerMenuList: View {
     private static let tipText = "Enable one or more filters at a time! They get combined as one curve at the output."
 
     var body: some View {
-        VStack(spacing: 4) {
-            ForEach(model.active.layers) { l in
-                let sel = l.id == selected
-                HStack(spacing: 10) {
-                    Button { choose(l.id) } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: Theme.icon(l.kind)).font(.subheadline.weight(.semibold))
-                                .foregroundStyle(sel ? Theme.accent : .secondary)
-                                .frame(width: 22)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(l.name).font(.body.weight(sel ? .semibold : .regular))
-                                    .foregroundStyle(Color.primary.opacity(l.enabled ? 1 : 0.5))
-                                Text(detail(l)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        // Scrolls when the popover gets less height than the list needs.
+        ScrollView {
+            VStack(spacing: 4) {
+                // On top, where it's seen without scrolling.
+                if tip { tipView.transition(.scale(scale: 0.9, anchor: .top).combined(with: .opacity)) }
+                ForEach(model.active.layers) { l in
+                    let sel = l.id == selected
+                    HStack(spacing: 10) {
+                        Button { choose(l.id) } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: Theme.icon(l.kind)).font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(sel ? Theme.accent : .secondary)
+                                    .frame(width: 22)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(l.name).font(.body.weight(sel ? .semibold : .regular))
+                                        .foregroundStyle(Color.primary.opacity(l.enabled ? 1 : 0.5))
+                                    Text(detail(l)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                                Spacer(minLength: 8)
                             }
-                            Spacer(minLength: 8)
+                            .frame(minHeight: 48)
+                            .contentShape(Rectangle())
                         }
-                        .frame(minHeight: 48)
-                        .contentShape(Rectangle())
+                        .buttonStyle(.plain)
+                        MiniSwitch(isOn: enabledBinding(l.id), label: "\(l.name) on", height: 48)
                     }
-                    .buttonStyle(.plain)
-                    MiniSwitch(isOn: enabledBinding(l.id), label: "\(l.name) on", height: 48)
-                }
-                .padding(.horizontal, 12)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(sel ? Theme.accent.opacity(0.12) : .clear))
-                .contextMenu {
-                    if l.kind == .autoEq {
-                        if l.autoEq != nil {
-                            Button("Remove headphone", systemImage: "xmark.circle") { model.clearAutoEq() }
+                    .padding(.horizontal, 12)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(sel ? Theme.accent.opacity(0.12) : .clear))
+                    .contextMenu {
+                        if l.kind == .autoEq {
+                            if l.autoEq != nil {
+                                Button("Remove headphone", systemImage: "xmark.circle") { model.clearAutoEq() }
+                            }
+                        } else {
+                            Button("Reset", systemImage: "arrow.counterclockwise") { resetting = l }
                         }
-                    } else {
-                        Button("Reset", systemImage: "arrow.counterclockwise") { resetting = l }
                     }
                 }
             }
-            if tip { tipView.transition(.scale(scale: 0.9, anchor: .top).combined(with: .opacity)) }
+            .padding(8)
         }
-        .padding(8)
+        .scrollBounceBehavior(.basedOnSize)
         .frame(width: 290)
         .alert("Reset \(resetting?.name ?? "")?",
                isPresented: Binding(get: { resetting != nil }, set: { if !$0 { resetting = nil } })) {
@@ -428,7 +445,7 @@ struct LayerMenuList: View {
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.accent.opacity(0.14)))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.accent.opacity(0.5), lineWidth: 1))
-        .padding(.top, 4)
+        .padding(.bottom, 4)
         .contentShape(Rectangle())
         .onTapGesture { withAnimation(.snappy(duration: 0.2)) { tip = false } }
         .accessibilityAddTraits(.isButton)

@@ -246,8 +246,9 @@ struct OutputGuideView: View {
     }
 }
 
-/// ⋯ → How to use: choose Audiomaxxer once, each output loads its last used setup, and lower the
-/// gain so EQ boosts don't clip (volume is the only thing traded).
+/// ⋯ → How to use: choose Audiomaxxer once, each output loads its last used setup, a new output
+/// starts on Default (nothing applied), and lower the gain so EQ boosts don't clip (volume is the
+/// only thing traded).
 struct HowToUseView: View {
     var body: some View {
         ScrollView {
@@ -258,7 +259,10 @@ struct HowToUseView: View {
                 topic(2, "Every output keeps its own EQ") {
                     Text("Switch between headphones, speakers, the car or AirPlay, and Audiomaxxer changes to the EQ and settings you last used on that output, automatically.")
                 }
-                topic(3, "Lower the gain to avoid distortion") {
+                topic(3, "New outputs start on Default") {
+                    Text("When a new output connects for the first time, Audiomaxxer applies nothing to it: it starts on **Default**, flat with every EQ off. Set it up once and it's remembered.")
+                }
+                topic(4, "Lower the gain to avoid distortion") {
                     Text("An EQ boost can push the sound past the loudest level your iPhone can play. The peaks get cut off (clipping), which sounds harsh and distorted.")
                     HStack(spacing: 10) {
                         ClipSketch(amplitude: 1.6, setting: "+6 dB boost", result: "Clips")

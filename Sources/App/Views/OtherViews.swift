@@ -245,3 +245,110 @@ struct OutputGuideView: View {
         .accessibilityElement(children: .combine)
     }
 }
+
+/// ⋯ → How to use: choose Audiomaxxer once, each output loads its last used setup, and lower the
+/// gain so EQ boosts don't clip (volume is the only thing traded).
+struct HowToUseView: View {
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                topic(1, "Choose Audiomaxxer once") {
+                    Text("Select “Audiomaxxer” as the output in Control Center. That's it: the app takes care of the rest and plays everything through the EQ to your headphones or speaker.")
+                }
+                topic(2, "Every output keeps its own EQ") {
+                    Text("Switch between headphones, speakers, the car or AirPlay, and Audiomaxxer changes to the EQ and settings you last used on that output, automatically.")
+                }
+                topic(3, "Lower the gain to avoid distortion") {
+                    Text("An EQ boost can push the sound past the loudest level your iPhone can play. The peaks get cut off (clipping), which sounds harsh and distorted.")
+                    HStack(spacing: 10) {
+                        ClipSketch(amplitude: 1.6, setting: "+6 dB boost", result: "Clips")
+                        ClipSketch(amplitude: 0.8, setting: "+6 dB, Gain −6 dB", result: "Clean")
+                    }
+                    Text("So lower the **Gain** above the graph by about as much as your biggest boost, the highest point of the curve: for a +6 dB bass boost, about −6 dB.")
+                    Label("Volume is the only thing you trade: lower gain plays quieter, so turn your volume up to make up for it.",
+                          systemImage: "speaker.wave.2")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Theme.accent)
+                }
+            }
+            .padding(16)
+        }
+        .background(Theme.background.ignoresSafeArea())
+        .navigationTitle("How to use")
+        .presentationBackground(Theme.background)
+    }
+
+    private func topic(_ n: Int, _ title: String, @ViewBuilder _ content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Text("\(n)").font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent)
+                    .frame(width: 26, height: 26)
+                    .background(Circle().fill(Theme.accent.opacity(0.15)))
+                Text(title).font(.headline)
+            }
+            VStack(alignment: .leading, spacing: 12, content: content)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+        .card(padding: 16)
+    }
+}
+
+/// A sine wave against the loudest level the iPhone can play (dashed lines). Past it the peaks are
+/// cut off: drawn flat in orange, with the lost part faint beyond them.
+private struct ClipSketch: View {
+    /// Peak level; 1 is the loudest the iPhone can play.
+    let amplitude: Double
+    let setting: String
+    let result: String
+
+    private var clips: Bool { amplitude > 1 }
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Canvas { ctx, size in
+                let mid = size.height / 2
+                let limit = size.height * 0.3   // room for the cut-off peaks
+                func y(_ v: Double) -> CGFloat { mid - CGFloat(v) * limit }
+                var lost = Path(), wave = Path(), cut = Path()
+                var cutting = false
+                let n = max(Int(size.width), 2)
+                for i in 0...n {
+                    let x = size.width * CGFloat(i) / CGFloat(n)
+                    let v = sin(Double(i) / Double(n) * 4 * .pi) * amplitude   // two cycles
+                    let p = CGPoint(x: x, y: y(min(max(v, -1), 1)))
+                    if i == 0 {
+                        lost.move(to: CGPoint(x: x, y: y(v))); wave.move(to: p)
+                    } else {
+                        lost.addLine(to: CGPoint(x: x, y: y(v))); wave.addLine(to: p)
+                    }
+                    if abs(v) > 1 {
+                        if cutting { cut.addLine(to: p) } else { cut.move(to: p) }
+                        cutting = true
+                    } else {
+                        cutting = false
+                    }
+                }
+                var lines = Path()
+                for v in [1.0, -1.0] {
+                    lines.move(to: CGPoint(x: 0, y: y(v)))
+                    lines.addLine(to: CGPoint(x: size.width, y: y(v)))
+                }
+                ctx.stroke(lines, with: .color(.white.opacity(0.3)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                if clips {
+                    ctx.stroke(lost, with: .color(.orange.opacity(0.35)), style: StrokeStyle(lineWidth: 1.5, dash: [2, 3]))
+                }
+                ctx.stroke(wave, with: .color(clips ? .white.opacity(0.7) : Theme.accent), lineWidth: 2)
+                ctx.stroke(cut, with: .color(.orange), style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+            }
+            .frame(height: 64)
+            Text(setting).font(.caption).foregroundStyle(.secondary)
+            Text(result).font(.caption.weight(.semibold)).foregroundStyle(clips ? Color.orange : Theme.accent)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.04)))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(setting): \(result)")
+    }
+}

@@ -12,7 +12,7 @@ struct OutputsView: View {
     /// The name for "Save as new setup", while its prompt is up.
     @State private var newName: String?
 
-    private static let help = "Every output starts on Default: flat, everything off. Changing anything leaves your setups as they are: the change goes into the output's “Last used”, which keeps every change from then on. Tap a setup to go back to it as saved; changing it then replaces Last used. Whenever an output is chosen, the last setup used on it loads. Swipe a setup to rename, duplicate or delete it."
+    private static let help = "Every output starts on Default: flat, everything off. Changing anything leaves your setups as they are: the change goes into the output's “Last used”, which keeps every change from then on. Tap a setup to go back to it as saved; changing it then replaces Last used. When Last used sounds the same as a saved setup again, that setup is checked instead. Whenever an output is chosen, the last setup used on it loads. Swipe a setup to rename, duplicate or delete it."
 
     var body: some View {
         // The output in use first, then the others in the order they were saved.
@@ -118,7 +118,7 @@ private struct ConfigRows: View {
                 } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(p.name).foregroundStyle(.primary)
+                            Text(output.displayName(p)).foregroundStyle(.primary)
                             Text(p.summary).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                         }
                         Spacer()

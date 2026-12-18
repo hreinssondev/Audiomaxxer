@@ -182,7 +182,7 @@ struct ConfigList: View {
         } label: {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(p.name).font(.body.weight(isChecked ? .semibold : .regular)).lineLimit(1)
+                    Text(output.displayName(p)).font(.body.weight(isChecked ? .semibold : .regular)).lineLimit(1)
                     Text(p.summary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 8)

@@ -193,7 +193,7 @@ struct ContentView: View {
 
     /// "EQ 1 · AirPods Pro", or "Not saved for AirPods Pro".
     private var outputsSubtitle: String {
-        if let o = model.currentOutput { return "\(o.active.name) · \(o.name)" }
+        if let o = model.currentOutput { return "\(o.displayName(o.active)) · \(o.name)" }
         return model.outputUID.isEmpty ? "" : "Not saved for \(model.outputName)"
     }
 

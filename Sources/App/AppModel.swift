@@ -11,6 +11,8 @@ import SwiftUI
 /// setup (Default too) leaves the setup as it is: the change goes into the output's one Auto-save,
 /// named "Last used", which is checked from then on and keeps every later change as it is made.
 /// Choosing the saved setup again loads it as saved; the next change there replaces the Auto-save.
+/// While the Auto-save sounds the same as a saved setup, that setup is checked instead and the
+/// Auto-save goes (`checkSetupLikeAutoSave`).
 struct OutputConfigs: Codable, Identifiable, Hashable {
     /// The app's route UID for the output (`AudioIO.routeUID`; "airplay:<id>" for AirPlay).
     var uid: String
@@ -38,6 +40,28 @@ struct OutputConfigs: Codable, Identifiable, Hashable {
     }
     func isDefault(_ id: UUID) -> Bool { id == defaultID }
     func isAutoSave(_ id: UUID) -> Bool { id == autoSaveID }
+
+    /// A setup's name in lists. The Auto-save says where it started: "Last used (2 edit)".
+    func displayName(_ p: Profile) -> String {
+        guard isAutoSave(p.id), let id = autoSaveSourceID,
+              let source = configs.first(where: { $0.id == id }) else { return p.name }
+        return "\(p.name) (\(source.name) edit)"
+    }
+
+    /// While the Auto-save is checked and sounds the same as a saved setup (Default too; the one it
+    /// started from first), that setup is checked instead and the Auto-save goes: it holds nothing
+    /// that setup doesn't. Returns the setup checked.
+    mutating func checkSetupLikeAutoSave() -> Profile? {
+        guard isAutoSaveChecked, let a = autoSave else { return nil }
+        let saved = configs.filter { $0.id != a.id }
+        guard let match = saved.first(where: { $0.id == autoSaveSourceID && $0.sameSettings(as: a) })
+                ?? saved.first(where: { $0.sameSettings(as: a) }) else { return nil }
+        configs.removeAll { $0.id == a.id }
+        autoSaveID = nil
+        autoSaveSourceID = nil
+        activeID = match.id
+        return match
+    }
 }
 
 /// Setups per output, the gain, the distortion guard and persistence.
@@ -287,6 +311,7 @@ final class AppModel: ObservableObject {
         }
         if let s = o.autoSaveSourceID, !o.configs.contains(where: { $0.id == s }) { o.autoSaveSourceID = nil }
         if !o.configs.contains(where: { $0.id == o.activeID }) { o.activeID = d.id }
+        _ = o.checkSetupLikeAutoSave()
         return o
     }
 
@@ -317,10 +342,25 @@ final class AppModel: ObservableObject {
             var a = current
             a.pinnedOutputs = []
             outputs[o].configs[i] = a
-            return
+        } else {
+            guard !current.sameSettings(as: outputs[o].active) else { return }
+            startAutoSave(o)
         }
-        guard !current.sameSettings(as: outputs[o].active) else { return }
-        startAutoSave(o)
+        checkSetupLikeAutoSave(o)
+    }
+
+    /// `OutputConfigs.checkSetupLikeAutoSave`. On the output in use the settings in use take that
+    /// setup's id and name but keep their layers (same sound), so the screen stays on the EQ being
+    /// edited.
+    private func checkSetupLikeAutoSave(_ o: Int) {
+        guard let match = outputs[o].checkSetupLikeAutoSave() else { return }
+        if outputs[o].uid == outputUID {
+            var c = current
+            c.id = match.id
+            c.name = match.name
+            current = c
+        }
+        log.notice("Last used is \(match.name, privacy: .public) again for \(self.outputs[o].name, privacy: .public)")
     }
 
     /// Puts the settings in use into the output's Auto-save (made if there is none), started from
@@ -360,8 +400,8 @@ final class AppModel: ObservableObject {
         return numbered || name == "Default" ? nextConfigName(taken: taken) : name
     }
 
-    /// Writes the Auto-save over the setup it started from (not Default). The Auto-save stays
-    /// checked and keeps saving changes; the setup keeps this version.
+    /// Writes the Auto-save over the setup it started from (not Default), which is then checked in
+    /// its place (the Auto-save goes, see `checkSetupLikeAutoSave`).
     func overwriteAutoSaveSource() {
         guard let o = outputIndex, outputs[o].isAutoSaveChecked, let src = outputs[o].autoSaveSource,
               let i = outputs[o].configs.firstIndex(where: { $0.id == src.id }) else { return }
@@ -371,11 +411,11 @@ final class AppModel: ObservableObject {
         c.pinnedOutputs = []
         outputs[o].configs[i] = c
         log.notice("saved \(c.name, privacy: .public) for \(self.outputName, privacy: .public)")
+        checkSetupLikeAutoSave(o)
     }
 
-    /// Saves the settings in use as a new setup of the current output. From the Auto-save it is a
-    /// copy: the Auto-save stays checked, keeps saving changes, and counts as started from the copy.
-    /// From a saved setup the copy is checked.
+    /// Saves the settings in use as a new setup of the current output, and checks it. From the
+    /// Auto-save it is a copy, checked in the Auto-save's place (see `checkSetupLikeAutoSave`).
     func saveAsNewConfig(named name: String) {
         guard let o = outputIndex else { return }
         var c = current
@@ -386,6 +426,7 @@ final class AppModel: ObservableObject {
             for i in c.layers.indices { c.layers[i].id = UUID() }
             outputs[o].configs.append(c)
             outputs[o].autoSaveSourceID = c.id
+            checkSetupLikeAutoSave(o)
         } else {
             // Layer ids stay, so the screen stays on the EQ being edited.
             outputs[o].configs.append(c)
@@ -411,6 +452,7 @@ final class AppModel: ObservableObject {
               outputs[o].configs.contains(where: { $0.id == id }) else { return }
         outputs[o].activeID = id
         if uid == outputUID { current = outputs[o].active }
+        checkSetupLikeAutoSave(o)
     }
 
     /// Adds a copy of `source` to `uid`'s setups and checks it.

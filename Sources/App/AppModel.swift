@@ -67,6 +67,9 @@ final class AppModel: ObservableObject {
     /// No saved state when the app started: the EQ dropdown opens by itself, and the first switch
     /// flipped in it says that the EQs add up. (`-firstLaunch` forces it in debug builds.)
     let firstLaunch: Bool
+    /// A fresh install starts with the parametric EQ on (everything else as in Default): the first
+    /// output seen gets it as its Last used. Later outputs start on Default.
+    private var parametricOnForFirstOutput = false
     /// This run's first-launch dropdown has been opened, and its tip shown.
     var introDropdownShown = false
     var introTipShown = false
@@ -168,6 +171,8 @@ final class AppModel: ObservableObject {
                 log.notice("moved \(groups.count) group(s) to setups: \(outs.count) output(s), \(self.legacyGroups.count) waiting")
             }
         }
+        parametricOnForFirstOutput = fresh && outputs.isEmpty
+        if parametricOnForFirstOutput { current = Self.withParametricOn(current) }
         settleAtLaunch()
         io.onEngine = { [weak self] _ in self?.lastBands = nil; self?.profilesChanged() }
         io.start()
@@ -257,6 +262,12 @@ final class AppModel: ObservableObject {
         var p = Profile(name: defaultName)
         p.id = id
         for i in p.layers.indices { p.layers[i].enabled = false }
+        return p
+    }
+
+    private static func withParametricOn(_ p: Profile) -> Profile {
+        var p = p
+        if let i = p.layers.firstIndex(where: { $0.kind == .parametric }) { p.layers[i].enabled = true }
         return p
     }
 
@@ -476,12 +487,17 @@ final class AppModel: ObservableObject {
             if let o = outputIndex, outputs[o].name != name { outputs[o].name = name }
             return
         }
+        let isNew = !outputs.contains { $0.uid == uid }
         let o = outputs.firstIndex { $0.uid == uid } ?? addOutput(uid: uid, name: name)
         if outputs[o].name != name { outputs[o].name = name }
         // Set before the switch, so the engine never gets older settings in between.
         current = outputs[o].active
         outputName = name
         outputUID = uid
+        if parametricOnForFirstOutput {
+            parametricOnForFirstOutput = false
+            if isNew { edit(Self.withParametricOn(current)) }
+        }
         log.notice("output \(name, privacy: .public) -> \(self.current.name, privacy: .public)")
     }
 

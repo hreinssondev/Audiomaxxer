@@ -143,7 +143,7 @@ struct ContentView: View {
                 .layoutPriority(1)
                 .dimmedWhileOff(model.bypass)
             Spacer(minLength: 4)
-            // Save: the Your setups page (⋯ → Setups), which saves over the checked setup or as a new one.
+            // Save: the Your setups page (⋯ → Saved Setups), which saves over the checked setup or as a new one.
             // Usable while the EQ is off too.
             Button { sheet = .outputs } label: {
                 Image(systemName: Theme.icon(.graphic10))
@@ -171,7 +171,7 @@ struct ContentView: View {
             Menu {
                 // A plain button, not a submenu: the menu opens on its own items.
                 Button { sheet = .outputs } label: {
-                    Label { Text("Setups"); Text(outputsSubtitle) } icon: { Image(systemName: "hifispeaker") }
+                    Label { Text("Saved Setups"); Text(outputsSubtitle) } icon: { Image(systemName: "hifispeaker") }
                 }
                 Button("How to use", systemImage: "questionmark.circle") { sheet = .howToUse }
                 Divider()

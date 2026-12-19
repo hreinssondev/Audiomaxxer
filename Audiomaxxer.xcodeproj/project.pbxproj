@@ -431,7 +431,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.hreinsson.SoundMaXXer.Extension;
+				PRODUCT_BUNDLE_IDENTIFIER = com.hreinsson.Audiomaxxer2.Extension;
 				PRODUCT_NAME = AudiomaxxerExtension;
 				SDKROOT = iphoneos;
 				SWIFT_OBJC_BRIDGING_HEADER = "Sources/Extension/Extension-Bridging-Header.h";
@@ -450,7 +450,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.hreinsson.SoundMaXXer;
+				PRODUCT_BUNDLE_IDENTIFIER = com.hreinsson.Audiomaxxer2;
 				PRODUCT_NAME = Audiomaxxer;
 				SDKROOT = iphoneos;
 				SWIFT_OBJC_BRIDGING_HEADER = "Sources/App/App-Bridging-Header.h";
@@ -596,7 +596,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.hreinsson.SoundMaXXer.Extension;
+				PRODUCT_BUNDLE_IDENTIFIER = com.hreinsson.Audiomaxxer2.Extension;
 				PRODUCT_NAME = AudiomaxxerExtension;
 				SDKROOT = iphoneos;
 				SWIFT_OBJC_BRIDGING_HEADER = "Sources/Extension/Extension-Bridging-Header.h";
@@ -615,7 +615,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.hreinsson.SoundMaXXer;
+				PRODUCT_BUNDLE_IDENTIFIER = com.hreinsson.Audiomaxxer2;
 				PRODUCT_NAME = Audiomaxxer;
 				SDKROOT = iphoneos;
 				SWIFT_OBJC_BRIDGING_HEADER = "Sources/App/App-Bridging-Header.h";

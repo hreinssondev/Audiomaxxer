@@ -29,7 +29,7 @@ final class ReceiverVolume {
     private var synced: TimeInterval
     private var pendingSteps = 0
     private var working = false
-    private let log = Logger(subsystem: "com.hreinsson.SoundMaXXer", category: "airplay")
+    private let log = Logger(subsystem: "com.hreinsson.Audiomaxxer2", category: "airplay")
 
     /// Called with the new level's text ("Volume 40.5", as the receiver shows it) after each change.
     var onChange: ((String) -> Void)?
@@ -115,7 +115,7 @@ final class VolumeButtons {
     /// A level we set ourselves: its change notice is not a press.
     private var expected: Float?
     private let middle: Float = 0.5
-    private let log = Logger(subsystem: "com.hreinsson.SoundMaXXer", category: "airplay")
+    private let log = Logger(subsystem: "com.hreinsson.Audiomaxxer2", category: "airplay")
 
     var active: Bool { view != nil }
 

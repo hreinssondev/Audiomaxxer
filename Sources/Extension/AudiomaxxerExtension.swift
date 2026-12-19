@@ -28,14 +28,14 @@ import os
 //   1. entitlement com.apple.developer.media-device-extension の値
 //   2. Info.plist の UTExportedTypeDeclarations / UTTypeIdentifier
 //   3. protocolType
-let kProtocolID = "media-device-protocol.com.hreinsson.soundmaxxer"
+let kProtocolID = "media-device-protocol.com.hreinsson.audiomaxxer2"
 
-let log = Logger(subsystem: "com.hreinsson.SoundMaXXer", category: "extension")
+let log = Logger(subsystem: "com.hreinsson.Audiomaxxer2", category: "extension")
 
 /// Marks a step with a Darwin notification, which the Mac can watch without root:
-/// `xcrun devicectl device notification observe --name com.hreinsson.soundmaxxer.dbg.<step> …`
+/// `xcrun devicectl device notification observe --name com.hreinsson.audiomaxxer2.dbg.<step> …`
 func dbg(_ step: String) {
-    notify_post("com.hreinsson.soundmaxxer.dbg.\(step)")
+    notify_post("com.hreinsson.audiomaxxer2.dbg.\(step)")
 }
 
 @main
@@ -107,7 +107,7 @@ final class AudiomaxxerExtension: MediaDeviceExtension, RealtimeSampleHandling {
     /// 引き換えに、古い登録が audiomxd に残ったままだと同じ UID の死んだ port
     /// （conn:1 quies:1 rout:0）に衝突する。そうなると端末の再起動でしか消えない。
     /// AudioServerPlugInRegisterMediaDeviceExtension に対になる解除が無いのが元。
-    static let deviceUUID = UUID(uuidString: "0157981C-FEF1-4F1B-A362-73D49CA0DD9F")!
+    static let deviceUUID = UUID(uuidString: "1A1FB698-C50E-443F-B271-B42F2CFA2402")!
 
     /// 本体（MDE Passthrough）の MDPLinkReceiver が bind している口。
     /// Sources/Shared/LocalLink.h:23-24 の MDP_LINK_PORT / MDP_LINK_HOST と同じもの。
@@ -143,7 +143,7 @@ final class AudiomaxxerExtension: MediaDeviceExtension, RealtimeSampleHandling {
         log.notice("endpoints=\(eps.map { $0.debugDescription }.joined(separator: ","), privacy: .public)")
         return MediaOutputDevice(
             id: Self.deviceUUID,
-            displayName: "Audiomaxxer",
+            displayName: "Audiomaxxer2",
             capabilities: [.realtimeAudioStreaming],
             canGroupWithCurrentlyActivatedDevices: false,
             deviceType: .hifiSpeaker,

@@ -36,7 +36,7 @@ targets:
       - path: Sources/Shared
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.hreinsson.SoundMaXXer
+        PRODUCT_BUNDLE_IDENTIFIER: com.hreinsson.Audiomaxxer2
         TARGETED_DEVICE_FAMILY: "1"  # iPhone only (the target preset would add iPad)
         PRODUCT_NAME: Audiomaxxer
         INFOPLIST_FILE: Sources/App/Info.plist
@@ -61,7 +61,7 @@ targets:
       - path: Sources/Shared
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.hreinsson.SoundMaXXer.Extension
+        PRODUCT_BUNDLE_IDENTIFIER: com.hreinsson.Audiomaxxer2.Extension
         TARGETED_DEVICE_FAMILY: "1"
         PRODUCT_NAME: AudiomaxxerExtension
         INFOPLIST_FILE: Sources/Extension/Info.plist

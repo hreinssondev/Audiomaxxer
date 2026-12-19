@@ -24,13 +24,13 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-#define MDP_LINK_PORT 47231
+#define MDP_LINK_PORT 47251
 #define MDP_LINK_HOST "127.0.0.1"
 
 /// Audiomaxxer: the app also listens here while it runs, and takes nothing from it. The extension
 /// offers Audiomaxxer to iOS only while something answers (MDPAppIsRunning). Not the link port:
 /// the app takes any connection there for the extension and shows it as connected.
-#define MDP_PRESENCE_PORT 47232
+#define MDP_PRESENCE_PORT 47252
 
 /// Audiomaxxer: NO only when nothing listens on MDP_PRESENCE_PORT, i.e. the app isn't running.
 /// Anything else (a sandbox refusal, a timeout) counts as running, so Audiomaxxer stays offered.

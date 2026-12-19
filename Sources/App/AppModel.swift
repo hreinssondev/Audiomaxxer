@@ -32,7 +32,7 @@ final class AppModel: ObservableObject {
 
     static let shared = AppModel()
 
-    private let log = Logger(subsystem: "com.hreinsson.SoundMaXXer", category: "model")
+    private let log = Logger(subsystem: "com.hreinsson.Audiomaxxer2", category: "model")
 
     /// Saved configs, per output. Edits don't change them; saving does.
     @Published var outputs: [OutputConfigs] { didSet { profilesChanged() } }

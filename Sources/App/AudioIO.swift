@@ -44,7 +44,7 @@ final class AudioIO: ObservableObject {
 
     static let shared = AudioIO()
 
-    private let log = Logger(subsystem: "com.hreinsson.SoundMaXXer", category: "audio")
+    private let log = Logger(subsystem: "com.hreinsson.Audiomaxxer2", category: "audio")
 
     private var avEngine = AVAudioEngine()
     private var node: AVAudioSourceNode?

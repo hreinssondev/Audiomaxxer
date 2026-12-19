@@ -19,7 +19,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Audiomaxxer</string>
+	<string>Audiomaxxer2</string>
 	<!-- The app opens a .playAndRecord session so its processed audio goes to the real output
 	     instead of back into the virtual device. It never reads the microphone. -->
 	<key>NSMicrophoneUsageDescription</key>

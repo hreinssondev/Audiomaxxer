@@ -19,7 +19,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Audiomaxxer</string>
+	<string>Audiomaxxer2</string>
 	<key>EXAppExtensionAttributes</key>
 	<dict>
 		<key>EXExtensionPointIdentifier</key>
@@ -29,11 +29,10 @@
 	<array>
 		<dict>
 			<key>UTTypeIdentifier</key>
-			<string>media-device-protocol.com.hreinsson.soundmaxxer</string>
-			<!-- Kept from the SoundMaXXer name, like the identifier above: iOS caches the
-			     description, and a changed value stops working until the device reboots. -->
+			<string>media-device-protocol.com.hreinsson.audiomaxxer2</string>
+			<!-- iOS caches the description: a changed value stops working until the device reboots. -->
 			<key>UTTypeDescription</key>
-			<string>SoundMaXXer</string>
+			<string>Audiomaxxer2</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.media-sharing-protocol</string>

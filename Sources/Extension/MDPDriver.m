@@ -455,14 +455,14 @@ static OSStatus MDP_GetPropertyData(AudioServerPlugInDriverRef d, AudioObjectID 
                 case kAudioObjectPropertyClass:     PUT(AudioClassID, kAudioDeviceClassID);
                 case kAudioObjectPropertyOwner:     PUT(AudioObjectID, kObjectID_PlugIn);
                 case kAudioObjectPropertyName:
-                    PUT(CFStringRef, (CFStringRef)CFRetain(CFSTR("Audiomaxxer")));
+                    PUT(CFStringRef, (CFStringRef)CFRetain(CFSTR("Audiomaxxer2")));
                 case kAudioObjectPropertyManufacturer:
                     PUT(CFStringRef, (CFStringRef)CFRetain(CFSTR("Audiomaxxer")));
                 case kAudioDevicePropertyDeviceUID:
                     PUT(CFStringRef, gDeviceUID ? (CFStringRef)CFRetain(gDeviceUID)
                                                 : (CFStringRef)CFRetain(CFSTR("")));
                 case kAudioDevicePropertyModelUID:
-                    PUT(CFStringRef, (CFStringRef)CFRetain(CFSTR("com.hreinsson.SoundMaXXer.model")));
+                    PUT(CFStringRef, (CFStringRef)CFRetain(CFSTR("com.hreinsson.Audiomaxxer2.model")));
                 // ヘッダの要求: RemoteStreaming か RemoteScreen でないと登録が失敗する。
                 case kAudioDevicePropertyTransportType:
                     PUT(UInt32, kAudioDeviceTransportTypeRemoteStreaming);
@@ -784,7 +784,7 @@ static OSStatus MDP_EndIOOperation(AudioServerPlugInDriverRef d, AudioObjectID d
     static MDPDriver *s;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        gLog = os_log_create("com.hreinsson.SoundMaXXer", "driver");
+        gLog = os_log_create("com.hreinsson.Audiomaxxer2", "driver");
         s = [[MDPDriver alloc] init];
     });
     return s;

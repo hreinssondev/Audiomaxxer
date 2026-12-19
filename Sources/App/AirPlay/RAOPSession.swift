@@ -56,7 +56,7 @@ final class RAOPSession: @unchecked Sendable {
     /// connection fails. Not called after `stop()`.
     var onEnded: ((Error?) -> Void)?
 
-    private let log = Logger(subsystem: "com.hreinsson.SoundMaXXer", category: "airplay")
+    private let log = Logger(subsystem: "com.hreinsson.Audiomaxxer2", category: "airplay")
     private let rtsp: RTSPClient
     private var url = ""
     private var baseHeaders: [(String, String)] = []
@@ -544,7 +544,7 @@ final class RTSPClient: @unchecked Sendable {
 
     private let conn: NWConnection
     private let queue = DispatchQueue(label: "amx.airplay.rtsp")
-    private let log = Logger(subsystem: "com.hreinsson.SoundMaXXer", category: "airplay")
+    private let log = Logger(subsystem: "com.hreinsson.Audiomaxxer2", category: "airplay")
     private var buffer = Data()
     private var waiter: CheckedContinuation<RTSPResponse, Error>?
     private var closedError: Error?

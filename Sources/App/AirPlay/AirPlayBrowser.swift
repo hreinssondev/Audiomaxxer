@@ -24,7 +24,7 @@ final class AirPlayBrowser: ObservableObject {
     private var browser: NWBrowser?
     private var firstResults: [CheckedContinuation<Void, Never>] = []
     private var gotResults = false
-    private let log = Logger(subsystem: "com.hreinsson.SoundMaXXer", category: "airplay")
+    private let log = Logger(subsystem: "com.hreinsson.Audiomaxxer2", category: "airplay")
 
     func start() {
         guard browser == nil else { return }

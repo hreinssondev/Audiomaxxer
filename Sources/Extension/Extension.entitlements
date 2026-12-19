@@ -8,7 +8,7 @@
 	     Identifiers > + > Media Device Sharing Extension. -->
 	<key>com.apple.developer.media-device-extension</key>
 	<array>
-		<string>media-device-protocol.com.hreinsson.soundmaxxer</string>
+		<string>media-device-protocol.com.hreinsson.audiomaxxer2</string>
 	</array>
 </dict>
 </plist>

@@ -64,7 +64,7 @@ struct SystemRoutePicker: UIViewRepresentable {
                 try? await Task.sleep(for: .milliseconds(400))
                 guard let v, v.window != nil else { c.close(); return }
                 let result = v.present()
-                Logger(subsystem: "com.hreinsson.SoundMaXXer", category: "picker")
+                Logger(subsystem: "com.hreinsson.Audiomaxxer2", category: "picker")
                     .notice("change output: \(result, privacy: .public)")
                 try? await Task.sleep(for: .seconds(1.5))
                 if !c.opened { c.close() }
@@ -88,7 +88,7 @@ final class FilledRoutePickerView: AVRoutePickerView {
         if !logged, bounds.width > 0 {
             logged = true
             let tree = subviews.map { "\(type(of: $0)) \($0.frame)" }.joined(separator: ", ")
-            Logger(subsystem: "com.hreinsson.SoundMaXXer", category: "picker")
+            Logger(subsystem: "com.hreinsson.Audiomaxxer2", category: "picker")
                 .notice("route picker \(self.bounds.debugDescription, privacy: .public): \(tree, privacy: .public)")
         }
     }

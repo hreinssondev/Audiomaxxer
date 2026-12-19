@@ -25,7 +25,7 @@
 static os_log_t MDPLinkLog(void) {
     static os_log_t l;
     static dispatch_once_t once;
-    dispatch_once(&once, ^{ l = os_log_create("com.hreinsson.SoundMaXXer", "link"); });
+    dispatch_once(&once, ^{ l = os_log_create("com.hreinsson.Audiomaxxer2", "link"); });
     return l;
 }
 
@@ -142,7 +142,7 @@ BOOL MDPAppIsRunning(void) {
 - (instancetype)init {
     if ((self = [super init])) {
         _fd = -1;
-        _q = MDPLinkQueue("com.hreinsson.SoundMaXXer.link.send");
+        _q = MDPLinkQueue("com.hreinsson.Audiomaxxer2.link.send");
         _ring = calloc(SEND_RING_SAMPLES, sizeof(float));
         // malloc 由来なので先頭は 16 バイト境界。ヘッダ 12 の直後の float 配列も 4 で揃う。
         _txBuf = calloc(1, MDP_LINK_CHUNK_BYTES);
@@ -267,7 +267,7 @@ BOOL MDPAppIsRunning(void) {
         for (ssize_t i = 0; i + (ssize_t)sizeof(MDP_LINK_RELEASE) <= n; i++) {
             if (memcmp(buf + i, MDP_LINK_RELEASE, sizeof(MDP_LINK_RELEASE)) == 0) {
                 os_log_error(MDPLinkLog(), "release requested by the app");
-                notify_post("com.hreinsson.soundmaxxer.dbg.relrecv");
+                notify_post("com.hreinsson.audiomaxxer2.dbg.relrecv");
                 void (^cb)(void) = self.onRelease;
                 if (cb) dispatch_async(dispatch_get_main_queue(), cb);
                 break;
@@ -369,7 +369,7 @@ BOOL MDPAppIsRunning(void) {
         _listenFd = -1;
         _peerFd = -1;
         _presenceFd = -1;
-        _q = MDPLinkQueue("com.hreinsson.SoundMaXXer.link.recv");
+        _q = MDPLinkQueue("com.hreinsson.Audiomaxxer2.link.recv");
         _ring = calloc(RECV_RING_SAMPLES, sizeof(float));
         _rxBuf = calloc(1, RX_BUF_BYTES);
     }

@@ -1,10 +1,10 @@
 import DSPKit
 import SwiftUI
 
-/// The save button and ⋯ → Setups: saving the settings in use (the Auto-save over the setup it
-/// started from, or as a new one), then the output in use and every output with saved setups.
-/// Tap a setup of the output in use to load it as saved; tap another output's setup to use it on
-/// the output in use (`useOnCurrentOutput`); swipe to rename, duplicate or delete.
+/// The save button and ⋯ → Setups: saving the settings in use (over the checked config or as a
+/// new one), then every output with saved configs, the output in use first. Tap a config to check
+/// it (the output in use loads it now, as saved; another output the next time it is chosen);
+/// swipe to rename, duplicate or delete.
 struct OutputsView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
@@ -12,33 +12,38 @@ struct OutputsView: View {
     /// The name for "Save as new setup", while its prompt is up.
     @State private var newName: String?
 
-    private static let help = "Every output starts on Default: flat, everything off. Changing anything leaves your setups as they are: the change goes into the output's “Last used”, which keeps every change from then on. Tap a setup to go back to it as saved; changing it then replaces Last used. Tap another output's setup to use it on the output in use: a saved setup is copied there, a Last used becomes its Last used. The other output keeps its own. When Last used sounds the same as a saved setup again, that setup is checked instead. Whenever an output is chosen, the last setup used on it loads. Swipe a setup to rename, duplicate or delete it."
+    private static let help = "Whenever an output is chosen, or Audiomaxxer starts processing it, its Auto-load setup is loaded: the last one you picked, unless you swipe another and choose Auto-load. Changes are kept until you save them; tap the checked setup to go back to its saved version. Swipe a setup to rename, duplicate or delete it; deleting an output's last setup forgets the output."
 
     var body: some View {
         // The output in use first, then the others in the order they were saved.
-        // Outputs with nothing but Default aren't listed, unless in use.
-        let outputs = model.outputs.filter { $0.uid == model.outputUID }
-            + model.outputs.filter { $0.uid != model.outputUID && $0.configs.count > 1 }
+        let outputs = model.outputs.filter { $0.uid == model.outputUID } + model.outputs.filter { $0.uid != model.outputUID }
         List {
             Section {
                 if model.outputUID.isEmpty {
                     Text("No output yet.").foregroundStyle(.secondary)
-                } else {
-                    if let o = model.currentOutput, o.isAutoSaveChecked, let source = o.autoSaveSource {
-                        let differs = !model.active.sameSettings(as: source)
-                        Button("Overwrite “\(source.name)”", systemImage: "square.and.arrow.down") {
-                            model.overwriteAutoSaveSource()
-                            saved()
-                        }
-                        .foregroundStyle(differs ? Theme.accent : Color.secondary)
-                        .disabled(!differs)
+                } else if let checked = model.checkedConfig {
+                    Button("Overwrite “\(checked.name)”", systemImage: "square.and.arrow.down") {
+                        model.overwriteCheckedConfig()
+                        saved()
                     }
+                    .foregroundStyle(model.hasUnsavedChanges ? Theme.accent : Color.secondary)
+                    .disabled(!model.hasUnsavedChanges)
                     Button("Save as new setup", systemImage: "plus.square.on.square") {
                         newName = model.nextConfigNameForCurrentOutput
                     }
+                } else {
+                    Button("Save current settings for \(model.outputName)", systemImage: "square.and.arrow.down") {
+                        model.saveForCurrentOutput()
+                        saved()
+                    }
                 }
             } header: {
-                Text("Save")
+                // An output with configs has its own section below.
+                if model.currentOutput != nil || model.outputUID.isEmpty {
+                    Text("Save")
+                } else {
+                    OutputHeader(uid: model.outputUID, name: model.outputName, inUse: true)
+                }
             } footer: {
                 Text(saveFooter + (outputs.isEmpty ? "\n\n" + Self.help : ""))
             }
@@ -64,13 +69,9 @@ struct OutputsView: View {
 
     private var saveFooter: String {
         guard !model.outputUID.isEmpty else { return "" }
-        guard let o = model.currentOutput else { return "" }
-        let checked = o.active
-        if o.isAutoSaveChecked {
-            let source = o.autoSaveSource.map { " “\($0.name)” keeps its saved version." } ?? ""
-            return "Changes are saved in “\(checked.name)” as you make them.\(source)"
-        }
-        return "Changing anything saves it in “\(AppModel.autoSaveName)”; “\(checked.name)” stays as saved."
+        guard let checked = model.checkedConfig else { return "Not saved for \(model.outputName) yet." }
+        return model.hasUnsavedChanges ? "The settings in use have changes not saved in “\(checked.name)”."
+            : "The settings in use are saved in “\(checked.name)”."
     }
 
     private func saved() {
@@ -114,33 +115,32 @@ private struct ConfigRows: View {
         Section {
             ForEach(output.configs) { p in
                 Button {
-                    if inUse || model.outputUID.isEmpty {
-                        model.selectConfig(p.id, of: output.uid)
-                    } else {
-                        model.useOnCurrentOutput(p.id, from: output.uid)
-                    }
+                    model.selectConfig(p.id, of: output.uid)
                 } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(output.displayName(p)).foregroundStyle(.primary)
+                            Text(p.name).foregroundStyle(.primary)
                             Text(p.summary).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                         }
                         Spacer()
+                        if inUse, p.id == output.activeID, model.hasUnsavedChanges {
+                            Text("Edited").font(.caption).foregroundStyle(Theme.accent)
+                        }
+                        if p.id == output.autoLoad.id { AutoLoadTag() }
                         if p.id == output.activeID { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
                     }
                 }
                 .swipeActions {
-                    // Default stays as it is; the Auto-save keeps its name.
-                    if !output.isDefault(p.id) {
-                        Button("Delete", role: .destructive) { model.deleteConfig(p.id, of: output.uid) }
-                        if !output.isAutoSave(p.id) {
-                            Button("Rename") { renaming = ConfigRef(uid: output.uid, id: p.id, name: p.name) }.tint(.blue)
-                        }
-                        Button("Duplicate") { model.duplicateConfig(p, of: output.uid) }.tint(.gray)
+                    Button("Delete", role: .destructive) { model.deleteConfig(p.id, of: output.uid) }
+                    Button("Rename") { renaming = ConfigRef(uid: output.uid, id: p.id, name: p.name) }.tint(.blue)
+                    Button("Duplicate") { model.addConfig(to: output.uid, copying: p) }.tint(.gray)
+                    if p.id != output.autoLoad.id {
+                        Button("Auto-load") { model.setAutoLoad(p.id, of: output.uid) }.tint(.teal)
                     }
                 }
                 .accessibilityAddTraits(p.id == output.activeID ? .isSelected : [])
             }
+            Button("New setup", systemImage: "plus") { model.addConfig(to: output.uid) }
         } header: {
             OutputHeader(uid: output.uid, name: output.name, inUse: inUse)
         } footer: {
@@ -247,116 +247,5 @@ struct OutputGuideView: View {
         .card(padding: 14)
         .animation(.snappy, value: receiving)
         .accessibilityElement(children: .combine)
-    }
-}
-
-/// ⋯ → How to use: choose Audiomaxxer once, each output loads its last used setup, a new output
-/// is bypassed by default (nothing applied), and lower the gain so EQ boosts don't clip (volume is the
-/// only thing traded).
-struct HowToUseView: View {
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                topic(1, "Choose Audiomaxxer once") {
-                    Text("Select “Audiomaxxer” as the output in Control Center. That's it: the app takes care of the rest and plays everything through the EQ to your headphones or speaker.")
-                }
-                topic(2, "Every output keeps its own EQ") {
-                    Text("Switch between headphones, speakers, the car or AirPlay, and Audiomaxxer changes to the EQ and settings you last used on that output, automatically.")
-                }
-                topic(3, "New outputs are bypassed by default") {
-                    Text("When a new output connects for the first time, Audiomaxxer applies nothing to it: it is **bypassed by default**. Set it up once and it's remembered.")
-                }
-                topic(4, "Lower the gain to avoid distortion") {
-                    Text("An EQ boost can push the sound past the loudest level your iPhone can play. The peaks get cut off (clipping), which sounds harsh and distorted.")
-                    HStack(spacing: 10) {
-                        ClipSketch(amplitude: 1.6, setting: "+6 dB boost", result: "Clips")
-                        ClipSketch(amplitude: 0.8, setting: "+6 dB, Gain −6 dB", result: "Clean")
-                    }
-                    Text("So lower the **Gain** above the graph by about as much as your biggest boost, the highest point of the curve: for a +6 dB bass boost, about −6 dB.")
-                    Label("Volume is the only thing you trade: lower gain plays quieter, so turn your volume up to make up for it.",
-                          systemImage: "speaker.wave.2")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Theme.accent)
-                }
-            }
-            .padding(16)
-        }
-        .background(Theme.background.ignoresSafeArea())
-        .navigationTitle("How to use")
-        .presentationBackground(Theme.background)
-    }
-
-    private func topic(_ n: Int, _ title: String, @ViewBuilder _ content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                Text("\(n)").font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent)
-                    .frame(width: 26, height: 26)
-                    .background(Circle().fill(Theme.accent.opacity(0.15)))
-                Text(title).font(.headline)
-            }
-            VStack(alignment: .leading, spacing: 12, content: content)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-        }
-        .card(padding: 16)
-    }
-}
-
-/// A sine wave against the loudest level the iPhone can play (dashed lines). Past it the peaks are
-/// cut off: drawn flat in orange, with the lost part faint beyond them.
-private struct ClipSketch: View {
-    /// Peak level; 1 is the loudest the iPhone can play.
-    let amplitude: Double
-    let setting: String
-    let result: String
-
-    private var clips: Bool { amplitude > 1 }
-
-    var body: some View {
-        VStack(spacing: 4) {
-            Canvas { ctx, size in
-                let mid = size.height / 2
-                let limit = size.height * 0.3   // room for the cut-off peaks
-                func y(_ v: Double) -> CGFloat { mid - CGFloat(v) * limit }
-                var lost = Path(), wave = Path(), cut = Path()
-                var cutting = false
-                let n = max(Int(size.width), 2)
-                for i in 0...n {
-                    let x = size.width * CGFloat(i) / CGFloat(n)
-                    let v = sin(Double(i) / Double(n) * 4 * .pi) * amplitude   // two cycles
-                    let p = CGPoint(x: x, y: y(min(max(v, -1), 1)))
-                    if i == 0 {
-                        lost.move(to: CGPoint(x: x, y: y(v))); wave.move(to: p)
-                    } else {
-                        lost.addLine(to: CGPoint(x: x, y: y(v))); wave.addLine(to: p)
-                    }
-                    if abs(v) > 1 {
-                        if cutting { cut.addLine(to: p) } else { cut.move(to: p) }
-                        cutting = true
-                    } else {
-                        cutting = false
-                    }
-                }
-                var lines = Path()
-                for v in [1.0, -1.0] {
-                    lines.move(to: CGPoint(x: 0, y: y(v)))
-                    lines.addLine(to: CGPoint(x: size.width, y: y(v)))
-                }
-                ctx.stroke(lines, with: .color(.white.opacity(0.3)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-                if clips {
-                    ctx.stroke(lost, with: .color(.orange.opacity(0.35)), style: StrokeStyle(lineWidth: 1.5, dash: [2, 3]))
-                }
-                ctx.stroke(wave, with: .color(clips ? .white.opacity(0.7) : Theme.accent), lineWidth: 2)
-                ctx.stroke(cut, with: .color(.orange), style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
-            }
-            .frame(height: 64)
-            Text(setting).font(.caption).foregroundStyle(.secondary)
-            Text(result).font(.caption.weight(.semibold)).foregroundStyle(clips ? Color.orange : Theme.accent)
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.04)))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(setting): \(result)")
     }
 }

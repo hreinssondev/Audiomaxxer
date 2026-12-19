@@ -10,9 +10,11 @@ struct ContentView: View {
     @State private var selectedLayerID: UUID?
     @State private var selectedBand = 0
     @State private var sheet: Sheet?
+    /// A built-in setup waiting for "Load" in its confirmation.
+    @State private var loading: Premade?
 
     enum Sheet: Identifiable {
-        case outputs, outputGuide, howToUse
+        case outputs, outputGuide
         /// Pick a headphone for the AutoEq tab.
         case autoEq
         case importText(layer: UUID)
@@ -21,7 +23,6 @@ struct ContentView: View {
             switch self {
             case .outputs: "outputs"
             case .outputGuide: "outputGuide"
-            case .howToUse: "howToUse"
             case .autoEq: "autoEq"
             case .importText(let id): "import\(id)"
             }
@@ -56,7 +57,6 @@ struct ContentView: View {
             let args = ProcessInfo.processInfo.arguments
             if args.contains("-openOutputGuide") { sheet = .outputGuide }
             if args.contains("-openOutputs") { sheet = .outputs }
-            if args.contains("-openHowToUse") { sheet = .howToUse }
             if args.contains("-showGraphic") { selectedLayerID = model.active.layers.first { $0.kind.isGraphic }?.id }
             if args.contains("-showAutoEq") { selectedLayerID = model.active.layers.first { $0.kind == .autoEq }?.id }
         }
@@ -71,6 +71,29 @@ struct ContentView: View {
             sheetContent(s)
                 .environmentObject(model)
                 .environmentObject(io)
+        }
+        .alert("Load \(loading?.name ?? "")?",
+               isPresented: Binding(get: { loading != nil }, set: { if !$0 { loading = nil } })) {
+            Button("Load") {
+                if let p = loading {
+                    model.load(p)
+                    selectedLayerID = nil
+                    selectedBand = 0
+                }
+                loading = nil
+            }
+            Button("Cancel", role: .cancel) { loading = nil }
+        } message: {
+            Text("Replaces the EQs, gain and crossfeed in use. They're saved in a setup only when you save them.")
+        }
+        // An output chosen for the first time. Waits while a sheet or the load alert is up.
+        .alert("Save the current settings for \(model.askingOutput?.name ?? "")?",
+               isPresented: Binding(get: { model.askingOutput != nil && sheet == nil && loading == nil },
+                                    set: { _ in })) {
+            Button("Save") { model.answerAskingOutput(save: true) }
+            Button("Not now", role: .cancel) { model.answerAskingOutput(save: false) }
+        } message: {
+            Text("Audiomaxxer then switches to them whenever \(model.askingOutput?.name ?? "it") is chosen. You can keep several setups per output in ⋯ → Setups.")
         }
     }
 
@@ -112,9 +135,8 @@ struct ContentView: View {
     /// Shown on the graph while the EQ is off; tapping it (or a margin around it) turns it on.
     private var eqOffButton: some View {
         Button { model.bypass = false } label: {
-            Label("OFF", systemImage: "power")
+            Label("EQ off", systemImage: "power")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
                 .padding(.horizontal, 12).padding(.vertical, 6)
                 .background(Capsule().fill(.black.opacity(0.7)))
                 .padding(20)  // tap margin
@@ -138,7 +160,7 @@ struct ContentView: View {
             StatusLine { sheet = .outputGuide }
                 .layoutPriority(1)
             Spacer(minLength: 4)
-            // Save: the Your setups page (⋯ → Saved Setups), which saves over the checked setup or as a new one.
+            // Save: the Your setups page (⋯ → Setups), which saves over the checked setup or as a new one.
             // Usable while the EQ is off too.
             Button { sheet = .outputs } label: {
                 Image(systemName: Theme.icon(.graphic10))
@@ -165,9 +187,11 @@ struct ContentView: View {
             Menu {
                 // A plain button, not a submenu: the menu opens on its own items.
                 Button { sheet = .outputs } label: {
-                    Label { Text("Saved Setups"); Text(outputsSubtitle) } icon: { Image(systemName: "hifispeaker") }
+                    Label { Text("Setups"); Text(outputsSubtitle) } icon: { Image(systemName: "hifispeaker") }
                 }
-                Button("How to use", systemImage: "questionmark.circle") { sheet = .howToUse }
+                ForEach(Premade.all) { p in
+                    Button(p.name, systemImage: "wand.and.stars") { loading = p }
+                }
                 Divider()
                 // Equalizer APO / ParametricEQ.txt text, into the parametric EQ.
                 Button("Import", systemImage: "square.and.arrow.down") {
@@ -186,7 +210,7 @@ struct ContentView: View {
 
     /// "EQ 1 · AirPods Pro", or "Not saved for AirPods Pro".
     private var outputsSubtitle: String {
-        if let o = model.currentOutput { return "\(o.displayName(o.active)) · \(o.name)" }
+        if let o = model.currentOutput { return "\(o.active.name) · \(o.name)" }
         return model.outputUID.isEmpty ? "" : "Not saved for \(model.outputName)"
     }
 
@@ -222,8 +246,6 @@ struct ContentView: View {
             NavigationStack { OutputsView().doneButton() }
         case .outputGuide:
             OutputGuideView()
-        case .howToUse:
-            NavigationStack { HowToUseView().doneButton() }
         case .autoEq:
             NavigationStack {
                 AutoEqSearchView { model.setAutoEq($0) }
@@ -347,49 +369,44 @@ struct LayerMenuList: View {
     private static let tipText = "Enable one or more filters at a time! They get combined as one curve at the output."
 
     var body: some View {
-        // Scrolls when the popover gets less height than the list needs.
-        ScrollView {
-            VStack(spacing: 4) {
-                // On top, where it's seen without scrolling.
-                if tip { tipView.transition(.scale(scale: 0.9, anchor: .top).combined(with: .opacity)) }
-                ForEach(model.active.layers) { l in
-                    let sel = l.id == selected
-                    HStack(spacing: 10) {
-                        Button { choose(l.id) } label: {
-                            HStack(spacing: 10) {
-                                Image(systemName: Theme.icon(l.kind)).font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(sel ? Theme.accent : .secondary)
-                                    .frame(width: 22)
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(l.name).font(.body.weight(sel ? .semibold : .regular))
-                                        .foregroundStyle(Color.primary.opacity(l.enabled ? 1 : 0.5))
-                                    Text(detail(l)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                                }
-                                Spacer(minLength: 8)
+        VStack(spacing: 4) {
+            ForEach(model.active.layers) { l in
+                let sel = l.id == selected
+                HStack(spacing: 10) {
+                    Button { choose(l.id) } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: Theme.icon(l.kind)).font(.subheadline.weight(.semibold))
+                                .foregroundStyle(sel ? Theme.accent : .secondary)
+                                .frame(width: 22)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(l.name).font(.body.weight(sel ? .semibold : .regular))
+                                    .foregroundStyle(Color.primary.opacity(l.enabled ? 1 : 0.5))
+                                Text(detail(l)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                             }
-                            .frame(minHeight: 48)
-                            .contentShape(Rectangle())
+                            Spacer(minLength: 8)
                         }
-                        .buttonStyle(.plain)
-                        MiniSwitch(isOn: enabledBinding(l.id), label: "\(l.name) on", height: 48)
+                        .frame(minHeight: 48)
+                        .contentShape(Rectangle())
                     }
-                    .padding(.horizontal, 12)
-                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(sel ? Theme.accent.opacity(0.12) : .clear))
-                    .contextMenu {
-                        if l.kind == .autoEq {
-                            if l.autoEq != nil {
-                                Button("Remove headphone", systemImage: "xmark.circle") { model.clearAutoEq() }
-                            }
-                        } else {
-                            Button("Reset", systemImage: "arrow.counterclockwise") { resetting = l }
+                    .buttonStyle(.plain)
+                    MiniSwitch(isOn: enabledBinding(l.id), label: "\(l.name) on", height: 48)
+                }
+                .padding(.horizontal, 12)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(sel ? Theme.accent.opacity(0.12) : .clear))
+                .contextMenu {
+                    if l.kind == .autoEq {
+                        if l.autoEq != nil {
+                            Button("Remove headphone", systemImage: "xmark.circle") { model.clearAutoEq() }
                         }
+                    } else {
+                        Button("Reset", systemImage: "arrow.counterclockwise") { resetting = l }
                     }
                 }
             }
-            .padding(8)
+            if tip { tipView.transition(.scale(scale: 0.9, anchor: .top).combined(with: .opacity)) }
         }
-        .scrollBounceBehavior(.basedOnSize)
+        .padding(8)
         .frame(width: 290)
         .alert("Reset \(resetting?.name ?? "")?",
                isPresented: Binding(get: { resetting != nil }, set: { if !$0 { resetting = nil } })) {
@@ -433,7 +450,7 @@ struct LayerMenuList: View {
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.accent.opacity(0.14)))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.accent.opacity(0.5), lineWidth: 1))
-        .padding(.bottom, 4)
+        .padding(.top, 4)
         .contentShape(Rectangle())
         .onTapGesture { withAnimation(.snappy(duration: 0.2)) { tip = false } }
         .accessibilityAddTraits(.isButton)
@@ -643,7 +660,7 @@ struct StatusLine: View {
     }
 
     private var text: String {
-        if Self.demo { return "Processing · Speaker" }
+        if Self.demo { return "Processing · iPhone Speaker" }
         if !io.running { return io.status }
         if io.releasing && io.extensionConnected { return "Switching to \(io.routeName)…" }
         if let m = io.airPlayMessage { return m }

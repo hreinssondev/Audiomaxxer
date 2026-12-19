@@ -4,8 +4,8 @@ import SwiftUI
 /// "Save setup for <output>" | "Setups", two capsules side by side at the top of the EQ screen,
 /// for the current output's configs, the app's only saving (Save setup about 1.5× its
 /// old half width, Setups just wide enough). Save setup keeps the settings in use as a new config
-/// (named in a popover) and checks it; Setups lists the output's configs and loads one as saved.
-/// Without an outline and not touchable while Audiomaxxer isn't the output.
+/// (named in a popover) and checks it; Setups lists the output's configs, loads one as saved, and
+/// marks the Auto-load one. Without an outline and not touchable while Audiomaxxer isn't the output.
 struct ConfigButtons: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var io: AudioIO
@@ -125,10 +125,8 @@ struct SaveConfigView: View {
     }
 }
 
-/// The current output's setups: Default, the Auto-save, the saved ones. Tap one to load it as
-/// saved; long-press a saved one to rename or delete it, the Auto-save to delete it. Below, the
-/// other outputs' Last used and saved setups: tap one to use it on the current output
-/// (`useOnCurrentOutput`).
+/// The current output's configs. Tap one to load it as saved (the checked one too, which drops
+/// unsaved changes); long-press to rename or delete.
 struct ConfigList: View {
     @EnvironmentObject private var model: AppModel
     var done: () -> Void
@@ -136,15 +134,6 @@ struct ConfigList: View {
     @State private var renameText = ""
 
     private static let rowHeight: CGFloat = 52
-    private static let headerHeight: CGFloat = 26
-
-    /// Other outputs with a Last used or saved setups, and those (not Default).
-    private var others: [(output: OutputConfigs, setups: [Profile])] {
-        model.outputs.filter { $0.uid != model.outputUID }.compactMap { o in
-            let saved = o.configs.filter { !o.isDefault($0.id) }
-            return saved.isEmpty ? nil : (o, saved)
-        }
-    }
 
     var body: some View {
         let output = model.currentOutput
@@ -153,29 +142,22 @@ struct ConfigList: View {
                 .font(.caption2.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
                 .padding(.horizontal, 12).padding(.top, 6)
             if let output {
-                let others = others
-                let rows = output.configs.count + others.reduce(0) { $0 + $1.setups.count }
                 ScrollView {
                     VStack(spacing: 4) {
-                        ForEach(output.configs) { row($0, of: output) }
-                        ForEach(others, id: \.output.uid) { other in
-                            Text("FROM \(other.output.name.uppercased())")
-                                .font(.caption2.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
-                                .frame(maxWidth: .infinity, minHeight: Self.headerHeight - 4, alignment: .bottomLeading)
-                                .padding(.horizontal, 12)
-                            ForEach(other.setups) { otherRow($0, of: other.output) }
+                        ForEach(output.configs) {
+                            row($0, isChecked: $0.id == output.activeID, isAutoLoad: $0.id == output.autoLoad.id)
                         }
                     }
                 }
-                .frame(height: min(CGFloat(rows) * (Self.rowHeight + 4) + CGFloat(others.count) * Self.headerHeight, 340))
+                .frame(height: min(CGFloat(output.configs.count) * (Self.rowHeight + 4), 340))
                 .scrollBounceBehavior(.basedOnSize)
-                Text("The checked one loads whenever \(model.outputName) is chosen. Changes go into Last used; setups stay as saved. Long-press to rename or delete." + (others.isEmpty ? "" : " Tap another output's setup or Last used to use it here; that output keeps its own."))
+                Text("Auto-load: loaded whenever \(model.outputName) is processed. Long-press to change it, rename or delete.")
                     .fixedSize(horizontal: false, vertical: true)
                     .font(.caption2).foregroundStyle(.tertiary)
                     .padding(.horizontal, 12).padding(.bottom, 4)
             } else {
                 Text(model.outputUID.isEmpty ? "No output yet."
-                     : "Nothing saved for \(model.outputName) yet.")
+                     : "Nothing saved for \(model.outputName) yet. Tap Save setup to keep the settings in use.")
                     .font(.subheadline).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 12).padding(.bottom, 8)
@@ -193,19 +175,23 @@ struct ConfigList: View {
         }
     }
 
-    private func row(_ p: Profile, of output: OutputConfigs) -> some View {
-        let isChecked = p.id == output.activeID
-        let isDefault = output.isDefault(p.id), isAutoSave = output.isAutoSave(p.id)
+    private func row(_ p: Profile, isChecked: Bool, isAutoLoad: Bool) -> some View {
+        let edited = isChecked && model.hasUnsavedChanges
         return Button {
             model.selectConfig(p.id, of: model.outputUID)
             done()
         } label: {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(output.displayName(p)).font(.body.weight(isChecked ? .semibold : .regular)).lineLimit(1)
-                    Text(p.summary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(p.name).font(.body.weight(isChecked ? .semibold : .regular)).lineLimit(1)
+                    // Under the name, which keeps the room it needs.
+                    HStack(spacing: 6) {
+                        if isAutoLoad { AutoLoadTag() }
+                        Text(p.summary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
                 }
                 Spacer(minLength: 8)
+                if edited { Text("Edited").font(.caption).foregroundStyle(Theme.accent) }
                 if isChecked {
                     Image(systemName: "checkmark").font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent)
                 }
@@ -217,37 +203,34 @@ struct ConfigList: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityValue(isChecked ? "Current" : "")
-        .accessibilityHint("Loads it")
+        .accessibilityValue([isChecked ? (edited ? "Current, edited" : "Current") : nil,
+                             isAutoLoad ? "Auto-load" : nil].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityHint(edited ? "Loads it as saved, dropping the changes" : "Loads it")
         .contextMenu {
-            if !isDefault && !isAutoSave {
-                Button("Rename", systemImage: "pencil") { renameText = p.name; renaming = p }
+            Button {
+                model.setAutoLoad(p.id, of: model.outputUID)
+            } label: {
+                Label { Text("Auto-load"); Text("Loads whenever \(model.outputName) is processed") } icon: {
+                    Image(systemName: isAutoLoad ? "checkmark" : "bolt")
+                }
             }
-            if !isDefault {
-                Button("Delete", systemImage: "trash", role: .destructive) { model.deleteConfig(p.id, of: model.outputUID) }
-            }
+            .disabled(isAutoLoad)
+            Button("Rename", systemImage: "pencil") { renameText = p.name; renaming = p }
+            Button("Delete", systemImage: "trash", role: .destructive) { model.deleteConfig(p.id, of: model.outputUID) }
         }
     }
 }
 
-extension ConfigList {
-    /// Another output's saved setup: tap to use it on the current output.
-    private func otherRow(_ p: Profile, of output: OutputConfigs) -> some View {
-        Button {
-            model.useOnCurrentOutput(p.id, from: output.uid)
-            done()
-        } label: {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(output.displayName(p)).font(.body).lineLimit(1)
-                Text(p.summary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 12)
-            .frame(height: Self.rowHeight)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint("Uses it on \(model.outputName)")
+/// Marks the config an output loads whenever it is processed (OutputConfigs.autoLoad).
+struct AutoLoadTag: View {
+    var body: some View {
+        Text("Auto-load")
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(Theme.accent)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(Capsule().fill(Theme.accent.opacity(0.15)))
+            .fixedSize()
     }
 }
 

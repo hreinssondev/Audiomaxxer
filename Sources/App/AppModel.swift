@@ -455,6 +455,38 @@ final class AppModel: ObservableObject {
         checkSetupLikeAutoSave(o)
     }
 
+    /// Uses setup `id` of another output (`uid`) on the current output: a copy joins the current
+    /// output's setups, checked and loaded. If the current output has a setup (not its Auto-save)
+    /// that sounds the same, that one is checked instead. The copy keeps its name unless the current
+    /// output has one by that name, then "<name> (<other output>)" (numbered if that is taken too);
+    /// another output's Auto-save or Default gets the next number.
+    func useOnCurrentOutput(_ id: UUID, from uid: String) {
+        guard uid != outputUID, let o = outputIndex,
+              let from = outputs.first(where: { $0.uid == uid }),
+              let source = from.configs.first(where: { $0.id == id }) else { return }
+        if let same = outputs[o].configs.first(where: { !outputs[o].isAutoSave($0.id) && $0.sameSettings(as: source) }) {
+            selectConfig(same.id, of: outputUID)
+            return
+        }
+        let taken = outputs[o].configs.map(\.name)
+        var p = source
+        p.id = UUID()
+        p.pinnedOutputs = []
+        for i in p.layers.indices { p.layers[i].id = UUID() }
+        if from.isAutoSave(id) || from.isDefault(id) {
+            p.name = Self.nextConfigName(taken: taken)
+        } else if taken.contains(source.name) {
+            let base = "\(source.name) (\(from.name))"
+            p.name = base
+            var n = 2
+            while taken.contains(p.name) { p.name = "\(base) \(n)"; n += 1 }
+        }
+        outputs[o].configs.append(p)
+        outputs[o].activeID = p.id
+        current = p
+        log.notice("\(from.name, privacy: .public)'s \(source.name, privacy: .public) -> \(p.name, privacy: .public) for \(self.outputName, privacy: .public)")
+    }
+
     /// Adds a copy of `source` to `uid`'s setups and checks it.
     func duplicateConfig(_ source: Profile, of uid: String) {
         guard let o = outputs.firstIndex(where: { $0.uid == uid }) else { return }

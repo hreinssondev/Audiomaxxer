@@ -126,7 +126,8 @@ struct SaveConfigView: View {
 }
 
 /// The current output's setups: Default, the Auto-save, the saved ones. Tap one to load it as
-/// saved; long-press a saved one to rename or delete it, the Auto-save to delete it.
+/// saved; long-press a saved one to rename or delete it, the Auto-save to delete it. Below, the
+/// other outputs' saved setups: tap one to use it on the current output (`useOnCurrentOutput`).
 struct ConfigList: View {
     @EnvironmentObject private var model: AppModel
     var done: () -> Void
@@ -134,6 +135,15 @@ struct ConfigList: View {
     @State private var renameText = ""
 
     private static let rowHeight: CGFloat = 52
+    private static let headerHeight: CGFloat = 26
+
+    /// Other outputs with saved setups (not Default or their Auto-save), and those setups.
+    private var others: [(output: OutputConfigs, setups: [Profile])] {
+        model.outputs.filter { $0.uid != model.outputUID }.compactMap { o in
+            let saved = o.configs.filter { !o.isDefault($0.id) && !o.isAutoSave($0.id) }
+            return saved.isEmpty ? nil : (o, saved)
+        }
+    }
 
     var body: some View {
         let output = model.currentOutput
@@ -142,14 +152,23 @@ struct ConfigList: View {
                 .font(.caption2.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
                 .padding(.horizontal, 12).padding(.top, 6)
             if let output {
+                let others = others
+                let rows = output.configs.count + others.reduce(0) { $0 + $1.setups.count }
                 ScrollView {
                     VStack(spacing: 4) {
                         ForEach(output.configs) { row($0, of: output) }
+                        ForEach(others, id: \.output.uid) { other in
+                            Text("FROM \(other.output.name.uppercased())")
+                                .font(.caption2.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
+                                .frame(maxWidth: .infinity, minHeight: Self.headerHeight - 4, alignment: .bottomLeading)
+                                .padding(.horizontal, 12)
+                            ForEach(other.setups) { otherRow($0, of: other.output) }
+                        }
                     }
                 }
-                .frame(height: min(CGFloat(output.configs.count) * (Self.rowHeight + 4), 340))
+                .frame(height: min(CGFloat(rows) * (Self.rowHeight + 4) + CGFloat(others.count) * Self.headerHeight, 340))
                 .scrollBounceBehavior(.basedOnSize)
-                Text("The checked one loads whenever \(model.outputName) is chosen. Changes go into Last used; setups stay as saved. Long-press to rename or delete.")
+                Text("The checked one loads whenever \(model.outputName) is chosen. Changes go into Last used; setups stay as saved. Long-press to rename or delete." + (others.isEmpty ? "" : " Tap another output's setup to use it here."))
                     .fixedSize(horizontal: false, vertical: true)
                     .font(.caption2).foregroundStyle(.tertiary)
                     .padding(.horizontal, 12).padding(.bottom, 4)
@@ -207,6 +226,27 @@ struct ConfigList: View {
                 Button("Delete", systemImage: "trash", role: .destructive) { model.deleteConfig(p.id, of: model.outputUID) }
             }
         }
+    }
+}
+
+extension ConfigList {
+    /// Another output's saved setup: tap to use it on the current output.
+    private func otherRow(_ p: Profile, of output: OutputConfigs) -> some View {
+        Button {
+            model.useOnCurrentOutput(p.id, from: output.uid)
+            done()
+        } label: {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(p.name).font(.body).lineLimit(1)
+                Text(p.summary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12)
+            .frame(height: Self.rowHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Uses it on \(model.outputName)")
     }
 }
 

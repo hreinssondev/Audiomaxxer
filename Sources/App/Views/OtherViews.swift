@@ -3,8 +3,8 @@ import SwiftUI
 
 /// The save button and ⋯ → Setups: saving the settings in use (the Auto-save over the setup it
 /// started from, or as a new one), then the output in use and every output with saved setups.
-/// Tap a setup to check it (the output in use loads it now, as saved; another output the next
-/// time it is chosen); swipe to rename, duplicate or delete.
+/// Tap a setup of the output in use to load it as saved; tap another output's setup to use it on
+/// the output in use (`useOnCurrentOutput`); swipe to rename, duplicate or delete.
 struct OutputsView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
@@ -12,7 +12,7 @@ struct OutputsView: View {
     /// The name for "Save as new setup", while its prompt is up.
     @State private var newName: String?
 
-    private static let help = "Every output starts on Default: flat, everything off. Changing anything leaves your setups as they are: the change goes into the output's “Last used”, which keeps every change from then on. Tap a setup to go back to it as saved; changing it then replaces Last used. When Last used sounds the same as a saved setup again, that setup is checked instead. Whenever an output is chosen, the last setup used on it loads. Swipe a setup to rename, duplicate or delete it."
+    private static let help = "Every output starts on Default: flat, everything off. Changing anything leaves your setups as they are: the change goes into the output's “Last used”, which keeps every change from then on. Tap a setup to go back to it as saved; changing it then replaces Last used. Tap another output's setup to use it on the output in use: it is copied there. When Last used sounds the same as a saved setup again, that setup is checked instead. Whenever an output is chosen, the last setup used on it loads. Swipe a setup to rename, duplicate or delete it."
 
     var body: some View {
         // The output in use first, then the others in the order they were saved.
@@ -114,7 +114,11 @@ private struct ConfigRows: View {
         Section {
             ForEach(output.configs) { p in
                 Button {
-                    model.selectConfig(p.id, of: output.uid)
+                    if inUse || model.outputUID.isEmpty {
+                        model.selectConfig(p.id, of: output.uid)
+                    } else {
+                        model.useOnCurrentOutput(p.id, from: output.uid)
+                    }
                 } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {

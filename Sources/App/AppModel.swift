@@ -113,6 +113,39 @@ final class AppModel: ObservableObject {
         var slots: [String: OutputSlot]?
     }
 
+    /// 0.3.0's outputs.json also marks each output's "Default" setup (flat, everything off) with
+    /// `defaultID`. This build doesn't write it, so it is only found on the first launch after
+    /// updating from 0.3.0.
+    private struct Saved030: Decodable {
+        struct Output: Decodable {
+            var uid: String
+            var defaultID: UUID?
+        }
+        var outputs: [Output]
+    }
+
+    /// The first launch after updating from 0.3.0: each output's Default goes, unless it is the
+    /// checked one (then it is what the output plays) or the output's only setup. Its "Last used"
+    /// (0.3.0's auto-save) stays, as a setup by that name. Returns the outputs and how many
+    /// Defaults went.
+    private static func tidy030(_ outs: [OutputConfigs], data: Data) -> ([OutputConfigs], Int) {
+        guard let old = try? JSONDecoder().decode(Saved030.self, from: data) else { return (outs, 0) }
+        var defaults: [String: UUID] = [:]
+        for o in old.outputs { if let id = o.defaultID { defaults[o.uid] = id } }
+        guard !defaults.isEmpty else { return (outs, 0) }
+        var dropped = 0
+        let tidied = outs.map { o in
+            guard let id = defaults[o.uid], id != o.activeID, o.configs.count > 1,
+                  o.configs.contains(where: { $0.id == id }) else { return o }
+            var o = o
+            o.configs.removeAll { $0.id == id }
+            if o.autoLoadID == id { o.autoLoadID = nil }
+            dropped += 1
+            return o
+        }
+        return (tidied, dropped)
+    }
+
     private static var dir: URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -134,7 +167,7 @@ final class AppModel: ObservableObject {
 
         if let data = try? Data(contentsOf: Self.outputsURL),
            let o = try? JSONDecoder().decode(SavedOutputs.self, from: data) {
-            let outs = o.outputs.filter { !$0.configs.isEmpty }
+            let (outs, dropped) = Self.tidy030(o.outputs.filter { !$0.configs.isEmpty }, data: data)
             outputs = outs
             current = o.current ?? outs.first { $0.uid == o.outputUID }?.active ?? o.unsaved
             outputUID = o.outputUID
@@ -143,6 +176,7 @@ final class AppModel: ObservableObject {
             legacyGroups = o.legacyGroups
             outputSlots = o.slots ?? [:]
             startedFresh = false
+            if dropped > 0 { log.notice("update from 0.3.0: removed \(dropped) unused Default setup(s)") }
         } else {
             // From groups: each group's outputs get it as their config, the group in use stays in
             // use, and the other groups join the first output saved.

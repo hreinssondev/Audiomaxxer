@@ -130,7 +130,8 @@ private struct ConfigRows: View {
                         if p.id == output.activeID { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
                     }
                 }
-                .swipeActions {
+                // A full swipe only opens the buttons: deleting takes a tap on Delete.
+                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                     Button("Delete", role: .destructive) { model.deleteConfig(p.id, of: output.uid) }
                     Button("Rename") { renaming = ConfigRef(uid: output.uid, id: p.id, name: p.name) }.tint(.blue)
                     Button("Duplicate") { model.addConfig(to: output.uid, copying: p) }.tint(.gray)

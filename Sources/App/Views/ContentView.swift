@@ -511,7 +511,7 @@ struct GraphicSizePicker: View {
                     Text(k == .graphic10 ? "10" : "32")
                         .font(.caption.weight(.semibold).monospacedDigit())
                         .foregroundStyle(on ? Color.black : .secondary)
-                        .frame(width: 32, height: 22)
+                        .frame(width: 32, height: 20)
                         .background(Capsule().fill(on ? Theme.accent : .clear))
                 }
                 .buttonStyle(.plain)

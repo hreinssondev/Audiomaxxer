@@ -390,47 +390,43 @@ struct LayerMenuList: View {
     @State private var resetting: EQLayer?
 
     var body: some View {
-        // Scrolls when the popover gets less room than the rows need; no bounce when they fit.
-        ScrollView {
-            VStack(spacing: 4) {
-                ForEach(model.active.layers) { l in
-                    let sel = l.id == selected
-                    HStack(spacing: 10) {
-                        Button { choose(l.id) } label: {
-                            HStack(spacing: 10) {
-                                Image(systemName: Theme.icon(l.kind)).font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(sel ? Theme.accent : .secondary)
-                                    .frame(width: 22)
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(l.name).font(.body.weight(sel ? .semibold : .regular))
-                                        .foregroundStyle(Color.primary.opacity(l.enabled ? 1 : 0.5))
-                                    Text(detail(l)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                                }
-                                Spacer(minLength: 8)
+        VStack(spacing: 4) {
+            ForEach(model.active.layers) { l in
+                let sel = l.id == selected
+                HStack(spacing: 10) {
+                    Button { choose(l.id) } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: Theme.icon(l.kind)).font(.subheadline.weight(.semibold))
+                                .foregroundStyle(sel ? Theme.accent : .secondary)
+                                .frame(width: 22)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(l.name).font(.body.weight(sel ? .semibold : .regular))
+                                    .foregroundStyle(Color.primary.opacity(l.enabled ? 1 : 0.5))
+                                Text(detail(l)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                             }
-                            .frame(minHeight: 48)
-                            .contentShape(Rectangle())
+                            Spacer(minLength: 8)
                         }
-                        .buttonStyle(.plain)
-                        MiniSwitch(isOn: enabledBinding(l.id), label: "\(l.name) on", height: 48)
+                        .frame(minHeight: 48)
+                        .contentShape(Rectangle())
                     }
-                    .padding(.horizontal, 12)
-                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(sel ? Theme.accent.opacity(0.12) : .clear))
-                    .contextMenu {
-                        if l.kind == .autoEq {
-                            if l.autoEq != nil {
-                                Button("Remove headphone", systemImage: "xmark.circle") { model.clearAutoEq() }
-                            }
-                        } else {
-                            Button("Reset", systemImage: "arrow.counterclockwise") { resetting = l }
+                    .buttonStyle(.plain)
+                    MiniSwitch(isOn: enabledBinding(l.id), label: "\(l.name) on", height: 48)
+                }
+                .padding(.horizontal, 12)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(sel ? Theme.accent.opacity(0.12) : .clear))
+                .contextMenu {
+                    if l.kind == .autoEq {
+                        if l.autoEq != nil {
+                            Button("Remove headphone", systemImage: "xmark.circle") { model.clearAutoEq() }
                         }
+                    } else {
+                        Button("Reset", systemImage: "arrow.counterclockwise") { resetting = l }
                     }
                 }
             }
-            .padding(8)
         }
-        .scrollBounceBehavior(.basedOnSize)
+        .padding(8)
         .frame(width: 290)
         .alert("Reset \(resetting?.name ?? "")?",
                isPresented: Binding(get: { resetting != nil }, set: { if !$0 { resetting = nil } })) {

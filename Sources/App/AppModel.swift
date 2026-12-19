@@ -158,7 +158,7 @@ final class AppModel: ObservableObject {
                 }
             }
             outputs = outs
-            current = inUse.map { var p = $0; p.pinnedOutputs = []; return p } ?? Self.newOutputSetup()
+            current = inUse.map { var p = $0; p.pinnedOutputs = []; return p } ?? Profile(name: "EQ 1")
             outputUID = ""
             outputName = ""
             declined = []
@@ -260,21 +260,6 @@ final class AppModel: ObservableObject {
         return numbered || name == "Default" ? nextConfigName(taken: taken) : name
     }
 
-    /// A new output's setup "1": flat, with only the parametric EQ on (the graphic EQ, AutoEq and
-    /// crossfeed off) and the gain settings as they start (0 dB, distortion guard on).
-    private static func newOutputSetup() -> Profile {
-        var p = Profile(name: nextConfigName(taken: []))
-        for i in p.layers.indices { p.layers[i].enabled = p.layers[i].kind == .parametric }
-        return p
-    }
-
-    /// Gives the current output, which has no setups, its setup "1" (`newOutputSetup`) and loads it.
-    private func startCurrentOutput() {
-        guard !outputUID.isEmpty, outputIndex == nil else { return }
-        current = Self.newOutputSetup()
-        saveForCurrentOutput()
-    }
-
     /// Saves the settings in use as the current output's first config. From then on choosing the
     /// output loads them.
     func saveForCurrentOutput(named name: String? = nil) {
@@ -369,43 +354,6 @@ final class AppModel: ObservableObject {
         outputs[o].activeID = id
         loadCheckedConfig()
         log.notice("auto-loaded \(self.current.name, privacy: .public) for \(self.outputName, privacy: .public)")
-    }
-
-    /// Uses setup `id` of another output (`uid`) on the current output: a copy joins the current
-    /// output's setups, checked and loaded (unsaved changes there go, as when picking one of its
-    /// own). If the current output has a setup that sounds the same, that one is checked and
-    /// loaded instead. The copy keeps its name unless the current output has one by that name,
-    /// then "<name> (<other output>)", numbered if that is taken too. The other output keeps its own.
-    func useOnCurrentOutput(_ id: UUID, from uid: String) {
-        guard uid != outputUID, !outputUID.isEmpty,
-              let from = outputs.first(where: { $0.uid == uid }),
-              let source = from.configs.first(where: { $0.id == id }) else { return }
-        var p = source
-        p.id = UUID()
-        p.pinnedOutputs = []
-        for i in p.layers.indices { p.layers[i].id = UUID() }
-        guard let o = outputIndex else {
-            // No setups here yet: it becomes the first.
-            current = p
-            saveForCurrentOutput(named: source.name)
-            return
-        }
-        if let same = outputs[o].configs.first(where: { Self.sameSettings($0, source) }) {
-            selectConfig(same.id, of: outputUID)
-            return
-        }
-        let taken = outputs[o].configs.map(\.name)
-        if taken.contains(source.name) {
-            let base = "\(source.name) (\(from.name))"
-            p.name = base
-            var n = 2
-            while taken.contains(p.name) { p.name = "\(base) \(n)"; n += 1 }
-        }
-        outputs[o].configs.append(p)
-        outputs[o].activeID = p.id
-        outputs[o].autoLoadID = nil   // the last one picked auto-loads
-        loadCheckedConfig()
-        log.notice("\(from.name, privacy: .public)'s \(source.name, privacy: .public) -> \(p.name, privacy: .public) for \(self.outputName, privacy: .public)")
     }
 
     /// Adds a config to `uid` (flat, or a copy of `source`) and checks it.
@@ -512,7 +460,7 @@ final class AppModel: ObservableObject {
         if startedFresh {
             // A new install: nothing to ask about, the first output gets the (flat) settings.
             startedFresh = false
-            if outputs.isEmpty { startCurrentOutput() }
+            if outputs.isEmpty { saveForCurrentOutput() }
         }
     }
 
@@ -559,12 +507,12 @@ final class AppModel: ObservableObject {
             processing = io.extensionConnected
             if processing, outputUID == io.routeUID { applyAutoLoad() }
         }
-        // An output with no setups (chosen for the first time) gets a flat setup "1", without
-        // asking, once it has stayed a second (routes flicker while they change).
+        // An output with no setups (chosen for the first time) gets the settings in use as its
+        // setup "1", without asking, once it has stayed a second (routes flicker while they change).
         if outputIndex == nil, !outputUID.isEmpty, outputUID == io.routeUID, askedUID != outputUID,
            now - routeChangedAt >= 1 {
             askedUID = outputUID
-            startCurrentOutput()
+            saveForCurrentOutput()
         }
 
         guard let d = io.dsp else { return }

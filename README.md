@@ -38,9 +38,7 @@ or an **AirPlay receiver**.
 - **How to use** (in the ⋯ menu): choose Audiomaxxer once, every output keeps its own setup, and
   lower the gain to avoid clipping (with a clipped vs. clean wave sketch).
 - **Configs per output**: the first time you choose an output (AirPods, a DAC, an AirPlay
-  receiver…), Audiomaxxer gives it a flat setup **1** (only the parametric EQ on), without
-  asking. Tapping another output's setup (in **Setups** or ⋯ → Setups) copies it to the output
-  in use.
+  receiver…), Audiomaxxer saves the settings in use for it as setup **1**, without asking.
   From then on it
   switches to that output's config whenever the output is chosen. Changes aren't saved until
   you save them. Setups are the only way to save. At the top, **Save setup for <output>** keeps

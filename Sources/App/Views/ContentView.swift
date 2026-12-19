@@ -289,6 +289,9 @@ struct LayerPicker: View {
     let selected: UUID
     var select: (UUID) -> Void
     @State private var open = false
+    /// The first-launch tip, shown above the dropdown (outside its menu) after the first switch
+    /// in the menu is flipped, until the menu closes.
+    @State private var tip = false
 
     private var current: EQLayer { model.active.layers.first { $0.id == selected } ?? model.active.layers[0] }
 
@@ -329,7 +332,7 @@ struct LayerPicker: View {
             .background(Capsule().fill(Theme.panelHighlight))
             .overlay(Capsule().stroke(Theme.accent.opacity(0.7), lineWidth: 1.2))
             .popover(isPresented: $open, arrowEdge: .top) {
-                LayerMenuList(selected: selected) { id in
+                LayerMenuList(selected: selected, tip: $tip) { id in
                     select(id)
                     open = false
                 }
@@ -339,6 +342,19 @@ struct LayerPicker: View {
 
         }
         .padding(.horizontal, 14)
+        // Just above the menu (which opens below the dropdown), over the graph's bottom edge: hung
+        // from a zero-height line along the dropdown's top.
+        .overlay(alignment: .top) {
+            Color.clear.frame(height: 0)
+                .overlay(alignment: .bottom) {
+                    if tip && open {
+                        FirstLaunchTip()
+                            .padding(.bottom, 8)
+                            .transition(.scale(scale: 0.9, anchor: .bottom).combined(with: .opacity))
+                    }
+                }
+        }
+        .onChange(of: open) { if !open { tip = false } }
         .task {
             // First launch: show what can be switched on, once.
             guard model.firstLaunch, !model.introDropdownShown else { return }
@@ -348,12 +364,41 @@ struct LayerPicker: View {
         }
         #if DEBUG
         // For screenshots on a device: `devicectl device process launch … -- -openLayerPicker`
+        // (add `-showTip` for the first-launch tip above it)
         .task {
-            guard ProcessInfo.processInfo.arguments.contains("-openLayerPicker") else { return }
+            let args = ProcessInfo.processInfo.arguments
+            guard args.contains("-openLayerPicker") else { return }
             try? await Task.sleep(for: .seconds(0.6))
             open = true
+            guard args.contains("-showTip") else { return }
+            try? await Task.sleep(for: .seconds(0.4))
+            withAnimation(.snappy(duration: 0.25)) { tip = true }
         }
         #endif
+    }
+}
+
+/// The first-launch tip: the EQs add up. Shown above the EQ dropdown's menu, over the graph, so it
+/// is opaque; the menu's width. A tap outside the menu closes the menu, and the tip with it.
+private struct FirstLaunchTip: View {
+    static let text = "Enable one or more filters at a time! They get combined as one curve at the output."
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "info.circle.fill").font(.subheadline)
+                .foregroundStyle(Theme.accent)
+            Text(Self.text).font(.footnote)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .frame(width: 290)
+        .background(shape.fill(Theme.background).overlay(shape.fill(Theme.accent.opacity(0.14))))
+        .overlay(shape.stroke(Theme.accent.opacity(0.5), lineWidth: 1))
+        .shadow(color: .black.opacity(0.5), radius: 10, y: 4)
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -361,17 +406,13 @@ struct LayerPicker: View {
 struct LayerMenuList: View {
     @EnvironmentObject private var model: AppModel
     let selected: UUID
+    /// The first-launch tip, shown by `LayerPicker` above the menu after the first switch is flipped.
+    @Binding var tip: Bool
     var choose: (UUID) -> Void
     @State private var resetting: EQLayer?
-    /// The first-launch tip, shown after the first switch is flipped.
-    @State private var tip = false
-
-    private static let tipText = "Enable one or more filters at a time! They get combined as one curve at the output."
 
     var body: some View {
         VStack(spacing: 4) {
-            // On top, where it's seen first.
-            if tip { tipView.transition(.scale(scale: 0.9, anchor: .top).combined(with: .opacity)) }
             ForEach(model.active.layers) { l in
                 let sel = l.id == selected
                 HStack(spacing: 10) {
@@ -437,25 +478,7 @@ struct LayerMenuList: View {
         guard model.firstLaunch, !model.introTipShown else { return }
         model.introTipShown = true
         withAnimation(.snappy(duration: 0.25)) { tip = true }
-        AccessibilityNotification.Announcement(Self.tipText).post()
-    }
-
-    private var tipView: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "info.circle.fill").font(.subheadline)
-                .foregroundStyle(Theme.accent)
-            Text(Self.tipText).font(.footnote)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-        }
-        .padding(12)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.accent.opacity(0.14)))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.accent.opacity(0.5), lineWidth: 1))
-        .padding(.bottom, 4)
-        .contentShape(Rectangle())
-        .onTapGesture { withAnimation(.snappy(duration: 0.2)) { tip = false } }
-        .accessibilityAddTraits(.isButton)
-        .accessibilityHint("Hides this tip")
+        AccessibilityNotification.Announcement(FirstLaunchTip.text).post()
     }
 
     private func detail(_ l: EQLayer) -> String {

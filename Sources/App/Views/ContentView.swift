@@ -72,15 +72,6 @@ struct ContentView: View {
                 .environmentObject(model)
                 .environmentObject(io)
         }
-        // An output chosen for the first time. Waits while a sheet is up.
-        .alert("Save the current settings for \(model.askingOutput?.name ?? "")?",
-               isPresented: Binding(get: { model.askingOutput != nil && sheet == nil },
-                                    set: { _ in })) {
-            Button("Save") { model.answerAskingOutput(save: true) }
-            Button("Not now", role: .cancel) { model.answerAskingOutput(save: false) }
-        } message: {
-            Text("Audiomaxxer then switches to them whenever \(model.askingOutput?.name ?? "it") is chosen. You can keep several setups per output in ⋯ → Setups.")
-        }
     }
 
     private var eqPage: some View {

@@ -42,8 +42,6 @@ final class AppModel: ObservableObject {
     /// The output the settings in use are for: the app's route ("" until one is seen).
     @Published private(set) var outputUID: String { didSet { if oldValue != outputUID { profilesChanged() } } }
     @Published private(set) var outputName: String
-    /// Outputs chosen for the first time, waiting for "Save the current settings for it?".
-    @Published private(set) var askingOutput: PinnedOutput?
     /// Global A/B switch: everything off (flat, unity gain).
     @Published var bypass = false { didSet { push(); scheduleSave() } }
     /// Saved EQs from the per-EQ Save | Load (removed 2026-12-16; setups are the only saving now).
@@ -74,9 +72,11 @@ final class AppModel: ObservableObject {
     /// Each output's kind and place among the outputs of its kind, which pick its color. Given
     /// when an output is first seen; kept.
     @Published private(set) var outputSlots: [String: OutputSlot] { didSet { scheduleSave() } }
-    /// Outputs answered "Not now": not asked about again.
+    /// Outputs answered "Not now" when new outputs were asked about (before 0.2.1): unused now,
+    /// kept in outputs.json for older builds.
     private var declined: Set<String>
-    /// The output already asked about while it is the output (until another one is chosen).
+    /// The output already given its setup "1" (or forgotten) while it is the output, until another
+    /// one is chosen: it isn't given one again before then.
     private var askedUID: String?
     /// Groups from before configs per output that weren't in use and had no output. They join the
     /// first output saved, so nothing is lost.
@@ -275,7 +275,6 @@ final class AppModel: ObservableObject {
         }
         legacyGroups = []
         declined.remove(outputUID)
-        if askingOutput?.uid == outputUID { askingOutput = nil }
         log.notice("saved settings for \(self.outputName, privacy: .public)")
         outputs.append(o)
     }
@@ -325,14 +324,6 @@ final class AppModel: ObservableObject {
         guard let o = outputIndex else { return }
         drafts[outputUID] = nil
         current = outputs[o].active
-    }
-
-    /// The answer to "Save the current settings for <output>?". "Not now" isn't asked again.
-    func answerAskingOutput(save: Bool) {
-        guard let o = askingOutput else { return }
-        askingOutput = nil
-        guard o.uid == outputUID else { return }
-        if save { saveForCurrentOutput() } else { declined.insert(o.uid); scheduleSave() }
     }
 
     /// Checks `id` among `uid`'s configs. For the current output it is loaded now, as saved
@@ -403,8 +394,8 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// Drops an output's configs: it is asked about again the next time it is chosen. If it is
-    /// the current output, its settings stay in use (not asked again until then).
+    /// Drops an output's configs: it gets a new setup "1" the next time it is chosen. If it is the
+    /// current output, its settings stay in use (with no setup until then).
     func forgetOutput(_ uid: String) {
         guard let o = outputs.firstIndex(where: { $0.uid == uid }) else { return }
         if uid == outputUID { askedUID = uid }
@@ -464,7 +455,6 @@ final class AppModel: ObservableObject {
         outputName = name
         outputUID = uid
         askedUID = nil
-        if askingOutput != nil { askingOutput = nil }
         log.notice("output \(name, privacy: .public) -> \(self.currentOutput?.active.name ?? "settings in use", privacy: .public)")
         processing = io.extensionConnected
         if startedFresh {
@@ -517,21 +507,13 @@ final class AppModel: ObservableObject {
             processing = io.extensionConnected
             if processing, outputUID == io.routeUID { applyAutoLoad() }
         }
-        // An output chosen for the first time: ask once it has stayed a second (routes flicker
-        // while they change).
-        if askingOutput == nil, outputIndex == nil, !outputUID.isEmpty, outputUID == io.routeUID,
-           askedUID != outputUID, !declined.contains(outputUID), now - routeChangedAt >= 1 {
-            askedUID = outputUID
-            askingOutput = PinnedOutput(uid: outputUID, name: outputName)
-        }
-        #if DEBUG
-        // For screenshots: `devicectl device process launch … -- -askOutput` asks about any output.
-        if !debugAsked, ProcessInfo.processInfo.arguments.contains("-askOutput"), !outputUID.isEmpty,
+        // An output with no setups (chosen for the first time) gets the settings in use as its
+        // setup "1", without asking, once it has stayed a second (routes flicker while they change).
+        if outputIndex == nil, !outputUID.isEmpty, outputUID == io.routeUID, askedUID != outputUID,
            now - routeChangedAt >= 1 {
-            debugAsked = true
-            askingOutput = PinnedOutput(uid: outputUID, name: outputName)
+            askedUID = outputUID
+            saveForCurrentOutput()
         }
-        #endif
 
         guard let d = io.dsp else { return }
         let m = d.readMeters(reset: true)
@@ -552,9 +534,6 @@ final class AppModel: ObservableObject {
         if guardCut != pushedGuardCut { push() }
     }
 
-    #if DEBUG
-    private var debugAsked = false
-    #endif
 
     // MARK: - Persistence
 

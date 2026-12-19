@@ -2,9 +2,9 @@ import DSPKit
 import SwiftUI
 
 /// The save button and ⋯ → Setups: saving the settings in use (over the checked config or as a
-/// new one), then every output with saved configs, the output in use first. Tap a config to check
-/// it (the output in use loads it now, as saved; another output the next time it is chosen);
-/// swipe to rename, duplicate or delete.
+/// new one), then every output with saved configs, the output in use first. Tap a config of the
+/// output in use to load it as saved; tap another output's to use it on the output in use
+/// (`useOnCurrentOutput`); swipe to rename, duplicate or delete.
 struct OutputsView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
@@ -12,7 +12,7 @@ struct OutputsView: View {
     /// The name for "Save as new setup", while its prompt is up.
     @State private var newName: String?
 
-    private static let help = "Whenever an output is chosen, or Audiomaxxer starts processing it, its Auto-load setup is loaded: the last one you picked, unless you swipe another and choose Auto-load. Changes are kept until you save them; tap the checked setup to go back to its saved version. Swipe a setup to rename, duplicate or delete it; deleting an output's last setup forgets the output."
+    private static let help = "Whenever an output is chosen, or Audiomaxxer starts processing it, its Auto-load setup is loaded: the last one you picked, unless you swipe another and choose Auto-load. Changes are kept until you save them; tap the checked setup to go back to its saved version. Tap another output's setup to use it on the output in use: it is copied there. Swipe a setup to rename, duplicate or delete it; deleting an output's last setup forgets the output."
 
     var body: some View {
         // The output in use first, then the others in the order they were saved.
@@ -115,7 +115,12 @@ private struct ConfigRows: View {
         Section {
             ForEach(output.configs) { p in
                 Button {
-                    model.selectConfig(p.id, of: output.uid)
+                    if inUse || model.outputUID.isEmpty {
+                        model.selectConfig(p.id, of: output.uid)
+                    } else {
+                        model.useOnCurrentOutput(p.id, from: output.uid)
+                        UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    }
                 } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
@@ -262,7 +267,7 @@ struct HowToUseView: View {
                     Text("Select “Audiomaxxer” as the output in Control Center. That's it: the app takes care of the rest and plays everything through the EQ to your headphones or speaker.")
                 }
                 topic(2, "Every output keeps its own EQ") {
-                    Text("The first time you use an output (headphones, a speaker, the car or AirPlay), Audiomaxxer saves the settings in use for it as setup “1”. From then on it switches to that output's setup automatically whenever the output is chosen.")
+                    Text("The first time you use an output (headphones, a speaker, the car or AirPlay), Audiomaxxer gives it a flat setup “1”, with only the parametric EQ on. From then on it switches to that output's setup automatically whenever the output is chosen.")
                 }
                 topic(3, "Lower the gain to avoid distortion") {
                     Text("An EQ boost can push the sound past the loudest level your iPhone can play. The peaks get cut off (clipping), which sounds harsh and distorted.")

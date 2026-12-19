@@ -126,7 +126,8 @@ struct SaveConfigView: View {
 }
 
 /// The current output's configs. Tap one to load it as saved (the checked one too, which drops
-/// unsaved changes); long-press to rename or delete.
+/// unsaved changes); long-press to rename or delete. Below, the other outputs' setups: tap one to
+/// use it on the current output (`useOnCurrentOutput`).
 struct ConfigList: View {
     @EnvironmentObject private var model: AppModel
     var done: () -> Void
@@ -134,6 +135,10 @@ struct ConfigList: View {
     @State private var renameText = ""
 
     private static let rowHeight: CGFloat = 52
+    private static let headerHeight: CGFloat = 26
+
+    /// The other outputs with setups.
+    private var others: [OutputConfigs] { model.outputs.filter { $0.uid != model.outputUID } }
 
     var body: some View {
         let output = model.currentOutput
@@ -142,16 +147,25 @@ struct ConfigList: View {
                 .font(.caption2.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
                 .padding(.horizontal, 12).padding(.top, 6)
             if let output {
+                let others = others
+                let rows = output.configs.count + others.reduce(0) { $0 + $1.configs.count }
                 ScrollView {
                     VStack(spacing: 4) {
                         ForEach(output.configs) {
                             row($0, isChecked: $0.id == output.activeID, isAutoLoad: $0.id == output.autoLoad.id)
                         }
+                        ForEach(others) { other in
+                            Text("FROM \(other.name.uppercased())")
+                                .font(.caption2.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
+                                .frame(maxWidth: .infinity, minHeight: Self.headerHeight - 4, alignment: .bottomLeading)
+                                .padding(.horizontal, 12)
+                            ForEach(other.configs) { otherRow($0, of: other) }
+                        }
                     }
                 }
-                .frame(height: min(CGFloat(output.configs.count) * (Self.rowHeight + 4), 340))
+                .frame(height: min(CGFloat(rows) * (Self.rowHeight + 4) + CGFloat(others.count) * Self.headerHeight, 340))
                 .scrollBounceBehavior(.basedOnSize)
-                Text("Auto-load: loaded whenever \(model.outputName) is processed. Long-press to change it, rename or delete.")
+                Text("Auto-load: loaded whenever \(model.outputName) is processed. Long-press to change it, rename or delete." + (others.isEmpty ? "" : " Tap another output's setup to use it here."))
                     .fixedSize(horizontal: false, vertical: true)
                     .font(.caption2).foregroundStyle(.tertiary)
                     .padding(.horizontal, 12).padding(.bottom, 4)
@@ -218,6 +232,27 @@ struct ConfigList: View {
             Button("Rename", systemImage: "pencil") { renameText = p.name; renaming = p }
             Button("Delete", systemImage: "trash", role: .destructive) { model.deleteConfig(p.id, of: model.outputUID) }
         }
+    }
+}
+
+extension ConfigList {
+    /// Another output's setup: tap to use it on the current output.
+    private func otherRow(_ p: Profile, of output: OutputConfigs) -> some View {
+        Button {
+            model.useOnCurrentOutput(p.id, from: output.uid)
+            done()
+        } label: {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(p.name).font(.body).lineLimit(1)
+                Text(p.summary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12)
+            .frame(height: Self.rowHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Uses it on \(model.outputName)")
     }
 }
 

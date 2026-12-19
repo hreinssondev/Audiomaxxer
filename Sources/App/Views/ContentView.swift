@@ -370,6 +370,8 @@ struct LayerMenuList: View {
 
     var body: some View {
         VStack(spacing: 4) {
+            // On top, where it's seen first.
+            if tip { tipView.transition(.scale(scale: 0.9, anchor: .top).combined(with: .opacity)) }
             ForEach(model.active.layers) { l in
                 let sel = l.id == selected
                 HStack(spacing: 10) {
@@ -404,7 +406,6 @@ struct LayerMenuList: View {
                     }
                 }
             }
-            if tip { tipView.transition(.scale(scale: 0.9, anchor: .top).combined(with: .opacity)) }
         }
         .padding(8)
         .frame(width: 290)
@@ -450,7 +451,7 @@ struct LayerMenuList: View {
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.accent.opacity(0.14)))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.accent.opacity(0.5), lineWidth: 1))
-        .padding(.top, 4)
+        .padding(.bottom, 4)
         .contentShape(Rectangle())
         .onTapGesture { withAnimation(.snappy(duration: 0.2)) { tip = false } }
         .accessibilityAddTraits(.isButton)

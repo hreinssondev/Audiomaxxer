@@ -39,19 +39,19 @@ or an **AirPlay receiver**.
   lower the gain to avoid clipping (with a clipped vs. clean wave sketch).
 - **Configs per output**: the first time you choose an output (AirPods, a DAC, an AirPlay
   receiver…), Audiomaxxer gives it a flat setup **1** (only the parametric EQ on), without
-  asking.
-  From then on it
-  switches to that output's config whenever the output is chosen. Changes aren't saved until
-  you save them. Setups are the only way to save. At the top, **Save setup for <output>** keeps
-  the settings in use as a new setup for the output (named in a popover, a number by default)
-  and **Setups** lists the output's setups (tap to load one as saved, long-press to make it the
-  **Auto-load** one, rename or delete). Each output loads its Auto-load setup whenever it is
-  chosen or Audiomaxxer starts processing it: the last one picked, unless another was set.
-  While Audiomaxxer isn't the output both buttons have no outline and can't be tapped. The save
-  button (left of the power button) overwrites the checked setup or saves the settings as a new
-  one. It opens the same page as ⋯ → Setups, which lists every output with saved setups: keep several per output and
-  pick which one each output uses (tap the checked one to go back to its saved version; swipe to
-  rename, duplicate or delete).
+  asking. From then on it switches to that output's config whenever the output is chosen.
+  Changes aren't saved into a setup until you save them, but each output keeps its unsaved
+  changes, also after the app quits, so it comes back as it was last used. Setups are the only
+  way to save. At the top, **Save setup for <output>** keeps the settings in use as a new setup
+  for the output (named in a popover, a number by default) and **Setups** lists the output's
+  setups (tap to load one as saved, long-press to make it the **Auto-load** one, rename or
+  delete). Each output loads its Auto-load setup whenever it is chosen or Audiomaxxer starts
+  processing it: the last one picked, unless another was set. While Audiomaxxer isn't the output
+  both buttons have no outline and can't be tapped. The save button (left of the power button)
+  overwrites the checked setup or saves the settings as a new one. It opens the same page as ⋯ →
+  Setups, which lists every output with saved setups: keep several per output and pick which one
+  each output uses (tap the checked one to go back to its saved version; swipe to rename,
+  duplicate or delete).
 - **AirPlay**: tap the status line → AirPlay and pick a receiver (an AV receiver, AirPlay
   speaker…). Audiomaxxer streams the EQ'd sound to it itself, because iOS's own AirPlay would
   bypass the EQ. On Denon and Marantz receivers the iPhone's volume buttons set the

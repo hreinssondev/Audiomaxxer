@@ -83,9 +83,10 @@ final class AppModel: ObservableObject {
     private var legacyGroups: [Profile]
     /// Nothing saved yet: the first output seen gets the settings without asking.
     private var startedFresh: Bool
-    /// Unsaved changes of outputs left since the app started, by output: back on the output (with
-    /// the same config checked) they are still there, so a route that flickers loses nothing.
-    private var drafts: [String: Profile] = [:]
+    /// Unsaved changes of outputs left, by output: back on the output (with the same config
+    /// checked) they are still there, so each output comes back as it was last used. Saved in
+    /// outputs.json, so they outlast the app (written with the rest, a second after a change).
+    private var drafts: [String: Profile] = [:] { didSet { scheduleSave() } }
     private var timer: Timer?
     private var saveTask: Task<Void, Never>?
 
@@ -111,6 +112,9 @@ final class AppModel: ObservableObject {
         var legacyGroups: [Profile]
         /// Missing in files from before output colors.
         var slots: [String: OutputSlot]?
+        /// Unsaved changes of the outputs left (`AppModel.drafts`). Missing in files from before
+        /// they were kept across launches.
+        var drafts: [String: Profile]?
     }
 
     private static var dir: URL {
@@ -142,6 +146,7 @@ final class AppModel: ObservableObject {
             declined = Set(o.declined)
             legacyGroups = o.legacyGroups
             outputSlots = o.slots ?? [:]
+            drafts = (o.drafts ?? [:]).filter { uid, _ in outs.contains { $0.uid == uid } }
             startedFresh = false
         } else {
             // From groups: each group's outputs get it as their config, the group in use stays in
@@ -562,7 +567,8 @@ final class AppModel: ObservableObject {
             group.pinnedOutputs = []
             let s = Saved(profiles: [group], activeID: group.id, bypass: bypass, presets: presets)
             let o = SavedOutputs(outputs: outputs, unsaved: current, current: current, outputUID: outputUID, outputName: outputName,
-                                 declined: declined.sorted(), legacyGroups: legacyGroups, slots: outputSlots)
+                                 declined: declined.sorted(), legacyGroups: legacyGroups, slots: outputSlots,
+                                 drafts: drafts)
             do {
                 try JSONEncoder().encode(s).write(to: Self.stateURL, options: .atomic)
                 try JSONEncoder().encode(o).write(to: Self.outputsURL, options: .atomic)

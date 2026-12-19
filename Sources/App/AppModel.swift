@@ -366,8 +366,14 @@ final class AppModel: ObservableObject {
     /// Puts the settings in use into the output's Auto-save (made if there is none), started from
     /// the checked setup, and checks it.
     private func startAutoSave(_ o: Int) {
-        let source = outputs[o].active
-        var a = current
+        // Layer ids stay, so the screen stays on the EQ being edited.
+        setAutoSave(o, to: current, from: outputs[o].active.id)
+    }
+
+    /// Makes `p` the Auto-save of output `o` (the output in use), made if there is none, started
+    /// from setup `source`; checks and loads it.
+    private func setAutoSave(_ o: Int, to p: Profile, from source: UUID?) {
+        var a = p
         a.id = outputs[o].autoSaveID ?? UUID()
         a.name = Self.autoSaveName
         a.pinnedOutputs = []
@@ -377,9 +383,8 @@ final class AppModel: ObservableObject {
             outputs[o].configs.insert(a, at: min(1, outputs[o].configs.count))
         }
         outputs[o].autoSaveID = a.id
-        outputs[o].autoSaveSourceID = source.id
+        outputs[o].autoSaveSourceID = source
         outputs[o].activeID = a.id
-        // Layer ids stay, so the screen stays on the EQ being edited.
         current = a
         log.notice("\(a.name, privacy: .public) for \(self.outputName, privacy: .public)")
     }
@@ -455,25 +460,35 @@ final class AppModel: ObservableObject {
         checkSetupLikeAutoSave(o)
     }
 
-    /// Uses setup `id` of another output (`uid`) on the current output: a copy joins the current
-    /// output's setups, checked and loaded. If the current output has a setup (not its Auto-save)
-    /// that sounds the same, that one is checked instead. The copy keeps its name unless the current
-    /// output has one by that name, then "<name> (<other output>)" (numbered if that is taken too);
-    /// another output's Auto-save or Default gets the next number.
+    /// Uses setup `id` of another output (`uid`) on the current output, loaded now; the other
+    /// output keeps its own. If the current output has a setup that sounds the same (its Auto-save
+    /// only when the source is an Auto-save), that one is checked instead. Otherwise another
+    /// output's Auto-save becomes the current output's Auto-save, replacing it, with no setup it
+    /// started from; a saved setup is copied into the current output's setups, checked. The copy
+    /// keeps its name unless the current output has one by that name, then "<name> (<other
+    /// output>)" (numbered if that is taken too); another output's Default gets the next number.
     func useOnCurrentOutput(_ id: UUID, from uid: String) {
         guard uid != outputUID, let o = outputIndex,
               let from = outputs.first(where: { $0.uid == uid }),
               let source = from.configs.first(where: { $0.id == id }) else { return }
-        if let same = outputs[o].configs.first(where: { !outputs[o].isAutoSave($0.id) && $0.sameSettings(as: source) }) {
+        let fromAutoSave = from.isAutoSave(id)
+        let here = outputs[o]
+        if let same = here.configs.first(where: { !here.isAutoSave($0.id) && $0.sameSettings(as: source) })
+            ?? (fromAutoSave ? here.autoSave.flatMap { $0.sameSettings(as: source) ? $0 : nil } : nil) {
             selectConfig(same.id, of: outputUID)
             return
         }
-        let taken = outputs[o].configs.map(\.name)
         var p = source
-        p.id = UUID()
         p.pinnedOutputs = []
         for i in p.layers.indices { p.layers[i].id = UUID() }
-        if from.isAutoSave(id) || from.isDefault(id) {
+        if fromAutoSave {
+            setAutoSave(o, to: p, from: nil)
+            log.notice("\(from.name, privacy: .public)'s Last used is Last used for \(self.outputName, privacy: .public)")
+            return
+        }
+        let taken = here.configs.map(\.name)
+        p.id = UUID()
+        if from.isDefault(id) {
             p.name = Self.nextConfigName(taken: taken)
         } else if taken.contains(source.name) {
             let base = "\(source.name) (\(from.name))"

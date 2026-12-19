@@ -127,7 +127,8 @@ struct SaveConfigView: View {
 
 /// The current output's setups: Default, the Auto-save, the saved ones. Tap one to load it as
 /// saved; long-press a saved one to rename or delete it, the Auto-save to delete it. Below, the
-/// other outputs' saved setups: tap one to use it on the current output (`useOnCurrentOutput`).
+/// other outputs' Last used and saved setups: tap one to use it on the current output
+/// (`useOnCurrentOutput`).
 struct ConfigList: View {
     @EnvironmentObject private var model: AppModel
     var done: () -> Void
@@ -137,10 +138,10 @@ struct ConfigList: View {
     private static let rowHeight: CGFloat = 52
     private static let headerHeight: CGFloat = 26
 
-    /// Other outputs with saved setups (not Default or their Auto-save), and those setups.
+    /// Other outputs with a Last used or saved setups, and those (not Default).
     private var others: [(output: OutputConfigs, setups: [Profile])] {
         model.outputs.filter { $0.uid != model.outputUID }.compactMap { o in
-            let saved = o.configs.filter { !o.isDefault($0.id) && !o.isAutoSave($0.id) }
+            let saved = o.configs.filter { !o.isDefault($0.id) }
             return saved.isEmpty ? nil : (o, saved)
         }
     }
@@ -168,7 +169,7 @@ struct ConfigList: View {
                 }
                 .frame(height: min(CGFloat(rows) * (Self.rowHeight + 4) + CGFloat(others.count) * Self.headerHeight, 340))
                 .scrollBounceBehavior(.basedOnSize)
-                Text("The checked one loads whenever \(model.outputName) is chosen. Changes go into Last used; setups stay as saved. Long-press to rename or delete." + (others.isEmpty ? "" : " Tap another output's setup to use it here."))
+                Text("The checked one loads whenever \(model.outputName) is chosen. Changes go into Last used; setups stay as saved. Long-press to rename or delete." + (others.isEmpty ? "" : " Tap another output's setup or Last used to use it here; that output keeps its own."))
                     .fixedSize(horizontal: false, vertical: true)
                     .font(.caption2).foregroundStyle(.tertiary)
                     .padding(.horizontal, 12).padding(.bottom, 4)
@@ -237,7 +238,7 @@ extension ConfigList {
             done()
         } label: {
             VStack(alignment: .leading, spacing: 1) {
-                Text(p.name).font(.body).lineLimit(1)
+                Text(output.displayName(p)).font(.body).lineLimit(1)
                 Text(p.summary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

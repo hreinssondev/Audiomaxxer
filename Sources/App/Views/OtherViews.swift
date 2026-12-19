@@ -9,6 +9,7 @@ struct OutputsView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @State private var renaming: ConfigRef?
+    @State private var using: UseRequest?
     /// The name for "Save as new setup", while its prompt is up.
     @State private var newName: String?
 
@@ -43,12 +44,13 @@ struct OutputsView: View {
                 Text(saveFooter + (outputs.isEmpty ? "\n\n" + Self.help : ""))
             }
             ForEach(outputs) { o in
-                ConfigRows(output: o, inUse: o.uid == model.outputUID, renaming: $renaming,
+                ConfigRows(output: o, inUse: o.uid == model.outputUID, renaming: $renaming, using: $using,
                            footer: o.uid == outputs.last?.uid ? Self.help : nil)
             }
         }
         .navigationTitle("Your setups")
         .renameConfigAlert($renaming)
+        .useSetupAlert($using)
         .alert("Save as new setup", isPresented: Binding(get: { newName != nil }, set: { if !$0 { newName = nil } })) {
             TextField("Name", text: Binding(get: { newName ?? "" }, set: { newName = $0 }))
             Button("Cancel", role: .cancel) { newName = nil }
@@ -108,6 +110,7 @@ private struct ConfigRows: View {
     let output: OutputConfigs
     let inUse: Bool
     @Binding var renaming: ConfigRef?
+    @Binding var using: UseRequest?
     let footer: String?
 
     var body: some View {
@@ -117,7 +120,7 @@ private struct ConfigRows: View {
                     if inUse || model.outputUID.isEmpty {
                         model.selectConfig(p.id, of: output.uid)
                     } else {
-                        model.useOnCurrentOutput(p.id, from: output.uid)
+                        using = UseRequest(p, of: output)
                     }
                 } label: {
                     HStack {

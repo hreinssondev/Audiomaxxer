@@ -468,38 +468,71 @@ final class AppModel: ObservableObject {
     /// keeps its name unless the current output has one by that name, then "<name> (<other
     /// output>)" (numbered if that is taken too); another output's Default gets the next number.
     func useOnCurrentOutput(_ id: UUID, from uid: String) {
-        guard uid != outputUID, let o = outputIndex,
-              let from = outputs.first(where: { $0.uid == uid }),
-              let source = from.configs.first(where: { $0.id == id }) else { return }
-        let fromAutoSave = from.isAutoSave(id)
-        let here = outputs[o]
-        if let same = here.configs.first(where: { !here.isAutoSave($0.id) && $0.sameSettings(as: source) })
-            ?? (fromAutoSave ? here.autoSave.flatMap { $0.sameSettings(as: source) ? $0 : nil } : nil) {
-            selectConfig(same.id, of: outputUID)
-            return
-        }
+        guard let use = usePlan(id, from: uid) else { return }
+        let (o, from, source) = (use.o, use.from, use.source)
         var p = source
         p.pinnedOutputs = []
         for i in p.layers.indices { p.layers[i].id = UUID() }
-        if fromAutoSave {
+        switch use.plan {
+        case .check(let same):
+            selectConfig(same.id, of: outputUID)
+            return
+        case .lastUsed:
             setAutoSave(o, to: p, from: nil)
             log.notice("\(from.name, privacy: .public)'s Last used is Last used for \(self.outputName, privacy: .public)")
             return
-        }
-        let taken = here.configs.map(\.name)
-        p.id = UUID()
-        if from.isDefault(id) {
-            p.name = Self.nextConfigName(taken: taken)
-        } else if taken.contains(source.name) {
-            let base = "\(source.name) (\(from.name))"
-            p.name = base
-            var n = 2
-            while taken.contains(p.name) { p.name = "\(base) \(n)"; n += 1 }
+        case .add(let name):
+            p.id = UUID()
+            p.name = name
         }
         outputs[o].configs.append(p)
         outputs[o].activeID = p.id
         current = p
         log.notice("\(from.name, privacy: .public)'s \(source.name, privacy: .public) -> \(p.name, privacy: .public) for \(self.outputName, privacy: .public)")
+    }
+
+    /// What `useOnCurrentOutput` does with another output's setup: check a setup here that sounds
+    /// the same, make it this output's Last used, or add a copy named `name`.
+    private enum UsePlan { case check(Profile), lastUsed, add(String) }
+
+    private func usePlan(_ id: UUID, from uid: String)
+        -> (o: Int, from: OutputConfigs, source: Profile, plan: UsePlan)? {
+        guard uid != outputUID, let o = outputIndex,
+              let from = outputs.first(where: { $0.uid == uid }),
+              let source = from.configs.first(where: { $0.id == id }) else { return nil }
+        let fromAutoSave = from.isAutoSave(id)
+        let here = outputs[o]
+        if let same = here.configs.first(where: { !here.isAutoSave($0.id) && $0.sameSettings(as: source) })
+            ?? (fromAutoSave ? here.autoSave.flatMap { $0.sameSettings(as: source) ? $0 : nil } : nil) {
+            return (o, from, source, .check(same))
+        }
+        if fromAutoSave { return (o, from, source, .lastUsed) }
+        let taken = here.configs.map(\.name)
+        var name = source.name
+        if from.isDefault(id) {
+            name = Self.nextConfigName(taken: taken)
+        } else if taken.contains(source.name) {
+            let base = "\(source.name) (\(from.name))"
+            name = base
+            var n = 2
+            while taken.contains(name) { name = "\(base) \(n)"; n += 1 }
+        }
+        return (o, from, source, .add(name))
+    }
+
+    /// The pop-up's text before `useOnCurrentOutput`: what it will do.
+    func useOnCurrentOutputMessage(_ id: UUID, from uid: String) -> String {
+        guard let use = usePlan(id, from: uid) else { return "" }
+        let here = outputs[use.o]
+        switch use.plan {
+        case .check(let same):
+            return "\(outputName) already has it as “\(here.displayName(same))”, so that one is checked."
+        case .lastUsed:
+            return (here.autoSave == nil ? "It becomes \(outputName)'s Last used."
+                    : "It replaces \(outputName)'s Last used.") + " \(use.from.name) keeps its own."
+        case .add(let name):
+            return "It's added to \(outputName)'s setups as “\(name)”. \(use.from.name) keeps its own."
+        }
     }
 
     /// Adds a copy of `source` to `uid`'s setups and checks it.

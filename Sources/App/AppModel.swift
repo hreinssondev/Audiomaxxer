@@ -158,7 +158,7 @@ final class AppModel: ObservableObject {
                 }
             }
             outputs = outs
-            current = inUse.map { var p = $0; p.pinnedOutputs = []; return p } ?? Profile(name: "EQ 1")
+            current = inUse.map { var p = $0; p.pinnedOutputs = []; return p } ?? Self.newOutputSetup()
             outputUID = ""
             outputName = ""
             declined = []
@@ -258,6 +258,21 @@ final class AppModel: ObservableObject {
     private static func configName(fromGroup name: String, taken: [String]) -> String {
         let numbered = name.hasPrefix("Group ") && Int(name.dropFirst(6)) != nil
         return numbered || name == "Default" ? nextConfigName(taken: taken) : name
+    }
+
+    /// A new output's setup "1": flat, with only the parametric EQ on (the graphic EQ, AutoEq and
+    /// crossfeed off) and the gain settings as they start (0 dB, distortion guard on).
+    private static func newOutputSetup() -> Profile {
+        var p = Profile(name: nextConfigName(taken: []))
+        for i in p.layers.indices { p.layers[i].enabled = p.layers[i].kind == .parametric }
+        return p
+    }
+
+    /// Gives the current output, which has no setups, its setup "1" (`newOutputSetup`) and loads it.
+    private func startCurrentOutput() {
+        guard !outputUID.isEmpty, outputIndex == nil else { return }
+        current = Self.newOutputSetup()
+        saveForCurrentOutput()
     }
 
     /// Saves the settings in use as the current output's first config. From then on choosing the
@@ -460,7 +475,7 @@ final class AppModel: ObservableObject {
         if startedFresh {
             // A new install: nothing to ask about, the first output gets the (flat) settings.
             startedFresh = false
-            if outputs.isEmpty { saveForCurrentOutput() }
+            if outputs.isEmpty { startCurrentOutput() }
         }
     }
 
@@ -507,12 +522,12 @@ final class AppModel: ObservableObject {
             processing = io.extensionConnected
             if processing, outputUID == io.routeUID { applyAutoLoad() }
         }
-        // An output with no setups (chosen for the first time) gets the settings in use as its
-        // setup "1", without asking, once it has stayed a second (routes flicker while they change).
+        // An output with no setups (chosen for the first time) gets a flat setup "1", without
+        // asking, once it has stayed a second (routes flicker while they change).
         if outputIndex == nil, !outputUID.isEmpty, outputUID == io.routeUID, askedUID != outputUID,
            now - routeChangedAt >= 1 {
             askedUID = outputUID
-            saveForCurrentOutput()
+            startCurrentOutput()
         }
 
         guard let d = io.dsp else { return }

@@ -262,7 +262,7 @@ struct HowToUseView: View {
                     Text("Select “Audiomaxxer” as the output in Control Center. That's it: the app takes care of the rest and plays everything through the EQ to your headphones or speaker.")
                 }
                 topic(2, "Every output keeps its own EQ") {
-                    Text("The first time you use an output (headphones, a speaker, the car or AirPlay), Audiomaxxer saves the settings in use for it as setup “1”. From then on it switches to that output's setup automatically whenever the output is chosen.")
+                    Text("The first time you use an output (headphones, a speaker, the car or AirPlay), Audiomaxxer gives it a flat setup “1”, with only the parametric EQ on. From then on it switches to that output's setup automatically whenever the output is chosen.")
                 }
                 topic(3, "Lower the gain to avoid distortion") {
                     Text("An EQ boost can push the sound past the loudest level your iPhone can play. The peaks get cut off (clipping), which sounds harsh and distorted.")

@@ -79,11 +79,9 @@ struct ContentView: View {
             header.padding(.horizontal, 16)
 
             ConfigButtons()
-                .dimmedWhileOff(model.bypass)
 
             PreGainBar()
                 .lockedWhileOff(model.bypass)
-                .dimmedWhileOff(model.bypass)
 
             EQGraph(layer: model.layerBinding(layer.id), total: totalBands, sampleRate: model.outputRate,
                     bypassed: model.bypass, selectedBand: $selectedBand)
@@ -94,7 +92,6 @@ struct ContentView: View {
 
             // Stays usable while the EQ is off.
             LayerPicker(selected: layer.id, select: select)
-                .dimmedWhileOff(model.bypass)
 
             ScrollView {
                 VStack(spacing: 14) {
@@ -107,7 +104,6 @@ struct ContentView: View {
             }
             .scrollIndicators(.hidden)
             .lockedWhileOff(model.bypass)
-            .dimmedWhileOff(model.bypass)
         }
         .padding(.top, 6)
         .background(Theme.background.ignoresSafeArea())
@@ -141,7 +137,6 @@ struct ContentView: View {
         HStack(alignment: .center, spacing: 10) {
             StatusLine { sheet = .outputGuide }
                 .layoutPriority(1)
-                .dimmedWhileOff(model.bypass)
             Spacer(minLength: 4)
             // Save: the Your setups page (⋯ → Saved Setups), which saves over the checked setup or as a new one.
             // Usable while the EQ is off too.
@@ -154,7 +149,6 @@ struct ContentView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Save")
-            .dimmedWhileOff(model.bypass)
             Button {
                 model.bypass.toggle()
             } label: {
@@ -187,7 +181,6 @@ struct ContentView: View {
                     .background(Circle().fill(Theme.panel))
             }
             .accessibilityLabel("More")   // usable while the EQ is off too
-            .dimmedWhileOff(model.bypass)
         }
     }
 
@@ -257,11 +250,6 @@ private extension View {
     /// Not touchable (nor read by VoiceOver) while the EQ is off.
     func lockedWhileOff(_ off: Bool) -> some View {
         allowsHitTesting(!off).accessibilityHidden(off)
-    }
-
-    /// Dimmed while the EQ is off, like the graph's curves (the power button and the OFF pill aren't).
-    func dimmedWhileOff(_ off: Bool) -> some View {
-        opacity(off ? 0.35 : 1).animation(.easeInOut(duration: 0.07), value: off)
     }
 
     func doneButton() -> some View {

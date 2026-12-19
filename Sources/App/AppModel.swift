@@ -113,6 +113,14 @@ final class AppModel: ObservableObject {
         var slots: [String: OutputSlot]?
     }
 
+    /// A fresh install's settings: only the parametric EQ on (the graphic EQ, AutoEq and
+    /// crossfeed off). The first output gets them as its config.
+    private static func firstLaunchProfile() -> Profile {
+        var p = Profile(name: "EQ 1")
+        for i in p.layers.indices { p.layers[i].enabled = p.layers[i].kind == .parametric }
+        return p
+    }
+
     private static var dir: URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -158,7 +166,7 @@ final class AppModel: ObservableObject {
                 }
             }
             outputs = outs
-            current = inUse.map { var p = $0; p.pinnedOutputs = []; return p } ?? Profile(name: "EQ 1")
+            current = inUse.map { var p = $0; p.pinnedOutputs = []; return p } ?? Self.firstLaunchProfile()
             outputUID = ""
             outputName = ""
             declined = []

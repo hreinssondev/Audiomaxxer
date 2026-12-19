@@ -10,11 +10,9 @@ struct ContentView: View {
     @State private var selectedLayerID: UUID?
     @State private var selectedBand = 0
     @State private var sheet: Sheet?
-    /// A built-in setup waiting for "Load" in its confirmation.
-    @State private var loading: Premade?
 
     enum Sheet: Identifiable {
-        case outputs, outputGuide
+        case outputs, outputGuide, howToUse
         /// Pick a headphone for the AutoEq tab.
         case autoEq
         case importText(layer: UUID)
@@ -23,6 +21,7 @@ struct ContentView: View {
             switch self {
             case .outputs: "outputs"
             case .outputGuide: "outputGuide"
+            case .howToUse: "howToUse"
             case .autoEq: "autoEq"
             case .importText(let id): "import\(id)"
             }
@@ -57,6 +56,7 @@ struct ContentView: View {
             let args = ProcessInfo.processInfo.arguments
             if args.contains("-openOutputGuide") { sheet = .outputGuide }
             if args.contains("-openOutputs") { sheet = .outputs }
+            if args.contains("-openHowToUse") { sheet = .howToUse }
             if args.contains("-showGraphic") { selectedLayerID = model.active.layers.first { $0.kind.isGraphic }?.id }
             if args.contains("-showAutoEq") { selectedLayerID = model.active.layers.first { $0.kind == .autoEq }?.id }
         }
@@ -72,23 +72,9 @@ struct ContentView: View {
                 .environmentObject(model)
                 .environmentObject(io)
         }
-        .alert("Load \(loading?.name ?? "")?",
-               isPresented: Binding(get: { loading != nil }, set: { if !$0 { loading = nil } })) {
-            Button("Load") {
-                if let p = loading {
-                    model.load(p)
-                    selectedLayerID = nil
-                    selectedBand = 0
-                }
-                loading = nil
-            }
-            Button("Cancel", role: .cancel) { loading = nil }
-        } message: {
-            Text("Replaces the EQs, gain and crossfeed in use. They're saved in a setup only when you save them.")
-        }
-        // An output chosen for the first time. Waits while a sheet or the load alert is up.
+        // An output chosen for the first time. Waits while a sheet is up.
         .alert("Save the current settings for \(model.askingOutput?.name ?? "")?",
-               isPresented: Binding(get: { model.askingOutput != nil && sheet == nil && loading == nil },
+               isPresented: Binding(get: { model.askingOutput != nil && sheet == nil },
                                     set: { _ in })) {
             Button("Save") { model.answerAskingOutput(save: true) }
             Button("Not now", role: .cancel) { model.answerAskingOutput(save: false) }
@@ -189,9 +175,8 @@ struct ContentView: View {
                 Button { sheet = .outputs } label: {
                     Label { Text("Setups"); Text(outputsSubtitle) } icon: { Image(systemName: "hifispeaker") }
                 }
-                ForEach(Premade.all) { p in
-                    Button(p.name, systemImage: "wand.and.stars") { loading = p }
-                }
+                // Replaces Pre-made 1 (Premades.swift and AppModel.load(_:) stay, unused).
+                Button("How to use", systemImage: "questionmark.circle") { sheet = .howToUse }
                 Divider()
                 // Equalizer APO / ParametricEQ.txt text, into the parametric EQ.
                 Button("Import", systemImage: "square.and.arrow.down") {
@@ -246,6 +231,8 @@ struct ContentView: View {
             NavigationStack { OutputsView().doneButton() }
         case .outputGuide:
             OutputGuideView()
+        case .howToUse:
+            NavigationStack { HowToUseView().doneButton() }
         case .autoEq:
             NavigationStack {
                 AutoEqSearchView { model.setAutoEq($0) }

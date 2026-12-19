@@ -35,8 +35,8 @@ or an **AirPlay receiver**.
   lower and rolled off above the cut-off, so the stereo image sits more in front of you.
   It runs after the EQs, before the gain; mono bass keeps its level.
 - **Import** (in the ⋯ menu) Equalizer APO / `ParametricEQ.txt` text into the parametric EQ.
-- **Pre-made 1** (in the ⋯ menu): a built-in setup (EQs, gain and crossfeed) that replaces the
-  ones in use, after a confirmation.
+- **How to use** (in the ⋯ menu): choose Audiomaxxer once, every output keeps its own setup, and
+  lower the gain to avoid clipping (with a clipped vs. clean wave sketch).
 - **Configs per output**: the first time you choose an output (AirPods, a DAC, an AirPlay
   receiver…), Audiomaxxer asks whether to save the current settings for it. From then on it
   switches to that output's config whenever the output is chosen. Changes aren't saved until

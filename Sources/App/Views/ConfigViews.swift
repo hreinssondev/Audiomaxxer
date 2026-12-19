@@ -134,7 +134,6 @@ struct ConfigList: View {
     var done: () -> Void
     @State private var renaming: Profile?
     @State private var renameText = ""
-    @State private var using: UseRequest?
 
     private static let rowHeight: CGFloat = 52
     private static let headerHeight: CGFloat = 26
@@ -184,7 +183,6 @@ struct ConfigList: View {
         }
         .padding(8)
         .frame(width: 290)
-        .useSetupAlert($using, used: done)
         .alert("Rename setup", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $renameText)
             Button("Cancel", role: .cancel) { renaming = nil }
@@ -233,10 +231,11 @@ struct ConfigList: View {
 }
 
 extension ConfigList {
-    /// Another output's setup: tap to use it on the current output, after the pop-up.
+    /// Another output's saved setup: tap to use it on the current output.
     private func otherRow(_ p: Profile, of output: OutputConfigs) -> some View {
         Button {
-            using = UseRequest(p, of: output)
+            model.useOnCurrentOutput(p.id, from: output.uid)
+            done()
         } label: {
             VStack(alignment: .leading, spacing: 1) {
                 Text(output.displayName(p)).font(.body).lineLimit(1)
@@ -249,50 +248,6 @@ extension ConfigList {
         }
         .buttonStyle(.plain)
         .accessibilityHint("Uses it on \(model.outputName)")
-    }
-}
-
-/// Another output's setup waiting in the pop-up before it is used on the output in use.
-struct UseRequest {
-    let id: UUID
-    let uid: String
-    let name: String
-    let outputName: String
-
-    init(_ p: Profile, of output: OutputConfigs) {
-        id = p.id
-        uid = output.uid
-        name = output.displayName(p)
-        outputName = output.name
-    }
-}
-
-extension View {
-    /// Asks before using another output's setup on the output in use (`useOnCurrentOutput`),
-    /// saying what it will do; `used` runs after Use.
-    func useSetupAlert(_ request: Binding<UseRequest?>, used: @escaping () -> Void = {}) -> some View {
-        modifier(UseSetupAlert(request: request, used: used))
-    }
-}
-
-private struct UseSetupAlert: ViewModifier {
-    @EnvironmentObject private var model: AppModel
-    @Binding var request: UseRequest?
-    let used: () -> Void
-
-    func body(content: Content) -> some View {
-        content.alert(request.map { "Use “\($0.name)” from \($0.outputName) on \(model.outputName)?" } ?? "",
-                      isPresented: Binding(get: { request != nil }, set: { if !$0 { request = nil } }),
-                      presenting: request) { r in
-            Button("Cancel", role: .cancel) {}
-            Button("Use") {
-                model.useOnCurrentOutput(r.id, from: r.uid)
-                used()
-            }
-            .keyboardShortcut(.defaultAction)
-        } message: { r in
-            Text(model.useOnCurrentOutputMessage(r.id, from: r.uid))
-        }
     }
 }
 

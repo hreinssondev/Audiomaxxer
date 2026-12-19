@@ -6,3 +6,6 @@ xcuserdata/
 *.xcuserstate
 .swiftpm/
 Packages/DSPKit/.build/
+
+# Claude Code worktrees (copies of this repo)
+.claude/worktrees/

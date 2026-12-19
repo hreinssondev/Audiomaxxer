@@ -1,6 +1,6 @@
 # App Store assets
 
-- `screenshot-1…5.jpg`: the 6.9" iPhone screenshots (1290×2796), in listing order (0.2.0;
+- `screenshot-1…5.jpg`: the 6.9" iPhone screenshots (1290×2796), in listing order (0.2.0, retaken for build 5;
   the user dropped the Load saved list and the Your setups page). Taken on the iPhone with the
   debug launch flags (`-- -demoStatus` alone, then with `-openLayerPicker`, `-showGraphic`,
   `-showAutoEq`, `-openGuardInfo`; `-openLoadSaved` and `-openOutputs` also exist), captured ~2.3 s after launch (before the status text starts to slide),

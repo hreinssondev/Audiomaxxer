@@ -27,7 +27,8 @@
 //
 //  Staying alive (0.5.0): with its audio stopped, iOS suspends the app within seconds, and nothing
 //  starts the audio again. So after an interruption it is retried even if iOS never says it ended,
-//  on background time asked for (stayAwake), and whenever the app comes to the front.
+//  on background time asked for (stayAwake), whenever the app comes to the front, and by the
+//  Control Center button (startFromButton).
 //  ConnectionLog keeps a record of it on the phone.
 //
 //  The rest of this file is as it was at the tag manual-changing (2026-12-13), restored on
@@ -206,6 +207,7 @@ final class AudioIO: ObservableObject {
         case .ended:
             ConnectionLog.add("interruption ended")
             interrupted = false
+            stayAwake(again: true)
             start()
         @unknown default:
             interrupted = false
@@ -226,6 +228,19 @@ final class AudioIO: ObservableObject {
     /// the others and has to keep running for the extension.
     private func resumptionRecommended() {
         ConnectionLog.add("iOS: the audio may resume")
+        guard !alive else { return }
+        stayAwake(again: true)
+        // Seen on 22 December after a 32 s call: `handleInterruption` had just started the audio, but
+        // its engine wasn't running. Setting the whole session up anew was refused, and the app
+        // slept until it was opened an hour later. So try the engine alone first.
+        if running {
+            do {
+                try avEngine.start()
+                ConnectionLog.add("engine started again: \(avEngine.isRunning ? "running" : "not running")")
+            } catch {
+                ConnectionLog.add("engine didn't start again: \((error as NSError).code)")
+            }
+        }
         if !alive { start() }
     }
 
@@ -237,15 +252,34 @@ final class AudioIO: ObservableObject {
         start()
     }
 
+    /// The Control Center button (StartIntent), usually with the app in the background: checks the
+    /// listening socket and starts the audio, or restarts it if it runs, in case it is silent.
+    /// False if it still doesn't run after ~3 s.
+    func startFromButton() async -> Bool {
+        ConnectionLog.add("Start button: \(stateForLog)")
+        MDPLinkReceiver.shared.checkListener()
+        // Launched by the button: AppModel has just started it.
+        let justStarted = alive && ProcessInfo.processInfo.systemUptime - lastStartAttempt < 2
+        if !justStarted { start() }
+        for _ in 0..<5 where !alive {
+            try? await Task.sleep(for: .milliseconds(600))
+            if !alive { start() }
+        }
+        return alive
+    }
+
     // MARK: - Staying alive
 
     private var alive: Bool { running && avEngine.isRunning }
 
     /// The audio is stopped: asks iOS for time (usually about 30 s) to get it going again before
-    /// the app is suspended. Once per stop; given back as soon as the audio runs.
-    private func stayAwake() {
-        guard !awakeAsked else { return }
+    /// the app is suspended. Once per stop, and `again` when an interruption ends: the first time
+    /// may be used up by then. Given back as soon as the audio runs.
+    private func stayAwake(again: Bool = false) {
+        guard again || !awakeAsked else { return }
         awakeAsked = true
+        let earlier = awakeTask
+        defer { if earlier != .invalid { UIApplication.shared.endBackgroundTask(earlier) } }
         awakeTask = UIApplication.shared.beginBackgroundTask(withName: "Restart the audio") { [weak self] in
             ConnectionLog.add("audio still stopped and the background time is up: iOS suspends the app now")
             ConnectionLog.flush()
@@ -304,6 +338,7 @@ final class AudioIO: ObservableObject {
         // .normal on every output but CarPlay: the session as it always was.
         let route = carPlayRoute()
         let mode = route.map { carPlay.mode(for: $0) } ?? .normal
+        var step = "category"
         do {
             if mode == .playback {
                 try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
@@ -311,6 +346,7 @@ final class AudioIO: ObservableObject {
                 try session.setCategory(.playAndRecord, mode: .default,
                                         options: [.defaultToSpeaker, .mixWithOthers, .allowBluetoothA2DP])
             }
+            step = "preferences"
             try session.setPreferredSampleRate(48000)
             try session.setPreferredIOBufferDuration(0.005)
             // The preferred input is only ever set on CarPlay, and cleared once off it.
@@ -324,6 +360,7 @@ final class AudioIO: ObservableObject {
                 }
                 log.notice("input back to the system's choice")
             }
+            step = "activation"
             try session.setActive(true)
             if mode == .pinnedMic, !pinInputToBuiltInMic(session) {
                 log.notice("CarPlay: the iPhone mic couldn't be made the input")
@@ -336,7 +373,7 @@ final class AudioIO: ObservableObject {
                 carPlay.ruleOutPlayback()
                 log.notice("CarPlay: playback mode couldn't be set up; back to the iPhone mic")
             }
-            startFailed("Audio session failed", error)
+            startFailed("Audio session failed (\(step))", error)
             return
         }
         sessionMode = mode
@@ -387,7 +424,7 @@ final class AudioIO: ObservableObject {
         interrupted = false
         startProblem = nil
         refreshRoute()
-        ConnectionLog.add("audio started, \(Int(sr)) Hz, \(localRouteName)")
+        ConnectionLog.add("audio started, \(Int(sr)) Hz, \(localRouteName)\(avEngine.isRunning ? "" : ", but the engine stopped at once")")
         log.notice("started sr=\(sr) route=\(self.routeName, privacy: .public)")
         if mode != .normal {
             let now = carPlayRoute().map(CarPlayAudio.describe) ?? "no route yet"

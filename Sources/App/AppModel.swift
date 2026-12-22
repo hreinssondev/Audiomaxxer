@@ -154,7 +154,18 @@ final class AppModel: ObservableObject {
     private static var stateURL: URL { dir.appendingPathComponent("state.json") }
     private static var outputsURL: URL { dir.appendingPathComponent("outputs.json") }
 
+    /// The saved setups are there but can't be read: the iPhone has restarted and hasn't been
+    /// unlocked yet. iOS can start the app then (the Control Center button on the Lock Screen).
+    static var settingsLocked: Bool {
+        [stateURL, outputsURL].contains {
+            FileManager.default.fileExists(atPath: $0.path) && (try? Data(contentsOf: $0)) == nil
+        }
+    }
+    /// This run started without the saved setups (`settingsLocked`): it must never save over them.
+    private let startedLocked: Bool
+
     private init() {
+        startedLocked = Self.settingsLocked
         let fresh = !FileManager.default.fileExists(atPath: Self.stateURL.path)
         #if DEBUG
         firstLaunch = fresh || ProcessInfo.processInfo.arguments.contains("-firstLaunch")
@@ -201,6 +212,16 @@ final class AppModel: ObservableObject {
             startedFresh = groups.isEmpty
             if !groups.isEmpty {
                 log.notice("moved \(groups.count) group(s) to configs: \(outs.count) output(s), \(self.legacyGroups.count) waiting")
+            }
+        }
+        if startedLocked {
+            ConnectionLog.add("the setups can't be read until the iPhone is unlocked")
+            // Unlocked: end this run, so the next one starts with the setups.
+            NotificationCenter.default.addObserver(forName: UIApplication.protectedDataDidBecomeAvailableNotification,
+                                                   object: nil, queue: .main) { _ in
+                ConnectionLog.add("unlocked: closing, to start again with the setups")
+                ConnectionLog.flush()
+                exit(0)
             }
         }
         io.onEngine = { [weak self] _ in self?.lastBands = nil; self?.profilesChanged() }
@@ -590,6 +611,7 @@ final class AppModel: ObservableObject {
     // MARK: - Persistence
 
     private func scheduleSave() {
+        guard !startedLocked else { return }
         saveTask?.cancel()
         saveTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(1))

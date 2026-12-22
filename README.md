@@ -52,6 +52,9 @@ or an **AirPlay receiver**.
   one. It opens the same page as ⋯ → Setups, which lists every output with saved setups: keep several per output and
   pick which one each output uses (tap the checked one to go back to its saved version; swipe to
   rename, duplicate or delete).
+- **Start Audiomaxxer** button for Control Center, the Lock Screen, the Action button and
+  Shortcuts: gets the app and its audio running again without opening the app. (If iOS has gone
+  back to the speaker, choose Audiomaxxer in the output list afterwards: apps can't do that.)
 - **AirPlay**: tap the status line → AirPlay and pick a receiver (an AV receiver, AirPlay
   speaker…). Audiomaxxer streams the EQ'd sound to it itself, because iOS's own AirPlay would
   bypass the EQ. On Denon and Marantz receivers the iPhone's volume buttons set the

@@ -34,6 +34,7 @@ targets:
     sources:
       - path: Sources/App
       - path: Sources/Shared
+      - path: Sources/Intents
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.hreinsson.SoundMaXXer
@@ -48,6 +49,9 @@ targets:
       - package: DSPKit
       - sdk: AVFoundation.framework
       - target: AudiomaxxerExtension
+        embed: true
+        codeSign: true
+      - target: AudiomaxxerWidgets
         embed: true
         codeSign: true
 
@@ -74,6 +78,25 @@ targets:
       - sdk: AVFoundation.framework
       - sdk: Network.framework
       - sdk: ExtensionFoundation.framework
+
+  # The Control Center button. Its action (Sources/Intents) runs in the app.
+  AudiomaxxerWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Sources/Widgets
+      - path: Sources/Intents
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.hreinsson.SoundMaXXer.Widgets
+        TARGETED_DEVICE_FAMILY: "1"
+        PRODUCT_NAME: AudiomaxxerWidgets
+        INFOPLIST_FILE: Sources/Widgets/Info.plist
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) WIDGET_EXTENSION"
+    dependencies:
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+      - sdk: AppIntents.framework
 
 schemes:
   Audiomaxxer:

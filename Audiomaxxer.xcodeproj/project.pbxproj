@@ -7,14 +7,17 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		04C2F4C915EE2F6D6915261B /* StartIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70D7F60ED97BD2A3B893C3BF /* StartIntent.swift */; };
 		05D9F5F217CDAD0745FA2D85 /* ConfigViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64851EDCC9D5C78DC9087CA9 /* ConfigViews.swift */; };
 		0879486DB573398062F10961 /* AudiomaxxerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19073517710963D42CFB75EF /* AudiomaxxerApp.swift */; };
 		1B72E953DAE1F95EC032CD24 /* Demo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00A0972AB6191AA8E427291C /* Demo.swift */; };
 		2A78DBE1D48598251946A391 /* CoreAudio.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F020C5507F3306D9C56140D9 /* CoreAudio.framework */; };
 		2BC8CB79DCE960441300CD05 /* Premades.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73C62755BBEB33981BDD65EC /* Premades.swift */; };
 		2BF44AEFF399C4FDAD1F885F /* RAOPSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = B07B1BEBA4E7F4F9058AB46C /* RAOPSession.swift */; };
+		2F32BEB3A3E7C5A84633EF8F /* AudiomaxxerWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 50BEDDC5D46518F723BAA436 /* AudiomaxxerWidgets.appex */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		341CEB158B175C9B88387458 /* LocalLink.m in Sources */ = {isa = PBXBuildFile; fileRef = 6B2CF1162F93A7FF35D2D4BE /* LocalLink.m */; };
 		384A8FBB32C08B1F72B71DB3 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 80ECE52B5F4F27FCD849D232 /* AVFoundation.framework */; };
+		3B9E8A5D70FFA016FD5A8BCA /* StartIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70D7F60ED97BD2A3B893C3BF /* StartIntent.swift */; };
 		46523D94BBB74C64C30BF1EF /* AutoEqSearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFCC5637980DEF42F7DF1264 /* AutoEqSearchView.swift */; };
 		486C435444E015DE7DCEA7AA /* ExtensionFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8CF7F13CEFC3446D988DE6EE /* ExtensionFoundation.framework */; };
 		4C6C0A3BC8A6829BE5608F35 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = E4DDBD059388C38B7C7CA770 /* PrivacyInfo.xcprivacy */; };
@@ -28,14 +31,17 @@
 		9692D14253DB768B90687F9D /* AudioToolbox.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6218B8E8416F3A35F5FF3B23 /* AudioToolbox.framework */; };
 		9ACC6A05DC3D30F33BCD89D1 /* ReceiverVolume.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64A618C777DBC3B8D36969DD /* ReceiverVolume.swift */; };
 		9F4722641EEAE2F4616712FB /* AirPlayBrowser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C875BBE259E4356C4CF7637 /* AirPlayBrowser.swift */; };
+		ABA015AA3794850F42E439F4 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BDEDCC4AB4A5CC49995E8264 /* SwiftUI.framework */; };
 		ABEAFDDA283C3A037C92EF0A /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F03AE1BED82C7E48036C845 /* ContentView.swift */; };
 		B356A8AA9B7C6BB51D05101B /* AudioIO.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9841DB64AAE1E4D921026CD2 /* AudioIO.swift */; };
 		B6A96D29AF223125498F10FE /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 80ECE52B5F4F27FCD849D232 /* AVFoundation.framework */; };
 		B6B8F9A5E00D118FBC675198 /* EQGraph.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7F6CCCE210CFABF18DB4D75 /* EQGraph.swift */; };
 		BC0479DD20E21492C6E85E18 /* AutoEqCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA96A3BBE534725A92856EF1 /* AutoEqCatalog.swift */; };
+		C42545DA2506237DCEEDA095 /* AudiomaxxerWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33FA0C7CFCECF2B252E58BD9 /* AudiomaxxerWidgets.swift */; };
 		C823897052DA092A85BED130 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 9BB8337DC88D837F19FA6038 /* AppIcon.icon */; };
 		C941BFD9A46A01CA64AA9710 /* MediaDevice.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 62E7857C3DB64B648A1E6DD7 /* MediaDevice.framework */; };
 		CA192816CE51D15B09821B76 /* AudiomaxxerExtension.appex in Embed ExtensionKit Extensions */ = {isa = PBXBuildFile; fileRef = 3F1C60D2CC7AB71B25A62959 /* AudiomaxxerExtension.appex */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		D089ECB3E217CD3BBC2216C3 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A0A86A39730254276D20307C /* WidgetKit.framework */; };
 		D42F20E09305E54A8E940A28 /* LocalLink.m in Sources */ = {isa = PBXBuildFile; fileRef = 6B2CF1162F93A7FF35D2D4BE /* LocalLink.m */; };
 		D4E06848467A8BAD9006B11D /* MDPDriver.m in Sources */ = {isa = PBXBuildFile; fileRef = 6DE05783F640249D8AA57BD0 /* MDPDriver.m */; };
 		D5F26271F016391C30664CEE /* PreampSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3AE0EA9181717580FF5713EE /* PreampSection.swift */; };
@@ -45,9 +51,17 @@
 		E81E7FD68A40837E666A4AF6 /* Network.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = DFFA9BDA024FC840CC0E8669 /* Network.framework */; };
 		EE68A55028A96E35F93F419C /* ConnectionLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 197AAB262F7C6A91A6FFB1D5 /* ConnectionLog.swift */; };
 		F7A1D91B1F472AA7A1D15983 /* DSPKit in Frameworks */ = {isa = PBXBuildFile; productRef = 2B1E3517C683634B3ADA1B05 /* DSPKit */; };
+		FA184EA11D8F385F86E5A137 /* AppIntents.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 75AC271A51C5D94DE37C6A6C /* AppIntents.framework */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		4D41D978F3FC9421690F5D1E /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A1BB24C0D4EC1C171AB26143 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 3CEB2221CE2A0993CF731C2E;
+			remoteInfo = AudiomaxxerWidgets;
+		};
 		5DD9F6AEB86AD4210618C339 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = A1BB24C0D4EC1C171AB26143 /* Project object */;
@@ -69,19 +83,33 @@
 			name = "Embed ExtensionKit Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		47933B85B5913D87642DCA8E /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				2F32BEB3A3E7C5A84633EF8F /* AudiomaxxerWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		00A0972AB6191AA8E427291C /* Demo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Demo.swift; sourceTree = "<group>"; };
+		09EF6EA39E45B690537D987B /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		0DD7E5F2DD8D2609D7E72DAF /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		16C23F3DDA26208A3F5B08FB /* CarPlayAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarPlayAudio.swift; sourceTree = "<group>"; };
 		19073517710963D42CFB75EF /* AudiomaxxerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudiomaxxerApp.swift; sourceTree = "<group>"; };
 		197AAB262F7C6A91A6FFB1D5 /* ConnectionLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionLog.swift; sourceTree = "<group>"; };
 		2EE1AF34949EC7D849C41CF6 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		33FA0C7CFCECF2B252E58BD9 /* AudiomaxxerWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudiomaxxerWidgets.swift; sourceTree = "<group>"; };
 		38C701D8FEA8854BFCE50DF7 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		3AE0EA9181717580FF5713EE /* PreampSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreampSection.swift; sourceTree = "<group>"; };
 		3F1C60D2CC7AB71B25A62959 /* AudiomaxxerExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.extensionkit-extension"; includeInIndex = 0; path = AudiomaxxerExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		441DDCC8074F7F9635BC4D64 /* LayerPanels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayerPanels.swift; sourceTree = "<group>"; };
+		50BEDDC5D46518F723BAA436 /* AudiomaxxerWidgets.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = AudiomaxxerWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		530AA90EB3A64C9C33D26523 /* Extension-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Extension-Bridging-Header.h"; sourceTree = "<group>"; };
 		5C875BBE259E4356C4CF7637 /* AirPlayBrowser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirPlayBrowser.swift; sourceTree = "<group>"; };
 		6218B8E8416F3A35F5FF3B23 /* AudioToolbox.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AudioToolbox.framework; path = System/Library/Frameworks/AudioToolbox.framework; sourceTree = SDKROOT; };
@@ -92,7 +120,9 @@
 		6DE05783F640249D8AA57BD0 /* MDPDriver.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = MDPDriver.m; sourceTree = "<group>"; };
 		6E6562365F0DA9A58BC2892C /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
 		6F03AE1BED82C7E48036C845 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		70D7F60ED97BD2A3B893C3BF /* StartIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StartIntent.swift; sourceTree = "<group>"; };
 		73C62755BBEB33981BDD65EC /* Premades.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Premades.swift; sourceTree = "<group>"; };
+		75AC271A51C5D94DE37C6A6C /* AppIntents.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AppIntents.framework; path = System/Library/Frameworks/AppIntents.framework; sourceTree = SDKROOT; };
 		78039AE2946BB9949ABFDA03 /* RoutePicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoutePicker.swift; sourceTree = "<group>"; };
 		80E943669F1BF355D54F4FEF /* OtherViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OtherViews.swift; sourceTree = "<group>"; };
 		80ECE52B5F4F27FCD849D232 /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = System/Library/Frameworks/AVFoundation.framework; sourceTree = SDKROOT; };
@@ -104,6 +134,7 @@
 		9841DB64AAE1E4D921026CD2 /* AudioIO.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioIO.swift; sourceTree = "<group>"; };
 		9BB8337DC88D837F19FA6038 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		9EA081C0E8D791D559F93C6F /* MDPDriver.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MDPDriver.h; sourceTree = "<group>"; };
+		A0A86A39730254276D20307C /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
 		A7F6CCCE210CFABF18DB4D75 /* EQGraph.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EQGraph.swift; sourceTree = "<group>"; };
 		AA20902EB0D3D0D206444CBF /* DSPKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = DSPKit; path = Packages/DSPKit; sourceTree = SOURCE_ROOT; };
 		AD27A94F2E02CE9ACBACC18F /* Presets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Presets.swift; sourceTree = "<group>"; };
@@ -111,6 +142,7 @@
 		B07B1BEBA4E7F4F9058AB46C /* RAOPSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RAOPSession.swift; sourceTree = "<group>"; };
 		B9B523FFBFBC4566C7FC05A5 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		BA96A3BBE534725A92856EF1 /* AutoEqCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoEqCatalog.swift; sourceTree = "<group>"; };
+		BDEDCC4AB4A5CC49995E8264 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
 		D23F5DE9F9B2CB1B9135713E /* AudiomaxxerExtension.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudiomaxxerExtension.swift; sourceTree = "<group>"; };
 		DFF05A0D0C546E6EBCB6D310 /* App-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "App-Bridging-Header.h"; sourceTree = "<group>"; };
 		DFFA9BDA024FC840CC0E8669 /* Network.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Network.framework; path = System/Library/Frameworks/Network.framework; sourceTree = SDKROOT; };
@@ -142,6 +174,16 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		F9BF5016C300EDEC1B892D17 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D089ECB3E217CD3BBC2216C3 /* WidgetKit.framework in Frameworks */,
+				ABA015AA3794850F42E439F4 /* SwiftUI.framework in Frameworks */,
+				FA184EA11D8F385F86E5A137 /* AppIntents.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -159,6 +201,23 @@
 				0DD7E5F2DD8D2609D7E72DAF /* Theme.swift */,
 			);
 			path = Views;
+			sourceTree = "<group>";
+		};
+		28BBAEDCD00C9EE028DABA86 /* Widgets */ = {
+			isa = PBXGroup;
+			children = (
+				33FA0C7CFCECF2B252E58BD9 /* AudiomaxxerWidgets.swift */,
+				09EF6EA39E45B690537D987B /* Info.plist */,
+			);
+			path = Widgets;
+			sourceTree = "<group>";
+		};
+		3341A23318C986033C09D0E7 /* Intents */ = {
+			isa = PBXGroup;
+			children = (
+				70D7F60ED97BD2A3B893C3BF /* StartIntent.swift */,
+			);
+			path = Intents;
 			sourceTree = "<group>";
 		};
 		39D8D2969ED0CE94866B08FD /* Extension */ = {
@@ -180,7 +239,9 @@
 			children = (
 				D88D3E4135482ED301BCA907 /* App */,
 				39D8D2969ED0CE94866B08FD /* Extension */,
+				3341A23318C986033C09D0E7 /* Intents */,
 				822BCDE97B0254B67E19351C /* Shared */,
+				28BBAEDCD00C9EE028DABA86 /* Widgets */,
 			);
 			path = Sources;
 			sourceTree = "<group>";
@@ -196,12 +257,15 @@
 		5497D8478AFB89443DF09948 /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
+				75AC271A51C5D94DE37C6A6C /* AppIntents.framework */,
 				6218B8E8416F3A35F5FF3B23 /* AudioToolbox.framework */,
 				80ECE52B5F4F27FCD849D232 /* AVFoundation.framework */,
 				F020C5507F3306D9C56140D9 /* CoreAudio.framework */,
 				8CF7F13CEFC3446D988DE6EE /* ExtensionFoundation.framework */,
 				62E7857C3DB64B648A1E6DD7 /* MediaDevice.framework */,
 				DFFA9BDA024FC840CC0E8669 /* Network.framework */,
+				BDEDCC4AB4A5CC49995E8264 /* SwiftUI.framework */,
+				A0A86A39730254276D20307C /* WidgetKit.framework */,
 			);
 			name = Frameworks;
 			sourceTree = "<group>";
@@ -264,6 +328,7 @@
 			children = (
 				8AA3B65AAB9CAAB5DE33C582 /* Audiomaxxer.app */,
 				3F1C60D2CC7AB71B25A62959 /* AudiomaxxerExtension.appex */,
+				50BEDDC5D46518F723BAA436 /* AudiomaxxerWidgets.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -271,6 +336,24 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		3CEB2221CE2A0993CF731C2E /* AudiomaxxerWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 82A2AA9C926615B7AA96D14B /* Build configuration list for PBXNativeTarget "AudiomaxxerWidgets" */;
+			buildPhases = (
+				5925F10B6E53B10316FB45FA /* Sources */,
+				F9BF5016C300EDEC1B892D17 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = AudiomaxxerWidgets;
+			packageProductDependencies = (
+			);
+			productName = AudiomaxxerWidgets;
+			productReference = 50BEDDC5D46518F723BAA436 /* AudiomaxxerWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		A7EE316843A7DAC7CD6D7B20 /* Audiomaxxer */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = DF71957ECA90EA2FFBF2132E /* Build configuration list for PBXNativeTarget "Audiomaxxer" */;
@@ -278,12 +361,14 @@
 				596C519ADE66079C73829BEF /* Sources */,
 				8196BAAF687951E2D1EB8381 /* Resources */,
 				12CFEF809539D4E917303AAB /* Frameworks */,
+				47933B85B5913D87642DCA8E /* Embed Foundation Extensions */,
 				1469634A89E7652EF523B24A /* Embed ExtensionKit Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				0F88E93D4C9248EB4813E3C1 /* PBXTargetDependency */,
+				838BEC72C24ECC48B10414ED /* PBXTargetDependency */,
 			);
 			name = Audiomaxxer;
 			packageProductDependencies = (
@@ -321,6 +406,10 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
+					3CEB2221CE2A0993CF731C2E = {
+						DevelopmentTeam = 8FB39RNRQQ;
+						ProvisioningStyle = Automatic;
+					};
 					A7EE316843A7DAC7CD6D7B20 = {
 						DevelopmentTeam = 8FB39RNRQQ;
 						ProvisioningStyle = Automatic;
@@ -350,6 +439,7 @@
 			targets = (
 				A7EE316843A7DAC7CD6D7B20 /* Audiomaxxer */,
 				C795CD2F4C6C3F2ABFA878E9 /* AudiomaxxerExtension */,
+				3CEB2221CE2A0993CF731C2E /* AudiomaxxerWidgets */,
 			);
 		};
 /* End PBXProject section */
@@ -375,6 +465,15 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		5925F10B6E53B10316FB45FA /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C42545DA2506237DCEEDA095 /* AudiomaxxerWidgets.swift in Sources */,
+				04C2F4C915EE2F6D6915261B /* StartIntent.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		596C519ADE66079C73829BEF /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -401,6 +500,7 @@
 				2BF44AEFF399C4FDAD1F885F /* RAOPSession.swift in Sources */,
 				9ACC6A05DC3D30F33BCD89D1 /* ReceiverVolume.swift in Sources */,
 				DE01391A58BE45022F6493FA /* RoutePicker.swift in Sources */,
+				3B9E8A5D70FFA016FD5A8BCA /* StartIntent.swift in Sources */,
 				DAA091948D9D9152FC0AC371 /* Theme.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -423,6 +523,11 @@
 			target = C795CD2F4C6C3F2ABFA878E9 /* AudiomaxxerExtension */;
 			targetProxy = 5DD9F6AEB86AD4210618C339 /* PBXContainerItemProxy */;
 		};
+		838BEC72C24ECC48B10414ED /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 3CEB2221CE2A0993CF731C2E /* AudiomaxxerWidgets */;
+			targetProxy = 4D41D978F3FC9421690F5D1E /* PBXContainerItemProxy */;
+		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
@@ -442,6 +547,23 @@
 				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Debug;
+		};
+		07C1562F9EC51CA5D0A2C5C7 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				INFOPLIST_FILE = Sources/Widgets/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.hreinsson.SoundMaXXer.Widgets;
+				PRODUCT_NAME = AudiomaxxerWidgets;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) WIDGET_EXTENSION";
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
 		};
 		1C1B45B850D10F7A7DC03AE3 /* Debug */ = {
 			isa = XCBuildConfiguration;
@@ -526,6 +648,23 @@
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		4A9BC8D6E9939ABF584BF7D2 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				INFOPLIST_FILE = Sources/Widgets/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.hreinsson.SoundMaXXer.Widgets;
+				PRODUCT_NAME = AudiomaxxerWidgets;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) WIDGET_EXTENSION";
 				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Debug;
@@ -630,6 +769,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		82A2AA9C926615B7AA96D14B /* Build configuration list for PBXNativeTarget "AudiomaxxerWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4A9BC8D6E9939ABF584BF7D2 /* Debug */,
+				07C1562F9EC51CA5D0A2C5C7 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 		AF90980353673369E5CFA790 /* Build configuration list for PBXNativeTarget "AudiomaxxerExtension" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

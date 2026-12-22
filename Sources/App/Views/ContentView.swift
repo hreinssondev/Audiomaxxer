@@ -550,8 +550,10 @@ struct StatusLine: View {
     private static let demo = Demo.on
 
     @Environment(\.scenePhase) private var scenePhase
-    /// "Change Output" was chosen: iOS's picker is mounted until it closes (see RoutePicker).
-    @State private var changingOutput = false
+    /// iOS's picker, mounted until it closes (see RoutePicker): for "Change Output", or for "Play
+    /// without Audiomaxxer".
+    @State private var picker: PickerUse?
+    private enum PickerUse { case changeOutput, release }
 
     /// Not chosen yet: the status line opens iOS's output picker (see RoutePicker). Not while our
     /// own output is dragged onto Audiomaxxer (`loopback`), so the session restart can free it.
@@ -566,14 +568,19 @@ struct StatusLine: View {
             .overlay {
                 // Outside the if below: choosing another output there ends Audiomaxxer, and the
                 // picker must not go while it is still open.
-                if changingOutput {
-                    SystemRoutePicker(openNow: true) { changingOutput = false }
+                if let use = picker {
+                    SystemRoutePicker(openNow: true,
+                                      onOpen: { if use == .release { io.releaseSoon() } },
+                                      onClose: { opened in
+                                          picker = nil
+                                          if use == .release, !opened { io.release() }
+                                      })
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
             }
             .onChange(of: scenePhase) { _, phase in
-                if phase == .background { changingOutput = false }
+                if phase == .background { picker = nil }
             }
     }
 
@@ -588,7 +595,7 @@ struct StatusLine: View {
                 .overlay {
                     ReleaseMenuButton(routeName: io.routeName, localRouteName: io.localRouteName,
                                       airPlayName: io.airPlay?.name, enabled: !io.releasing,
-                                      changeOutput: { changingOutput = true }) { io.release() }
+                                      changeOutput: { picker = .changeOutput }) { picker = .release }
                         .accessibilityLabel("Output")
                         .accessibilityHint("AirPlay, change the output, or play without Audiomaxxer")
                 }

@@ -24,23 +24,35 @@ import os
 /// "Change Output" (2026-12-16, the status-line menu while Audiomaxxer is the output): `openNow`
 /// mounts it only for one opening. It opens itself and calls `onClose` once iOS's picker has
 /// closed (or never opened), so the status line can take it away again at once.
+///
+/// "Play without Audiomaxxer" opens it too (0.5.0) and ends Audiomaxxer while it is open. When iOS
+/// ends an extension's session while it isn't looking for devices, it kills the app as well; it
+/// looks for them while its picker is open and about 3 s after. In the system logs of 2026-12-14
+/// the app survived every release made then, and none of the others (18 of 18).
 struct SystemRoutePicker: UIViewRepresentable {
     var openNow = false
-    var onClose: (() -> Void)?
+    var onOpen: (() -> Void)?
+    /// Whether iOS's picker had opened at all.
+    var onClose: ((_ opened: Bool) -> Void)?
 
     final class Coordinator: NSObject, AVRoutePickerViewDelegate {
-        var onClose: (() -> Void)?
+        var onOpen: (() -> Void)?
+        var onClose: ((Bool) -> Void)?
         var opened = false
         private var closed = false
 
         func close() {
             guard !closed else { return }
             closed = true
-            onClose?()
+            onClose?(opened)
         }
 
         func routePickerViewWillBeginPresentingRoutes(_ routePickerView: AVRoutePickerView) {
-            MainActor.assumeIsolated { opened = true }
+            MainActor.assumeIsolated {
+                guard !opened else { return }
+                opened = true
+                onOpen?()
+            }
         }
 
         func routePickerViewDidEndPresentingRoutes(_ routePickerView: AVRoutePickerView) {
@@ -57,6 +69,7 @@ struct SystemRoutePicker: UIViewRepresentable {
         v.activeTintColor = .clear
         if openNow {
             let c = context.coordinator
+            c.onOpen = onOpen
             c.onClose = onClose
             v.delegate = c
             Task { @MainActor [weak v] in
@@ -74,6 +87,7 @@ struct SystemRoutePicker: UIViewRepresentable {
     }
 
     func updateUIView(_ v: FilledRoutePickerView, context: Context) {
+        context.coordinator.onOpen = onOpen
         context.coordinator.onClose = onClose
     }
 }

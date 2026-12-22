@@ -487,7 +487,17 @@ final class AudioIO: ObservableObject {
 
     // MARK: - Release
 
-    /// "Play without Audiomaxxer": asks the extension to end its session, so iOS goes back to the
+    /// "Play without Audiomaxxer" once iOS's picker has opened: a moment later, so iOS is looking
+    /// for devices by then and doesn't kill the app with the session (see SystemRoutePicker).
+    func releaseSoon() {
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard let self, self.extensionConnected, !self.releasing else { return }
+            self.release()
+        }
+    }
+
+    /// Asks the extension to end its session, so iOS goes back to the
     /// normal output (the app's own route picker can't: it shows our own output as selected).
     func release() {
         stopAirPlay()

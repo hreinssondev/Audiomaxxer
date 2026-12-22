@@ -25,12 +25,18 @@
 //  system output (picking another output in iOS's picker would replace Audiomaxxer). Only the
 //  speaker override is in our hands: apps can't list or choose Bluetooth devices. See playOnSpeaker.
 //
+//  Staying alive (0.5.0): with its audio stopped, iOS suspends the app within seconds, and nothing
+//  starts the audio again. So after an interruption it is retried even if iOS never says it ended,
+//  on background time asked for (stayAwake), and whenever the app comes to the front.
+//  ConnectionLog keeps a record of it on the phone.
+//
 //  The rest of this file is as it was at the tag manual-changing (2026-12-13), restored on
 //  2026-12-14: the output-selection tracking that came after it is gone again.
 
 import AVFoundation
 import DSPKit
 import Synchronization
+import UIKit
 import os
 
 /// Tells the local render block to stand aside (play silence, pull nothing) while AirPlay has
@@ -116,12 +122,22 @@ final class AudioIO: ObservableObject {
     /// Our output is CarPlay (refreshRoute).
     private var routeIsCarPlay = false
 
+    /// A call, Siri, an alarm… took the audio. Cleared once it runs again (retried in `tick`).
     private var interrupted = false
+    /// Why the audio didn't start, so the log has it once and not at every retry.
+    private var startProblem: String?
+    /// Background time asked for while the audio is stopped (stayAwake); once per stop.
+    private var awakeTask = UIBackgroundTaskIdentifier.invalid
+    private var awakeAsked = false
     private var lastStartAttempt: TimeInterval = 0
     private var observers: [NSObjectProtocol] = []
     private var volumeKVO: NSKeyValueObservation?
 
     private init() {
+        ConnectionLog.appStarted()
+        MDPLinkReceiver.shared.onListenerRepair = { err, reopened in
+            ConnectionLog.add("listening socket broken (errno \(err)), \(reopened ? "opened again" : "retrying")")
+        }
         if !MDPLinkReceiver.shared.start() { status = "Cannot open the local listening socket" }
         observeSession()
     }
@@ -146,6 +162,29 @@ final class AudioIO: ObservableObject {
                                         object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.handleMediaServicesReset() }
         })
+        // iOS 27's replacements for the interruption notification, which it still sends. Handling
+        // both does no harm: they only mark the interruption or start audio that isn't running.
+        observers.append(nc.addObserver(forName: AVAudioSession.didBecomeInactiveNotification,
+                                        object: nil, queue: .main) { [weak self] note in
+            let ctx = note.userInfo?[AVAudioSession.deactivationContextKey] as? AVAudioSession.DeactivationContext
+            let bySystem = ctx?.source == .system
+            let interruption = ctx?.interruptionContext != nil
+            Task { @MainActor in self?.sessionDeactivated(bySystem: bySystem, interruption: interruption) }
+        })
+        observers.append(nc.addObserver(forName: AVAudioSession.resumptionRecommendationNotification,
+                                        object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.resumptionRecommended() }
+        })
+        observers.append(nc.addObserver(forName: UIApplication.didBecomeActiveNotification,
+                                        object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.appBecameActive() }
+        })
+        // Sent on a swipe-away while the app runs in the background. No hop to a Task: the app
+        // ends as soon as this returns.
+        observers.append(nc.addObserver(forName: UIApplication.willTerminateNotification,
+                                        object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { ConnectionLog.appEnding(self?.stateForLog ?? "") }
+        })
         volumeKVO = AVAudioSession.sharedInstance().observe(\.outputVolume, options: [.initial, .new]) { _, change in
             let v = change.newValue ?? 0
             Task { @MainActor in
@@ -159,10 +198,13 @@ final class AudioIO: ObservableObject {
         guard let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
         switch type {
         case .began:
+            ConnectionLog.add("audio interrupted")
             interrupted = true
             stopEngine()
-            status = "Interrupted (call or another app took audio)"
+            status = Self.interruptedStatus
+            stayAwake()
         case .ended:
+            ConnectionLog.add("interruption ended")
             interrupted = false
             start()
         @unknown default:
@@ -170,8 +212,61 @@ final class AudioIO: ObservableObject {
         }
     }
 
+    private static let interruptedStatus = "Interrupted (call or another app took audio)"
+
+    /// iOS 27: the session went inactive. Only marked here; the interruption notification stops
+    /// the engine, so a deactivation that leaves it running doesn't silence it. Our own
+    /// setActive(false) (leaveLoop) comes here too.
+    private func sessionDeactivated(bySystem: Bool, interruption: Bool) {
+        ConnectionLog.add("session deactivated by \(bySystem ? "iOS" : "the app")\(interruption ? " (interruption)" : "")")
+        if bySystem && interruption && !alive { interrupted = true }
+    }
+
+    /// iOS 27: the interruption is over. Audiomaxxer resumes whatever iOS recommends: it mixes with
+    /// the others and has to keep running for the extension.
+    private func resumptionRecommended() {
+        ConnectionLog.add("iOS: the audio may resume")
+        if !alive { start() }
+    }
+
+    private func appBecameActive() {
+        // Suspended meanwhile? Its sockets are broken then: check now, not at the next probe.
+        MDPLinkReceiver.shared.checkListener()
+        guard !alive else { return }
+        ConnectionLog.add("app opened with the audio stopped: starting it")
+        start()
+    }
+
+    // MARK: - Staying alive
+
+    private var alive: Bool { running && avEngine.isRunning }
+
+    /// The audio is stopped: asks iOS for time (usually about 30 s) to get it going again before
+    /// the app is suspended. Once per stop; given back as soon as the audio runs.
+    private func stayAwake() {
+        guard !awakeAsked else { return }
+        awakeAsked = true
+        awakeTask = UIApplication.shared.beginBackgroundTask(withName: "Restart the audio") { [weak self] in
+            ConnectionLog.add("audio still stopped and the background time is up: iOS suspends the app now")
+            ConnectionLog.flush()
+            self?.endAwakeTask()
+        }
+    }
+
+    private func endAwakeTask() {
+        guard awakeTask != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(awakeTask)
+        awakeTask = .invalid
+    }
+
+    private var stateForLog: String {
+        "audio \(alive ? "running" : interrupted ? "interrupted" : "stopped"), "
+            + (extensionConnected ? "Audiomaxxer is the output, sound to \(routeName)" : "Audiomaxxer isn't the output")
+    }
+
     private func handleMediaServicesReset() {
         log.notice("media services were reset")
+        ConnectionLog.add("media services were reset")
         stopEngine()
         avEngine = AVAudioEngine()
         interrupted = false
@@ -241,9 +336,7 @@ final class AudioIO: ObservableObject {
                 carPlay.ruleOutPlayback()
                 log.notice("CarPlay: playback mode couldn't be set up; back to the iPhone mic")
             }
-            let ns = error as NSError
-            status = "Audio session failed: \(ns.domain) \(ns.code)"
-            log.error("session failed \(ns.domain, privacy: .public) \(ns.code)")
+            startFailed("Audio session failed", error)
             return
         }
         sessionMode = mode
@@ -285,19 +378,32 @@ final class AudioIO: ObservableObject {
         do {
             try avEngine.start()
         } catch {
-            let ns = error as NSError
-            status = "Audio engine failed: \(ns.domain) \(ns.code)"
+            startFailed("Audio engine failed", error)
             return
         }
         running = true
         sampleRate = sr
         status = "Ready"
+        interrupted = false
+        startProblem = nil
         refreshRoute()
+        ConnectionLog.add("audio started, \(Int(sr)) Hz, \(localRouteName)")
         log.notice("started sr=\(sr) route=\(self.routeName, privacy: .public)")
         if mode != .normal {
             let now = carPlayRoute().map(CarPlayAudio.describe) ?? "no route yet"
             log.notice("audio session \(mode.description, privacy: .public): \(now, privacy: .public)")
         }
+    }
+
+    private func startFailed(_ what: String, _ error: Error) {
+        let ns = error as NSError
+        let problem = "\(what): \(ns.domain) \(ns.code)"
+        // During a call every retry fails: keep saying why.
+        status = interrupted ? Self.interruptedStatus : problem
+        log.error("\(problem, privacy: .public)")
+        guard startProblem != problem else { return }
+        startProblem = problem
+        ConnectionLog.add("audio didn't start: \(problem)")
     }
 
     private func stopEngine() {
@@ -320,6 +426,7 @@ final class AudioIO: ObservableObject {
             extensionConnected = link.hasPeer
             if !link.hasPeer { releasing = false }
             log.notice("extension \(link.hasPeer ? "connected" : "disconnected", privacy: .public)")
+            ConnectionLog.add(link.hasPeer ? "Audiomaxxer is the output" : "Audiomaxxer is no longer the output")
         }
         // Audiomaxxer no longer the output: let the receiver go after a moment, or it stays on
         // its AirPlay input playing silence.
@@ -333,10 +440,16 @@ final class AudioIO: ObservableObject {
                 extensionGoneSince = now
             }
         }
-        let alive = running && avEngine.isRunning
-        if !alive && !interrupted && ProcessInfo.processInfo.systemUptime - lastStartAttempt > 2 {
-            start()
+        // The audio stopped (an interruption, a change of hardware, a failed start): start it again.
+        // During an interruption less often, but iOS may never say that it ended.
+        if alive {
+            endAwakeTask()
+            awakeAsked = false
+        } else {
+            stayAwake()
+            if ProcessInfo.processInfo.systemUptime - lastStartAttempt > (interrupted ? 5 : 2) { start() }
         }
+        ConnectionLog.beat(stateForLog)
         // On CarPlay only: its fallback, and changes that came too soon after a start.
         if routeIsCarPlay || sessionMode != .normal { checkCarPlay() }
     }
@@ -367,6 +480,7 @@ final class AudioIO: ObservableObject {
             loopback = loop
             dsp?.setMuted(loop)
             log.notice("loopback \(loop) route=\(name, privacy: .public)")
+            ConnectionLog.add(loop ? "our own output went onto Audiomaxxer (muted)" : "our own output is off Audiomaxxer")
             if loop { leaveLoop() }
         }
     }
@@ -379,6 +493,7 @@ final class AudioIO: ObservableObject {
         stopAirPlay()
         let sent = MDPLinkReceiver.shared.sendRelease()
         log.notice("release requested, sent=\(sent)")
+        ConnectionLog.add("Play without Audiomaxxer\(sent ? "" : ": the extension had already gone")")
         guard sent else { return }
         releasing = true
         // The extension normally goes within 0.3 s; don't leave "Switching…" up if it doesn't.

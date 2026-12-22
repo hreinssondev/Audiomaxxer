@@ -43,6 +43,7 @@
 		DE01391A58BE45022F6493FA /* RoutePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78039AE2946BB9949ABFDA03 /* RoutePicker.swift */; };
 		E32FB949A34FC5710D678B25 /* Presets.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD27A94F2E02CE9ACBACC18F /* Presets.swift */; };
 		E81E7FD68A40837E666A4AF6 /* Network.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = DFFA9BDA024FC840CC0E8669 /* Network.framework */; };
+		EE68A55028A96E35F93F419C /* ConnectionLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 197AAB262F7C6A91A6FFB1D5 /* ConnectionLog.swift */; };
 		F7A1D91B1F472AA7A1D15983 /* DSPKit in Frameworks */ = {isa = PBXBuildFile; productRef = 2B1E3517C683634B3ADA1B05 /* DSPKit */; };
 /* End PBXBuildFile section */
 
@@ -75,6 +76,7 @@
 		0DD7E5F2DD8D2609D7E72DAF /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		16C23F3DDA26208A3F5B08FB /* CarPlayAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarPlayAudio.swift; sourceTree = "<group>"; };
 		19073517710963D42CFB75EF /* AudiomaxxerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudiomaxxerApp.swift; sourceTree = "<group>"; };
+		197AAB262F7C6A91A6FFB1D5 /* ConnectionLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionLog.swift; sourceTree = "<group>"; };
 		2EE1AF34949EC7D849C41CF6 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		38C701D8FEA8854BFCE50DF7 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		3AE0EA9181717580FF5713EE /* PreampSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreampSection.swift; sourceTree = "<group>"; };
@@ -234,6 +236,7 @@
 				19073517710963D42CFB75EF /* AudiomaxxerApp.swift */,
 				BA96A3BBE534725A92856EF1 /* AutoEqCatalog.swift */,
 				16C23F3DDA26208A3F5B08FB /* CarPlayAudio.swift */,
+				197AAB262F7C6A91A6FFB1D5 /* ConnectionLog.swift */,
 				00A0972AB6191AA8E427291C /* Demo.swift */,
 				837F82639EEBB21AF00B68E6 /* Info.plist */,
 				944F10DEE864C4E44D5827E4 /* OutputColors.swift */,
@@ -384,6 +387,7 @@
 				46523D94BBB74C64C30BF1EF /* AutoEqSearchView.swift in Sources */,
 				587813AABD9B3CB30C1C913F /* CarPlayAudio.swift in Sources */,
 				05D9F5F217CDAD0745FA2D85 /* ConfigViews.swift in Sources */,
+				EE68A55028A96E35F93F419C /* ConnectionLog.swift in Sources */,
 				ABEAFDDA283C3A037C92EF0A /* ContentView.swift in Sources */,
 				1B72E953DAE1F95EC032CD24 /* Demo.swift in Sources */,
 				B6B8F9A5E00D118FBC675198 /* EQGraph.swift in Sources */,
@@ -493,7 +497,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 8;
+				CURRENT_PROJECT_VERSION = 9;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = 8FB39RNRQQ;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -513,7 +517,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
-				MARKETING_VERSION = 0.4.0;
+				MARKETING_VERSION = 0.5.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -561,7 +565,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 8;
+				CURRENT_PROJECT_VERSION = 9;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = 8FB39RNRQQ;
 				ENABLE_NS_ASSERTIONS = NO;
@@ -575,7 +579,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
-				MARKETING_VERSION = 0.4.0;
+				MARKETING_VERSION = 0.5.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";

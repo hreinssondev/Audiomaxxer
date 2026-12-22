@@ -566,7 +566,10 @@ final class AppModel: ObservableObject {
 
         guard let d = io.dsp else { return }
         let m = d.readMeters(reset: true)
-        meters = m
+        // In the background nobody sees them, and every change makes SwiftUI go through the whole
+        // screen again, 10 times a second.
+        let visible = UIApplication.shared.applicationState != .background
+        if visible { meters = m }
 
         guard !bypass else { return }
         let pre = active.preamp
@@ -578,7 +581,7 @@ final class AppModel: ObservableObject {
         } else if distortion.bassCutDB > 0 {
             distortion.reset()
         }
-        if guardDB != guardCut { guardDB = guardCut }
+        if visible, guardDB != guardCut { guardDB = guardCut }
 
         if guardCut != pushedGuardCut { push() }
     }

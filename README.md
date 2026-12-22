@@ -88,7 +88,10 @@ Audiomaxxer app ── jitter buffer + drift-correcting windowed-sinc resampler
 
 - The extension can't play audio itself, so the app does it. The app runs in the
   background with the `audio` background mode and plays silence while idle, so its
-  listener is always reachable.
+  listener is always reachable. If the audio is interrupted (a call, Siri…) it is retried
+  until it runs again, and a listening socket that iOS broke is opened again.
+- `Library/Caches/connection.log` in the app's container notes when the audio stopped and
+  came back and how the last run ended (`Sources/App/ConnectionLog.swift` says how to read it).
 - The virtual device and the real output run on different clocks. The resampler
   follows the buffer level, a few ppm at a time, so there are no periodic dropouts.
   It also converts 48 kHz to the output's rate (44.1, 96 kHz…).
@@ -130,7 +133,7 @@ Needs Xcode 27 and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 bash Scripts/build.sh          # xcodegen + build + install on the connected iPhone
 cd Packages/DSPKit && swift test   # DSP unit tests (run on the Mac)
 bash Scripts/test-carplay.sh       # CarPlay session logic (on the Mac)
-bash Scripts/test-link.sh          # extension-to-app link: force quit, reconnects (Mac)
+bash Scripts/test-link.sh          # extension-to-app link: force quit, reconnects, repair (Mac)
 ```
 
 To build under your own team, change `DEVELOPMENT_TEAM` and the bundle IDs in

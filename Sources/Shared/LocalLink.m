@@ -338,6 +338,18 @@ BOOL MDPAppIsRunning(void) {
 #define RECV_RING_SAMPLES (48000 * 2 * 2)
 #define RX_BUF_BYTES      65536     // 1 チャンク（最大 16396 バイト）より十分大きく取る
 
+// Audiomaxxer: keeping the listening sockets alive (from 786e7a8, 2026-12-14).
+//
+// When iOS suspends the app (its audio stopped and didn't come back) it makes the app's sockets
+// "defunct". A defunct listening socket refuses the extension's connects but gives no sign here:
+// a non-blocking accept on it returns EWOULDBLOCK, as if nobody had called. The extension then
+// can't reach the app until the app is restarted. It does leave an error in SO_ERROR, so that is
+// checked: every second while nobody is connected, when the connection ends (iOS breaks both at
+// once) and when the app comes back to the front (-checkListener). A broken one is closed and
+// opened again.
+#define RX_PROBE_SECONDS    1.0
+#define RX_RELISTEN_SECONDS 1.0     // retry opening it this often while that fails
+
 @implementation MDPLinkReceiver {
     int _listenFd;
     int _peerFd;
@@ -355,6 +367,12 @@ BOOL MDPAppIsRunning(void) {
     // Audiomaxxer: where the current connection's samples start. The reader never reads below
     // it, so a new connection doesn't begin with the tail the previous one left unread.
     _Atomic uint64_t _floor;
+    // Audiomaxxer: the listening socket's health (all on _q).
+    BOOL _wantListening;
+    uint64_t _lastProbe;
+    uint64_t _listenBuilt;
+    uint64_t _listenLost;
+    double _relistenDelay;
 }
 
 + (MDPLinkReceiver *)shared {
@@ -390,8 +408,28 @@ BOOL MDPAppIsRunning(void) {
     return (uint32_t)(samples / 2);
 }
 
+// Audiomaxxer: everything that touches the sockets runs on _q, so the listening socket can be
+// opened again there without racing the main thread.
 - (BOOL)start {
+    __block BOOL ok = NO;
+    dispatch_sync(_q, ^{
+        self->_wantListening = YES;
+        ok = [self openListener];
+        if (ok && !self->_timer) {
+            self->_timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, self->_q);
+            dispatch_source_set_timer(self->_timer, DISPATCH_TIME_NOW, 5 * NSEC_PER_MSEC, 1 * NSEC_PER_MSEC);
+            __weak typeof(self) weak = self;
+            dispatch_source_set_event_handler(self->_timer, ^{ [weak pump]; });
+            dispatch_resume(self->_timer);
+        }
+    });
+    return ok;
+}
+
+/// Opens the listening socket if it isn't open. _q only.
+- (BOOL)openListener {
     if (_listenFd >= 0) return YES;
+    _listenLost = mach_absolute_time();     // the next try, if this one fails, counts from here
     int fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) {
         os_log_error(MDPLinkLog(), "receiver socket 失敗 errno=%d", errno);
@@ -419,20 +457,15 @@ BOOL MDPAppIsRunning(void) {
     int fl = fcntl(fd, F_GETFL, 0);
     fcntl(fd, F_SETFL, fl | O_NONBLOCK);
     _listenFd = fd;
-    _rxLen = 0;
+    if (_peerFd < 0) _rxLen = 0;
+    _lastProbe = _listenBuilt = mach_absolute_time();
     os_log_error(MDPLinkLog(), "MDP receiver 待ち受け開始 port=%d", MDP_LINK_PORT);
-    [self openPresence];
-
-    _timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, _q);
-    dispatch_source_set_timer(_timer, DISPATCH_TIME_NOW, 5 * NSEC_PER_MSEC, 1 * NSEC_PER_MSEC);
-    __weak typeof(self) weak = self;
-    dispatch_source_set_event_handler(_timer, ^{ [weak pump]; });
-    dispatch_resume(_timer);
+    if (_presenceFd < 0) [self openPresence];
     return YES;
 }
 
 /// Audiomaxxer: tells the extension the app runs (MDPAppIsRunning). If this fails, Audiomaxxer
-/// isn't offered as an output, so it is logged.
+/// isn't offered as an output, so it is logged (and tried again at the next probe). _q only.
 - (void)openPresence {
     int fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) { os_log_error(MDPLinkLog(), "presence socket errno=%d", errno); return; }
@@ -440,7 +473,10 @@ BOOL MDPAppIsRunning(void) {
     setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
     struct sockaddr_in a = MDPLoopback(MDP_PRESENCE_PORT);
     if (bind(fd, (struct sockaddr *)&a, sizeof(a)) != 0 || listen(fd, 16) != 0) {
-        os_log_error(MDPLinkLog(), "presence listen on port %d failed errno=%d", MDP_PRESENCE_PORT, errno);
+        static int logged = 0;
+        if (logged++ < 5) {
+            os_log_error(MDPLinkLog(), "presence listen on port %d failed errno=%d", MDP_PRESENCE_PORT, errno);
+        }
         close(fd);
         return;
     }
@@ -448,9 +484,68 @@ BOOL MDPAppIsRunning(void) {
     _presenceFd = fd;
 }
 
+/// 0 while a listening socket is usable. A defunct one keeps an error in SO_ERROR (see
+/// RX_PROBE_SECONDS); getsockopt failing counts as broken too.
+static int MDPSocketError(int fd) {
+    int e = 0;
+    socklen_t l = sizeof(e);
+    if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &e, &l) != 0) e = errno ? errno : EBADF;
+    return e;
+}
+
+/// Checks both listening sockets and replaces a broken one. _q only.
+- (void)probeListener {
+    _lastProbe = mach_absolute_time();
+    if (_presenceFd >= 0) {
+        int e = MDPSocketError(_presenceFd);
+        if (e != 0) {
+            os_log_error(MDPLinkLog(), "presence socket broken errno=%d, opening it again", e);
+            close(_presenceFd);
+            _presenceFd = -1;
+        }
+    }
+    if (_presenceFd < 0 && _wantListening) [self openPresence];
+    if (_listenFd >= 0) {
+        int e = MDPSocketError(_listenFd);
+        if (e != 0) [self abandonListener:e];
+    }
+}
+
+/// Closes a broken listening socket and opens a new one (pump retries if that fails). One that
+/// lasted is replaced at once; one that breaks again within 10 s waits longer each time, 1, 2,
+/// 4 … 30 s, instead of being opened every second. _q only.
+- (void)abandonListener:(int)err {
+    BOOL lasted = MDPSecondsSince(_listenBuilt) >= 10;
+    _relistenDelay = lasted ? 0 : MIN(MAX(_relistenDelay * 2, 1), 30);
+    os_log_error(MDPLinkLog(), "listening socket broken errno=%d, opening it again in %.0f s", err, _relistenDelay);
+    close(_listenFd);
+    _listenFd = -1;
+    _listenLost = mach_absolute_time();
+    BOOL ok = lasted && [self openListener];
+    [self reportRepair:err reopened:ok];
+}
+
+- (void)reportRepair:(int)err reopened:(BOOL)ok {
+    void (^cb)(int, BOOL) = self.onListenerRepair;
+    if (cb) dispatch_async(dispatch_get_main_queue(), ^{ cb(err, ok); });
+}
+
+- (void)checkListener {
+    dispatch_async(_q, ^{ if (self->_wantListening) [self probeListener]; });
+}
+
+/// The extension's connection ended. _q only.
+- (void)closePeer {
+    if (_peerFd >= 0) { close(_peerFd); _peerFd = -1; }
+    _rxLen = 0;
+    // iOS breaks the connection and the listening sockets together when it suspends the app.
+    [self probeListener];
+}
+
 - (void)stop {
-    if (_timer) { dispatch_source_cancel(_timer); _timer = nil; }
     dispatch_async(_q, ^{
+        self->_wantListening = NO;
+        if (self->_timer) { dispatch_source_cancel(self->_timer); self->_timer = nil; }
         if (self->_presenceFd >= 0) { close(self->_presenceFd); self->_presenceFd = -1; }
         if (self->_peerFd >= 0) { close(self->_peerFd); self->_peerFd = -1; }
         if (self->_listenFd >= 0) { close(self->_listenFd); self->_listenFd = -1; }
@@ -531,7 +626,12 @@ BOOL MDPAppIsRunning(void) {
 }
 
 - (void)pump {
-    if (_listenFd < 0) return;
+    // Audiomaxxer: a listening socket that couldn't be opened again is retried here.
+    if (_listenFd < 0 && _wantListening
+        && MDPSecondsSince(_listenLost) >= MAX(_relistenDelay, RX_RELISTEN_SECONDS)
+        && [self openListener]) {
+        [self reportRepair:0 reopened:YES];
+    }
     // Audiomaxxer: presence checks only need the connection to be made.
     for (int i = 0; _presenceFd >= 0 && i < 16; i++) {
         int c = accept(_presenceFd, NULL, NULL);
@@ -539,6 +639,9 @@ BOOL MDPAppIsRunning(void) {
         close(c);
     }
     if (_peerFd < 0) {
+        // Audiomaxxer: nobody connected: are the listening sockets still alive?
+        if (MDPSecondsSince(_lastProbe) >= RX_PROBE_SECONDS) [self probeListener];
+        if (_listenFd < 0) return;
         int c = accept(_listenFd, NULL, NULL);
         if (c >= 0) {
             // sendRelease writes to the extension, which may already be gone: EPIPE, not SIGPIPE.
@@ -561,15 +664,13 @@ BOOL MDPAppIsRunning(void) {
         ssize_t n = recv(_peerFd, _rxBuf + _rxLen, RX_BUF_BYTES - _rxLen, 0);
         if (n == 0) {
             os_log(MDPLinkLog(), "相手が切断した");
-            close(_peerFd); _peerFd = -1;
-            _rxLen = 0;
+            [self closePeer];
             return;
         }
         if (n < 0) {
-            if (errno == EAGAIN || errno == EWOULDBLOCK) return;
+            if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) return;
             os_log_error(MDPLinkLog(), "recv 失敗 errno=%d", errno);
-            close(_peerFd); _peerFd = -1;
-            _rxLen = 0;
+            [self closePeer];
             return;
         }
         // n は 4 の倍数とは限らない。端数は _rxBuf に残したまま次の recv と繋ぐ。

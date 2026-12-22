@@ -67,8 +67,15 @@ BOOL MDPAppIsRunning(void);
 /// 設計上の定数なので、遅れの表示にはこちらを使う。
 /// bufferedFrames はその瞬間の溜まりで、払うたびに動く。
 @property (class, nonatomic, readonly) uint32_t targetFrames;
+/// Opens the listening socket if it isn't open. Not from the receiver's own callbacks' queue.
 - (BOOL)start;
 - (void)stop;
+/// Audiomaxxer: checks the listening sockets now and opens them again if iOS broke them while the
+/// app was suspended (also done every second while the extension isn't connected). Any thread.
+- (void)checkListener;
+/// Audiomaxxer: the listening socket was broken (errno; 0 when it is the retry that worked) and
+/// was opened again, or not yet (it keeps trying). Called on the main queue; set it before -start.
+@property (nonatomic, copy, nullable) void (^onListenerRepair)(int err, BOOL reopened);
 /// 受信済みのサンプルを取り出す。足りない分は無音で埋める。
 - (uint32_t)readInterleaved:(float *)out frames:(uint32_t)frames;
 /// Drops up to `frames` buffered frames (used to trim latency after a stall).

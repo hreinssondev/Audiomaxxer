@@ -16,9 +16,9 @@
 //  AirPlay 1 sender (RAOPSession) while the local engine plays silence; see startAirPlay.
 //
 //  CarPlay (2026-12-14): .playAndRecord took the car's mic, and the car then played our sound on
-//  its call channel (mono, narrowband). On CarPlay only, the input is pinned to the iPhone's mic,
-//  and if the sound still comes at call quality the session falls back to .playback
-//  (CarPlayAudio.swift). Every other output keeps the session exactly as before (mode .normal).
+//  its call channel (mono, narrowband). On CarPlay only, other ways to set the session up are
+//  tried, each once per connection (CarPlayAudio.swift). Every other output keeps the session
+//  exactly as before (mode .normal).
 //
 //  Change Output (2026-12-16): the status-line menu moves our own output between the iPhone's
 //  speaker and the headphones/Bluetooth/USB device iOS has connected, while Audiomaxxer stays the
@@ -336,14 +336,14 @@ final class AudioIO: ObservableObject {
 
         let session = AVAudioSession.sharedInstance()
         // .normal on every output but CarPlay: the session as it always was.
-        let route = carPlayRoute()
-        let mode = route.map { carPlay.mode(for: $0) } ?? .normal
+        followCarPlay()
+        let mode = carPlay.mode
         var step = "category"
         do {
             if mode == .playback {
                 try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
             } else {
-                try session.setCategory(.playAndRecord, mode: .default,
+                try session.setCategory(.playAndRecord, mode: mode == .videoMode ? .videoRecording : .default,
                                         options: [.defaultToSpeaker, .mixWithOthers, .allowBluetoothA2DP])
             }
             step = "preferences"
@@ -368,10 +368,9 @@ final class AudioIO: ObservableObject {
             // A new category drops the override.
             if speakerForced { overrideOutput(toSpeaker: true) }
         } catch {
-            if mode == .playback {
-                // Back to the iPhone mic at the next try, rather than no sound at all.
-                carPlay.ruleOutPlayback()
-                log.notice("CarPlay: playback mode couldn't be set up; back to the iPhone mic")
+            // On CarPlay: the next mode at the next try, rather than no sound at all.
+            if let line = carPlay.startFailed(in: mode, refused: step == "category", interrupted: interrupted) {
+                ConnectionLog.add(line)
             }
             startFailed("Audio session failed (\(step))", error)
             return
@@ -426,9 +425,9 @@ final class AudioIO: ObservableObject {
         refreshRoute()
         ConnectionLog.add("audio started, \(Int(sr)) Hz, \(localRouteName)\(avEngine.isRunning ? "" : ", but the engine stopped at once")")
         log.notice("started sr=\(sr) route=\(self.routeName, privacy: .public)")
-        if mode != .normal {
+        if carPlay.connected {
             let now = carPlayRoute().map(CarPlayAudio.describe) ?? "no route yet"
-            log.notice("audio session \(mode.description, privacy: .public): \(now, privacy: .public)")
+            ConnectionLog.add("CarPlay: started in \(mode): \(now)")
         }
     }
 
@@ -487,8 +486,8 @@ final class AudioIO: ObservableObject {
             if ProcessInfo.processInfo.systemUptime - lastStartAttempt > (interrupted ? 5 : 2) { start() }
         }
         ConnectionLog.beat(stateForLog)
-        // On CarPlay only: its fallback, and changes that came too soon after a start.
-        if routeIsCarPlay || sessionMode != .normal { checkCarPlay() }
+        // On CarPlay only: how the mode does, and changes that came too soon after a start.
+        if routeIsCarPlay || carPlay.connected || sessionMode != .normal { checkCarPlay() }
     }
 
     private func refreshRoute() {
@@ -723,28 +722,40 @@ final class AudioIO: ObservableObject {
         let s = AVAudioSession.sharedInstance()
         let r = s.currentRoute
         guard !r.outputs.isEmpty else { return nil }
-        return CarPlayAudio.Route(carPlay: r.outputs.contains { $0.portType == .carAudio },
+        let carPlayOut = r.outputs.contains { $0.portType == .carAudio }
+        let iPhoneOut = r.outputs.contains { $0.portType == .builtInSpeaker || $0.portType == .builtInReceiver }
+        return CarPlayAudio.Route(carPlay: carPlayOut,
                                   carMicInput: r.inputs.contains { $0.portType == .carAudio },
+                                  // Only asked for when it matters: the sound has left CarPlay.
+                                  carAvailable: !carPlayOut && carPlay.connected
+                                      && s.availableInputs?.contains { $0.portType == .carAudio } == true,
+                                  otherDevice: !carPlayOut && !iPhoneOut,
                                   sampleRate: s.sampleRate,
                                   outputChannels: s.outputNumberOfChannels)
     }
 
-    /// Restarts the session when the route needs another CarPlay mode than the one it was set up
-    /// in. Off CarPlay with the session set up normally (every other output) it changes nothing.
+    /// Tells CarPlayAudio where the sound is now, and logs what it decides.
+    private func followCarPlay() {
+        guard let route = carPlayRoute() else { return }
+        if let line = carPlay.update(route: route, sessionMode: sessionMode, loopback: loopback,
+                                     speakerHeld: speakerForced, now: ProcessInfo.processInfo.systemUptime) {
+            log.notice("\(line, privacy: .public)")
+            ConnectionLog.add(line)
+        }
+    }
+
+    /// Restarts the session when CarPlay needs another mode than the one it was set up in. Off
+    /// CarPlay with the session set up normally (every other output) it changes nothing.
     /// true if it restarted.
     @discardableResult
     private func checkCarPlay() -> Bool {
-        guard running, let route = carPlayRoute() else { return false }
-        let now = ProcessInfo.processInfo.systemUptime
-        if let line = carPlay.update(route: route, sessionMode: sessionMode, loopback: loopback, now: now) {
-            log.notice("\(line, privacy: .public)")
-        }
+        guard running else { return false }
+        followCarPlay()
         // Our output is on Audiomaxxer itself: leaveLoop restarts the session.
         guard !loopback else { return false }
-        let want = carPlay.mode(for: route)
         // Not right after a start: the route is still settling (the next check catches up).
-        guard want != sessionMode, now - lastStartAttempt > 1 else { return false }
-        log.notice("audio session \(self.sessionMode.description, privacy: .public) -> \(want.description, privacy: .public)")
+        guard carPlay.mode != sessionMode,
+              ProcessInfo.processInfo.systemUptime - lastStartAttempt > 1 else { return false }
         start()
         return true
     }

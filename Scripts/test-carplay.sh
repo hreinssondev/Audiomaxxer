@@ -6,5 +6,5 @@ cd "$(dirname "$0")/.."
 OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
 
-swiftc -swift-version 5 Sources/App/CarPlayAudio.swift Tests/CarPlay/main.swift -o "$OUT/carplaytest"
+swiftc -O -swift-version 5 Sources/App/CarPlayAudio.swift Tests/CarPlay/main.swift -o "$OUT/carplaytest"
 "$OUT/carplaytest"

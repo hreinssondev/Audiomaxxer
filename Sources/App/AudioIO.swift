@@ -131,6 +131,9 @@ final class AudioIO: ObservableObject {
     private var awakeTask = UIBackgroundTaskIdentifier.invalid
     private var awakeAsked = false
     private var lastStartAttempt: TimeInterval = 0
+    /// The app isn't paid for (Store): no audio session, and no listening sockets, so the extension
+    /// takes the app as not running and iOS isn't offered Audiomaxxer. Until `setLocked(false)`.
+    private(set) var locked = true
     private var observers: [NSObjectProtocol] = []
     private var volumeKVO: NSKeyValueObservation?
 
@@ -139,7 +142,6 @@ final class AudioIO: ObservableObject {
         MDPLinkReceiver.shared.onListenerRepair = { err, reopened in
             ConnectionLog.add("listening socket broken (errno \(err)), \(reopened ? "opened again" : "retrying")")
         }
-        if !MDPLinkReceiver.shared.start() { status = "Cannot open the local listening socket" }
         observeSession()
     }
 
@@ -245,6 +247,7 @@ final class AudioIO: ObservableObject {
     }
 
     private func appBecameActive() {
+        guard !locked else { return }
         // Suspended meanwhile? Its sockets are broken then: check now, not at the next probe.
         MDPLinkReceiver.shared.checkListener()
         guard !alive else { return }
@@ -323,9 +326,29 @@ final class AudioIO: ObservableObject {
 
     // MARK: - Start / stop
 
+    /// Unlocked: starts the audio. Locked again (a refund): stops everything. The extension then
+    /// finds the app gone and gives the output back.
+    func setLocked(_ lock: Bool) {
+        guard lock != locked else { return }
+        locked = lock
+        ConnectionLog.add(lock ? "locked: the audio stops" : "unlocked")
+        guard lock else { return start() }
+        stopAirPlay()
+        stopEngine()
+        MDPLinkReceiver.shared.stop()
+        listening = false
+        extensionConnected = false
+        releasing = false
+        endAwakeTask()
+        do { try AVAudioSession.sharedInstance().setActive(false) } catch {
+            log.error("deactivate failed \((error as NSError).code)")
+        }
+    }
+
     /// Runs continuously (silence while nothing is routed to us) so the app, and with it the
     /// listening socket, stays alive in the background.
     func start() {
+        guard !locked else { return }
         lastStartAttempt = ProcessInfo.processInfo.systemUptime
         stopEngine()
 
@@ -456,6 +479,7 @@ final class AudioIO: ObservableObject {
     // MARK: - Periodic check (called by the model ~10×/s)
 
     func tick() {
+        guard !locked else { return }
         let link = MDPLinkReceiver.shared
         if listening != link.listening { listening = link.listening }
         if extensionConnected != link.hasPeer {

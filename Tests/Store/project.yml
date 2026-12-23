@@ -1,0 +1,44 @@
+# The Mac test app of Scripts/test-store.sh: the app's Store and paywall, against StoreKit's local
+# test server. The .xcodeproj is generated into build/.
+name: StoreTest
+options:
+  bundleIdPrefix: com.hreinsson.storetest
+  deploymentTarget:
+    macOS: "27.0"
+packages:
+  DSPKit:
+    path: ${ROOT}/Packages/DSPKit
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+    GENERATE_INFOPLIST_FILE: YES
+targets:
+  StoreTestHost:
+    type: application
+    platform: macOS
+    sources:
+      - path: ${ROOT}/Tests/Store/Host.swift
+      - path: ${ROOT}/Sources/App/Store.swift
+      - path: ${ROOT}/Sources/App/Views/PaywallView.swift
+      - path: ${ROOT}/Sources/App/Views/Theme.swift
+    dependencies:
+      - package: DSPKit
+  StoreTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: ${ROOT}/Tests/Store/StoreTests.swift
+      - path: ${ROOT}/StoreKit/Unlock.storekit
+        buildPhase: resources
+    dependencies:
+      - target: StoreTestHost
+schemes:
+  StoreTest:
+    build:
+      targets:
+        StoreTestHost: all
+        StoreTests: [test]
+    test:
+      targets: [StoreTests]

@@ -21,7 +21,13 @@ struct StartIntent: AudioPlaybackIntent {
         #if !WIDGET_EXTENSION
         // Before the first unlock after a reboot the setups can't be read yet.
         guard !AppModel.settingsLocked else { throw StartError.locked }
-        if await !AppModel.shared.io.startFromButton() {
+        let model = AppModel.shared
+        guard await Store.shared.isUnlocked() else {
+            ConnectionLog.add("Start button: not unlocked, opening the app")
+            try await continueInForeground(alwaysConfirm: false)
+            return .result()
+        }
+        if await !model.io.startFromButton() {
             ConnectionLog.add("Start button: the audio doesn't start in the background, opening the app")
             try await continueInForeground(alwaysConfirm: false)
         }

@@ -11,10 +11,12 @@
 		05D9F5F217CDAD0745FA2D85 /* ConfigViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64851EDCC9D5C78DC9087CA9 /* ConfigViews.swift */; };
 		0879486DB573398062F10961 /* AudiomaxxerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19073517710963D42CFB75EF /* AudiomaxxerApp.swift */; };
 		1B72E953DAE1F95EC032CD24 /* Demo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00A0972AB6191AA8E427291C /* Demo.swift */; };
+		204B70C6DED94A3F1320FF03 /* PaywallView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 693C4C93113927E56CCA6D83 /* PaywallView.swift */; };
 		2A78DBE1D48598251946A391 /* CoreAudio.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F020C5507F3306D9C56140D9 /* CoreAudio.framework */; };
 		2BC8CB79DCE960441300CD05 /* Premades.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73C62755BBEB33981BDD65EC /* Premades.swift */; };
 		2BF44AEFF399C4FDAD1F885F /* RAOPSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = B07B1BEBA4E7F4F9058AB46C /* RAOPSession.swift */; };
 		2F32BEB3A3E7C5A84633EF8F /* AudiomaxxerWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 50BEDDC5D46518F723BAA436 /* AudiomaxxerWidgets.appex */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		31D98E0D7A5CA711D724C005 /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00420188F28EC5E2FC94E78 /* Store.swift */; };
 		341CEB158B175C9B88387458 /* LocalLink.m in Sources */ = {isa = PBXBuildFile; fileRef = 6B2CF1162F93A7FF35D2D4BE /* LocalLink.m */; };
 		384A8FBB32C08B1F72B71DB3 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 80ECE52B5F4F27FCD849D232 /* AVFoundation.framework */; };
 		3B9E8A5D70FFA016FD5A8BCA /* StartIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70D7F60ED97BD2A3B893C3BF /* StartIntent.swift */; };
@@ -116,6 +118,7 @@
 		62E7857C3DB64B648A1E6DD7 /* MediaDevice.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MediaDevice.framework; path = System/Library/Frameworks/MediaDevice.framework; sourceTree = SDKROOT; };
 		64851EDCC9D5C78DC9087CA9 /* ConfigViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfigViews.swift; sourceTree = "<group>"; };
 		64A618C777DBC3B8D36969DD /* ReceiverVolume.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReceiverVolume.swift; sourceTree = "<group>"; };
+		693C4C93113927E56CCA6D83 /* PaywallView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaywallView.swift; sourceTree = "<group>"; };
 		6B2CF1162F93A7FF35D2D4BE /* LocalLink.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LocalLink.m; sourceTree = "<group>"; };
 		6DE05783F640249D8AA57BD0 /* MDPDriver.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = MDPDriver.m; sourceTree = "<group>"; };
 		6E6562365F0DA9A58BC2892C /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
@@ -139,6 +142,7 @@
 		AA20902EB0D3D0D206444CBF /* DSPKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = DSPKit; path = Packages/DSPKit; sourceTree = SOURCE_ROOT; };
 		AD27A94F2E02CE9ACBACC18F /* Presets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Presets.swift; sourceTree = "<group>"; };
 		AFCC5637980DEF42F7DF1264 /* AutoEqSearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoEqSearchView.swift; sourceTree = "<group>"; };
+		B00420188F28EC5E2FC94E78 /* Store.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Store.swift; sourceTree = "<group>"; };
 		B07B1BEBA4E7F4F9058AB46C /* RAOPSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RAOPSession.swift; sourceTree = "<group>"; };
 		B9B523FFBFBC4566C7FC05A5 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		BA96A3BBE534725A92856EF1 /* AutoEqCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoEqCatalog.swift; sourceTree = "<group>"; };
@@ -196,6 +200,7 @@
 				A7F6CCCE210CFABF18DB4D75 /* EQGraph.swift */,
 				441DDCC8074F7F9635BC4D64 /* LayerPanels.swift */,
 				80E943669F1BF355D54F4FEF /* OtherViews.swift */,
+				693C4C93113927E56CCA6D83 /* PaywallView.swift */,
 				3AE0EA9181717580FF5713EE /* PreampSection.swift */,
 				78039AE2946BB9949ABFDA03 /* RoutePicker.swift */,
 				0DD7E5F2DD8D2609D7E72DAF /* Theme.swift */,
@@ -307,6 +312,7 @@
 				73C62755BBEB33981BDD65EC /* Premades.swift */,
 				AD27A94F2E02CE9ACBACC18F /* Presets.swift */,
 				E4DDBD059388C38B7C7CA770 /* PrivacyInfo.xcprivacy */,
+				B00420188F28EC5E2FC94E78 /* Store.swift */,
 				8EB0AF9B7338630BE5CB5362 /* AirPlay */,
 				2807410E41C334C4D251F809 /* Views */,
 			);
@@ -494,6 +500,7 @@
 				341CEB158B175C9B88387458 /* LocalLink.m in Sources */,
 				6FA3112406FD1C3E0A6A8803 /* OtherViews.swift in Sources */,
 				8F3E2F59FE68269C3185AC0A /* OutputColors.swift in Sources */,
+				204B70C6DED94A3F1320FF03 /* PaywallView.swift in Sources */,
 				D5F26271F016391C30664CEE /* PreampSection.swift in Sources */,
 				2BC8CB79DCE960441300CD05 /* Premades.swift in Sources */,
 				E32FB949A34FC5710D678B25 /* Presets.swift in Sources */,
@@ -501,6 +508,7 @@
 				9ACC6A05DC3D30F33BCD89D1 /* ReceiverVolume.swift in Sources */,
 				DE01391A58BE45022F6493FA /* RoutePicker.swift in Sources */,
 				3B9E8A5D70FFA016FD5A8BCA /* StartIntent.swift in Sources */,
+				31D98E0D7A5CA711D724C005 /* Store.swift in Sources */,
 				DAA091948D9D9152FC0AC371 /* Theme.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

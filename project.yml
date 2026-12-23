@@ -105,3 +105,13 @@ schemes:
         Audiomaxxer: all
     run:
       config: Debug
+
+  # Runs the app against StoreKit/Unlock.storekit instead of the App Store: the purchase works
+  # without an account and costs nothing.
+  Audiomaxxer (test store):
+    build:
+      targets:
+        Audiomaxxer: all
+    run:
+      config: Debug
+      storeKitConfiguration: StoreKit/Unlock.storekit

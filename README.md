@@ -3,7 +3,7 @@
 A system-wide equalizer for iPhone, using the **Media Device Extension**
 API in iOS 27.
 
-**[Download on the App Store](https://apps.apple.com/app/id6844774503)** · free · [privacy policy](PRIVACY.md) (no data collected)
+**[Download on the App Store](https://apps.apple.com/app/id6844774503)** · one-time purchase · [privacy policy](PRIVACY.md) (no data collected)
 
 Audiomaxxer shows up as an audio output in Control Center. Choose it (there, or by tapping
 the status line in the app), and the audio from any app (Apple Music, Spotify, Tidal,
@@ -138,7 +138,12 @@ bash Scripts/build.sh          # xcodegen + build + install on the connected iPh
 cd Packages/DSPKit && swift test   # DSP unit tests (run on the Mac)
 bash Scripts/test-carplay.sh       # CarPlay session logic (on the Mac)
 bash Scripts/test-link.sh          # extension-to-app link: force quit, reconnects, repair (Mac)
+bash Scripts/test-store.sh         # the purchase, against StoreKit's local test server (Mac)
 ```
+
+Until it is unlocked, the app shows only the paywall and plays nothing. To buy without an
+account or a charge, run the scheme **Audiomaxxer (test store)** from Xcode: it uses
+`StoreKit/Unlock.storekit` instead of the App Store.
 
 To build under your own team, change `DEVELOPMENT_TEAM` and the bundle IDs in
 `project.yml`. Change the protocol identifier `media-device-protocol.com.hreinsson.soundmaxxer`

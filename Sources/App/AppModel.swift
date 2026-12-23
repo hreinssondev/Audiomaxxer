@@ -225,7 +225,10 @@ final class AppModel: ObservableObject {
             }
         }
         io.onEngine = { [weak self] _ in self?.lastBands = nil; self?.profilesChanged() }
-        io.start()
+        // Starts the audio if the app is paid for, now or once it is.
+        let store = Store.shared
+        store.onAccess = { [weak self] in self?.io.setLocked($0 != .unlocked) }
+        io.setLocked(store.access != .unlocked)
         profilesChanged()
         timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in
             Task { @MainActor in AppModel.shared.tick() }
@@ -563,6 +566,7 @@ final class AppModel: ObservableObject {
     // MARK: - Tick (10 Hz)
 
     private func tick() {
+        guard !io.locked else { return }
         io.tick()
 
         let now = ProcessInfo.processInfo.systemUptime

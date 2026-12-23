@@ -1,0 +1,34 @@
+{
+  "identifier" : "5B0C6A41",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+    {
+      "displayPrice" : "2.00",
+      "familyShareable" : false,
+      "internalID" : "7D1E4F20",
+      "localizations" : [
+        {
+          "description" : "Unlocks the whole app. Pay once.",
+          "displayName" : "Unlock Audiomaxxer",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.hreinsson.SoundMaXXer.unlock",
+      "referenceName" : "Unlock Audiomaxxer",
+      "type" : "NonConsumable"
+    }
+  ],
+  "settings" : {
+    "_locale" : "en_US",
+    "_storefront" : "USA"
+  },
+  "subscriptionGroups" : [
+
+  ],
+  "version" : {
+    "major" : 4,
+    "minor" : 0
+  }
+}

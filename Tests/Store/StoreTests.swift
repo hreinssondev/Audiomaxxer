@@ -144,15 +144,23 @@ final class StoreTests: XCTestCase {
         let store = Store(defaults: defaults)
         await wait("nothing bought", store, for: .locked)
         await store.loadProduct()
-        let view = NSHostingView(rootView: PaywallView(hasSetups: true).environmentObject(store)
-            .environment(\.colorScheme, .dark).frame(width: 390, height: 763))
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 390, height: 763), styleMask: .borderless,
+        // An iPhone 12 Pro's screen: 390 x 844 points at 3x, with its safe areas.
+        let size = NSSize(width: 390, height: 844)
+        let view = NSHostingView(rootView: PaywallView(hasSetups: false).environmentObject(store)
+            .padding(.top, 47).padding(.bottom, 34)
+            .frame(width: size.width, height: size.height).background(Theme.background)
+            .environment(\.colorScheme, .dark))
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: .borderless,
                               backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: .darkAqua)
         window.contentView = view
         view.layoutSubtreeIfNeeded()
         try await Task.sleep(for: .seconds(1))
-        let rep = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1170, pixelsHigh: 2532,
+                                                 bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                                 colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        rep.size = size
         view.cacheDisplay(in: view.bounds, to: rep)
         try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: path))
     }

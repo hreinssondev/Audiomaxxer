@@ -133,10 +133,21 @@ final class StoreTests: XCTestCase {
     }
 
     func testRefundWhileClosedLocksAtLaunch() async throws {
-        try await session.buyProduct(identifier: Store.productID)
-        let id = try XCTUnwrap(session.allTransactions().first?.identifier)
-        try session.refundTransaction(identifier: id)
-        try await Task.sleep(for: .milliseconds(500))
+        // Now and then StoreKit's test server doesn't pass a refund on (it has it, but the purchase
+        // stays valid in here for good): buy and refund again then.
+        var refunded = false
+        for _ in 0..<5 where !refunded {
+            session.clearTransactions()
+            try await Task.sleep(for: .milliseconds(200))
+            try await session.buyProduct(identifier: Store.productID)
+            let id = try XCTUnwrap(session.allTransactions().first?.identifier)
+            try session.refundTransaction(identifier: id)
+            for _ in 0..<10 where !refunded {
+                try await Task.sleep(for: .milliseconds(100))
+                if case .verified(let t)? = await Transaction.latest(for: Store.productID) { refunded = t.revocationDate != nil }
+            }
+        }
+        XCTAssertTrue(refunded, "StoreKit knows of the refund")
         defaults.set("Production", forKey: "unlockedIn")
         let store = Store(defaults: defaults)
         XCTAssertEqual(store.access, .unlocked)

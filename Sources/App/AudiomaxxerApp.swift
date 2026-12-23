@@ -17,7 +17,7 @@ struct AudiomaxxerApp: App {
                 .accessibilityHidden(store.access != .unlocked)
                 .overlay {
                     if store.access == .locked {
-                        PaywallView(hasSetups: !model.firstLaunch)
+                        PaywallView()
                             .environmentObject(store)
                             .transition(.opacity)
                     }

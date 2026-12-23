@@ -14,9 +14,6 @@ struct PaywallView: View {
     /// For a moment after such a tap the Unlock button says "Only $2 🥺".
     @State private var saysOnly = false
 
-    /// The app was used on this phone before it had a price.
-    let hasSetups: Bool
-
     /// The App Store hasn't answered yet, or a purchase is under way.
     private var waiting: Bool { store.busy || (store.product == nil && !store.productFailed) }
 
@@ -79,9 +76,6 @@ struct PaywallView: View {
                 Text("Unlock Audiomaxxer")
                     .font(.headline)
                     .accessibilityAddTraits(.isHeader)
-                if hasSetups {
-                    Text("Your setups are kept.").foregroundStyle(.primary.opacity(0.75))
-                }
                 if let problem = store.message ?? (store.productFailed ? "Can't reach the App Store. Check your connection." : nil) {
                     Text(problem).foregroundStyle(.orange)
                 }

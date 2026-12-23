@@ -198,7 +198,7 @@ final class StoreTests: XCTestCase {
         await wait("nothing bought", store, for: .locked)
         await store.offer { _ in .userCancelled }
         let size = NSSize(width: 390, height: 844)
-        let view = NSHostingView(rootView: PaywallView(hasSetups: true).environmentObject(store).tint(Theme.accent)
+        let view = NSHostingView(rootView: PaywallView().environmentObject(store).tint(Theme.accent)
             .environment(\.colorScheme, .dark).frame(width: size.width, height: size.height))
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -253,7 +253,7 @@ final class StoreTests: XCTestCase {
         await store.offer { _ in .userCancelled }
         // An iPhone 12 Pro's screen: 390 x 844 points at 3x, with its safe areas.
         let size = NSSize(width: 390, height: 844)
-        let view = NSHostingView(rootView: PaywallView(hasSetups: true).environmentObject(store)
+        let view = NSHostingView(rootView: PaywallView().environmentObject(store)
             .frame(width: size.width, height: size.height)
             .background {
                 // The app behind it isn't built for the Mac: a screenshot of it, if there is one.

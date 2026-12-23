@@ -221,6 +221,10 @@ final class StoreTests: XCTestCase {
         for _ in 0..<20 { try await Task.sleep(for: .milliseconds(15)); frames.append(try frame()) }
         try await Task.sleep(for: .milliseconds(700))
         let widths = frames.map(contentWidth), after = contentWidth(try frame())
+        if let path = ProcessInfo.processInfo.environment["PAYWALL_PNG"] {
+            // Right after the click: "Only 2.00$".
+            try frames.last?.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path + ".tapped.png"))
+        }
         print("BOUNCE \(before) -> \(widths) -> \(after)")
         XCTAssertGreaterThan(try XCTUnwrap(widths.max()), before + before / 50)
         XCTAssertEqual(Double(after), Double(before), accuracy: 4, "back to its size")

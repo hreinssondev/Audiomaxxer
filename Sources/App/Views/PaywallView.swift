@@ -11,6 +11,8 @@ struct PaywallView: View {
     @State private var redeeming = false
     /// Taps beside the pop-up.
     @State private var tapsOutside = 0
+    /// For a moment after such a tap the Unlock button says "Only 2.00$".
+    @State private var saysOnly = false
 
     /// The app was used on this phone before it had a price.
     let hasSetups: Bool
@@ -46,6 +48,13 @@ struct PaywallView: View {
                 SpringKeyframe(1, duration: 0.25, spring: .snappy)
             }
             .sensoryFeedback(.impact(weight: .light), trigger: tapsOutside)
+            .task(id: tapsOutside) {
+                guard tapsOutside > 0 else { return }
+                withAnimation(.snappy) { saysOnly = true }
+                // Another tap cancels this and starts the time over.
+                do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                withAnimation(.snappy) { saysOnly = false }
+            }
         }
         .accessibilityAddTraits(.isModal)
         .offerCodeRedemption(options: [], isPresented: $redeeming) { result in
@@ -87,7 +96,8 @@ struct PaywallView: View {
                 } label: {
                     ZStack {
                         // Keeps the button's height while the spinner shows.
-                        Text(store.product.map { "Unlock for \(Store.priceText($0.displayPrice))" } ?? "Try again")
+                        Text(store.product.map { "\(saysOnly ? "Only" : "Unlock for") \(Store.priceText($0.displayPrice))" } ?? "Try again")
+                            .contentTransition(.interpolate)
                             .opacity(waiting ? 0 : 1)
                         if waiting { ProgressView() }
                     }

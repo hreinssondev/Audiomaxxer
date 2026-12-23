@@ -369,6 +369,7 @@
 				12CFEF809539D4E917303AAB /* Frameworks */,
 				47933B85B5913D87642DCA8E /* Embed Foundation Extensions */,
 				1469634A89E7652EF523B24A /* Embed ExtensionKit Extensions */,
+				8F01A457CDFF253AF5928A36 /* Flat icons */,
 			);
 			buildRules = (
 			);
@@ -469,6 +470,28 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		8F01A457CDFF253AF5928A36 /* Flat icons */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Flat icons";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "for f in \"$SRCROOT\"/FlatIcon/*.png; do\n  to=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/$(basename \"$f\")\"\n  if [ -f \"$to\" ]; then cp \"$f\" \"$to\"; else echo \"warning: no $(basename \"$f\") in the app any more\"; fi\ndone\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		5925F10B6E53B10316FB45FA /* Sources */ = {

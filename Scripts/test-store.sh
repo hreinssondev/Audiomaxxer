@@ -5,6 +5,7 @@
 #   bash Scripts/test-store.sh
 #   ONLY=testRefundLocks bash Scripts/test-store.sh            one test
 #   PAYWALL_PNG=/tmp/paywall.png bash Scripts/test-store.sh    also draws the paywall there
+#                    (PAYWALL_BACK=<screenshot>: with the app behind it)
 set -euo pipefail
 export PATH="/opt/homebrew/bin:$PATH"
 cd "$(dirname "$0")/.."
@@ -13,7 +14,7 @@ OUT="$ROOT/build/store-test"
 mkdir -p "$OUT"   # kept, so the next run builds only what changed
 
 xcodegen generate --quiet --spec Tests/Store/project.yml --project-root "$ROOT" --project "$OUT"
-if [ -n "${PAYWALL_PNG:-}" ]; then export TEST_RUNNER_PAYWALL_PNG="$PAYWALL_PNG"; fi
+if [ -n "${PAYWALL_PNG:-}" ]; then export TEST_RUNNER_PAYWALL_PNG="$PAYWALL_PNG" TEST_RUNNER_PAYWALL_BACK="${PAYWALL_BACK:-}"; fi
 
 run() {  # action, then more xcodebuild arguments
   local log="$OUT/$1$((++n)).log" ok=1

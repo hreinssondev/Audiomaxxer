@@ -264,6 +264,7 @@ private extension View {
 /// opens by itself. It takes the whole row (Save | Load per EQ was removed: setups are the only saving).
 struct LayerPicker: View {
     @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var store: Store
     let selected: UUID
     var select: (UUID) -> Void
     @State private var open = false
@@ -333,9 +334,9 @@ struct LayerPicker: View {
                 }
         }
         .onChange(of: open) { if !open { tip = false } }
-        .task {
-            // First launch: show what can be switched on, once.
-            guard model.firstLaunch, !model.introDropdownShown else { return }
+        .task(id: store.access) {
+            // First launch: show what can be switched on, once. Not over the paywall.
+            guard store.access == .unlocked, model.firstLaunch, !model.introDropdownShown else { return }
             model.introDropdownShown = true
             try? await Task.sleep(for: .seconds(0.6))
             open = true

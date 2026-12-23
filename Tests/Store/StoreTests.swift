@@ -138,7 +138,7 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(store.message, "No purchase found on this Apple Account.")
     }
 
-    /// Draws the paywall at iPhone size into $PAYWALL_PNG.
+    /// Draws the paywall at iPhone size into $PAYWALL_PNG, over the screenshot $PAYWALL_BACK.
     func testDrawPaywall() async throws {
         guard let path = ProcessInfo.processInfo.environment["PAYWALL_PNG"] else { throw XCTSkip("no PAYWALL_PNG") }
         let store = Store(defaults: defaults)
@@ -146,9 +146,15 @@ final class StoreTests: XCTestCase {
         await store.loadProduct()
         // An iPhone 12 Pro's screen: 390 x 844 points at 3x, with its safe areas.
         let size = NSSize(width: 390, height: 844)
-        let view = NSHostingView(rootView: PaywallView(hasSetups: false).environmentObject(store)
-            .padding(.top, 47).padding(.bottom, 34)
-            .frame(width: size.width, height: size.height).background(Theme.background)
+        let view = NSHostingView(rootView: PaywallView(hasSetups: true).environmentObject(store)
+            .frame(width: size.width, height: size.height)
+            .background {
+                // The app behind it isn't built for the Mac: a screenshot of it, if there is one.
+                if let back = ProcessInfo.processInfo.environment["PAYWALL_BACK"].flatMap(NSImage.init(contentsOfFile:)) {
+                    Image(nsImage: back).resizable()
+                }
+            }
+            .background(Theme.background)
             .environment(\.colorScheme, .dark))
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: .borderless,
                               backing: .buffered, defer: false)

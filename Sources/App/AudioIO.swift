@@ -329,6 +329,7 @@ final class AudioIO: ObservableObject {
     /// Unlocked: starts the audio. Locked again (a refund): stops everything. The extension then
     /// finds the app gone and gives the output back.
     func setLocked(_ lock: Bool) {
+        if lock { status = "Locked" }
         guard lock != locked else { return }
         locked = lock
         ConnectionLog.add(lock ? "locked: the audio stops" : "unlocked")

@@ -1,7 +1,7 @@
 import StoreKit
 import SwiftUI
 
-/// Shown instead of the app until it is unlocked. It can't be closed: the only ways past it are
+/// A pop-up over the dimmed app until it is unlocked. It can't be closed: the only ways past it are
 /// buying, a code, or restoring an earlier purchase.
 struct PaywallView: View {
     @EnvironmentObject private var store: Store
@@ -12,40 +12,20 @@ struct PaywallView: View {
     /// The app was used on this phone before it had a price.
     let hasSetups: Bool
 
+    /// The App Store hasn't answered yet, or a purchase is under way.
+    private var waiting: Bool { store.busy || (store.product == nil && !store.productFailed) }
+
     var body: some View {
-        ScrollView {
-            VStack(spacing: 24) {
-                CurveSketch()
-                    .frame(height: 150)
-                    .padding(.top, 20)
-
-                VStack(spacing: 8) {
-                    Text("Unlock Audiomaxxer")
-                        .font(.largeTitle.weight(.bold))
-                    Text("Your EQ on the sound of every app.")
-                        .font(.body)
-                        .foregroundStyle(.secondary)
-                }
-                .multilineTextAlignment(.center)
-
-                VStack(alignment: .leading, spacing: 18) {
-                    feature("slider.vertical.3", "Three EQs that add up",
-                            "Parametric, graphic and AutoEq, plus crossfeed for headphones.")
-                    feature("headphones", "A setup for each output",
-                            hasSetups ? "The setups you already have are kept."
-                                      : "Headphones, speaker, car and AirPlay each keep their own.")
-                    feature("checkmark.seal", "Pay once",
-                            "No subscription, no account, no ads.")
-                }
-                .card(padding: 18)
+        ZStack {
+            Color.black.opacity(0.65).ignoresSafeArea()
+            // Scrolls only if it doesn't fit (very large text).
+            ViewThatFits(in: .vertical) {
+                popup
+                ScrollView { popup }.scrollIndicators(.hidden)
             }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 16)
+            .padding(.vertical, 12)
         }
-        .scrollBounceBehavior(.basedOnSize)
-        .scrollIndicators(.hidden)
-        .safeAreaInset(edge: .bottom) { buttons }
-        .background(Theme.background.ignoresSafeArea())
+        .accessibilityAddTraits(.isModal)
         .offerCodeRedemption(options: [], isPresented: $redeeming) { result in
             Task { await store.codeRedeemed(result) }
         }
@@ -56,73 +36,66 @@ struct PaywallView: View {
         }
     }
 
-    private var buttons: some View {
-        VStack(spacing: 14) {
-            if let message = store.message {
-                Text(message)
-                    .font(.footnote)
-                    .foregroundStyle(.orange)
-                    .multilineTextAlignment(.center)
-            }
-            Button {
-                Task { if store.product == nil { await store.loadProduct() } else { await store.buy { try await purchase($0) } } }
-            } label: {
-                ZStack {
-                    if store.busy || (store.product == nil && !store.productFailed) {
-                        ProgressView().tint(.black)
-                    } else if let product = store.product {
-                        Text("Unlock for \(product.displayPrice)")
-                    } else {
-                        Text("Try again")
-                    }
+    private var popup: some View {
+        VStack(spacing: 0) {
+            CurveSketch().frame(height: 92)
+
+            VStack(spacing: 16) {
+                VStack(spacing: 6) {
+                    Text("Unlock Audiomaxxer")
+                        .font(.title3.weight(.bold))
+                    Text(hasSetups ? "Pay once, no subscription.\nYour setups are kept." : "Pay once, no subscription.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                 }
-                .font(.headline)
-                .foregroundStyle(.black)
-                .frame(maxWidth: .infinity, minHeight: 54)
-                .background(Capsule().fill(Theme.accent))
-                .contentShape(Capsule())
-            }
-            .buttonStyle(.plain)
-            .disabled(store.busy || (store.product == nil && !store.productFailed))
 
-            Text(store.productFailed ? "Can't reach the App Store. Check your connection."
-                                     : "One-time purchase")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+                if let problem = store.message ?? (store.productFailed ? "Can't reach the App Store. Check your connection." : nil) {
+                    Text(problem)
+                        .font(.footnote)
+                        .foregroundStyle(.orange)
+                }
 
-            HStack(spacing: 28) {
-                Button("Redeem code") { redeeming = true }
-                Button("Restore purchase") { Task { await store.restore() } }
-            }
-            .font(.subheadline.weight(.medium))
-            .foregroundStyle(Theme.accent)
-            .buttonStyle(.plain)
-            .disabled(store.busy)
-
-            Link("Privacy policy", destination: URL(string: "https://github.com/hreinssondev/Audiomaxxer/blob/main/PRIVACY.md")!)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                Button {
+                    Task {
+                        if store.product == nil { await store.loadProduct() } else { await store.buy { try await purchase($0) } }
+                    }
+                } label: {
+                    ZStack {
+                        if waiting {
+                            ProgressView().tint(.black)
+                        } else if let product = store.product {
+                            Text("Unlock for \(product.displayPrice)")
+                        } else {
+                            Text("Try again")
+                        }
+                    }
+                    .font(.headline)
+                    .foregroundStyle(.black)
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .background(Capsule().fill(Theme.accent))
+                    .contentShape(Capsule())
+                }
                 .buttonStyle(.plain)
-        }
-        .padding(.horizontal, 20)
-        .padding(.top, 14)
-        .padding(.bottom, 8)
-        .background(Theme.background.ignoresSafeArea())
-    }
+                .disabled(waiting)
 
-    private func feature(_ icon: String, _ title: String, _ text: String) -> some View {
-        HStack(alignment: .top, spacing: 14) {
-            Image(systemName: icon)
-                .font(.title3)
+                HStack(spacing: 24) {
+                    Button("Redeem code") { redeeming = true }
+                    Button("Restore purchase") { Task { await store.restore() } }
+                }
+                .font(.footnote.weight(.medium))
                 .foregroundStyle(Theme.accent)
-                .frame(width: 30)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.headline)
-                Text(text).font(.subheadline).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                .buttonStyle(.plain)
+                .disabled(store.busy)
             }
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(20)
         }
-        .accessibilityElement(children: .combine)
+        .frame(width: 300)
+        .background(Theme.panel)
+        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(.white.opacity(0.1), lineWidth: 1))
+        .shadow(color: .black.opacity(0.5), radius: 24, y: 10)
     }
 }
 
@@ -153,16 +126,15 @@ private struct CurveSketch: View {
             fill.closeSubpath()
             ctx.fill(fill, with: .linearGradient(Gradient(colors: [Theme.accent.opacity(0.28), Theme.accent.opacity(0)]),
                                                  startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
-            ctx.stroke(curve, with: .color(Theme.accent), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+            ctx.stroke(curve, with: .color(Theme.accent), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
 
             for (i, n) in Self.nodes.enumerated() {
                 let c = at(n.x, n.y)
-                ctx.fill(Path(ellipseIn: CGRect(x: c.x - 8, y: c.y - 8, width: 16, height: 16)), with: .color(Theme.band(i)))
-                ctx.stroke(Path(ellipseIn: CGRect(x: c.x - 8, y: c.y - 8, width: 16, height: 16)), with: .color(.white), lineWidth: 2)
+                ctx.fill(Path(ellipseIn: CGRect(x: c.x - 6, y: c.y - 6, width: 12, height: 12)), with: .color(Theme.band(i)))
+                ctx.stroke(Path(ellipseIn: CGRect(x: c.x - 6, y: c.y - 6, width: 12, height: 12)), with: .color(.white), lineWidth: 1.5)
             }
         }
         .background(LinearGradient(colors: [Theme.graphTop, Theme.graphBottom], startPoint: .top, endPoint: .bottom))
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .accessibilityHidden(true)
     }
 }

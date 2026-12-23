@@ -8,28 +8,27 @@ struct AudiomaxxerApp: App {
 
     var body: some Scene {
         WindowGroup {
-            // The paywall takes the app's place, so there is nothing behind it to get to.
-            ZStack {
-                switch store.access {
-                case .unlocked:
-                    ContentView()
-                        .environmentObject(model)
-                        .environmentObject(model.io)
-                case .locked:
-                    PaywallView(hasSetups: !model.firstLaunch)
-                        .environmentObject(store)
-                        .transition(.opacity)
-                case .checking:
-                    Theme.background.ignoresSafeArea()
+            ContentView()
+                .environmentObject(model)
+                .environmentObject(model.io)
+                .environmentObject(store)
+                // Behind the paywall it is only a picture.
+                .allowsHitTesting(store.access == .unlocked)
+                .accessibilityHidden(store.access != .unlocked)
+                .overlay {
+                    if store.access == .locked {
+                        PaywallView(hasSetups: !model.firstLaunch)
+                            .environmentObject(store)
+                            .transition(.opacity)
+                    }
                 }
-            }
-            .animation(.default, value: store.access)
-            // Back in the app: unlocked elsewhere, or refunded, meanwhile.
-            .onChange(of: scenePhase) { _, phase in
-                if phase == .active { Task { await store.check() } }
-            }
-            .preferredColorScheme(.dark)
-            .tint(Theme.accent)
+                .animation(.default, value: store.access)
+                // Back in the app: unlocked elsewhere, or refunded, meanwhile.
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .active { Task { await store.check() } }
+                }
+                .preferredColorScheme(.dark)
+                .tint(Theme.accent)
         }
     }
 }

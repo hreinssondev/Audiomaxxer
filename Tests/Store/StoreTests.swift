@@ -109,6 +109,16 @@ final class StoreTests: XCTestCase {
         await wait("code redeemed or bought elsewhere", store, for: .unlocked)
     }
 
+    /// The free code of the test store, which its redeem sheet lists.
+    func testOfferCodeUnlocks() async throws {
+        let store = Store(defaults: defaults)
+        await wait("nothing bought", store, for: .locked)
+        let t = try await session.buyProduct(identifier: Store.productID, options: [.codeOffer(referenceName: "Friends and family")])
+        XCTAssertEqual(t.offer?.type, .code)
+        XCTAssertEqual(t.price, 0)
+        await wait("code redeemed", store, for: .unlocked)
+    }
+
     func testRefundLocks() async throws {
         let store = Store(defaults: defaults)
         await wait("nothing bought", store, for: .locked)

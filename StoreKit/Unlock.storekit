@@ -15,6 +15,14 @@
           "locale" : "en_US"
         }
       ],
+      "offerCodes" : [
+        {
+          "displayPrice" : "0.00",
+          "internalID" : "3F7A9C52",
+          "paymentMode" : "free",
+          "referenceName" : "Friends and family"
+        }
+      ],
       "productID" : "com.hreinsson.SoundMaXXer.unlock",
       "referenceName" : "Unlock Audiomaxxer",
       "type" : "NonConsumable"

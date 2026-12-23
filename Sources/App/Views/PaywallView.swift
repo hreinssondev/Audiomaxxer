@@ -79,8 +79,9 @@ struct PaywallView: View {
                 Text("Unlock Audiomaxxer")
                     .font(.headline)
                     .accessibilityAddTraits(.isHeader)
-                Text(hasSetups ? "Pay once, no subscription.\nYour setups are kept." : "Pay once, no subscription.")
-                    .foregroundStyle(.primary.opacity(0.75))
+                if hasSetups {
+                    Text("Your setups are kept.").foregroundStyle(.primary.opacity(0.75))
+                }
                 if let problem = store.message ?? (store.productFailed ? "Can't reach the App Store. Check your connection." : nil) {
                     Text(problem).foregroundStyle(.orange)
                 }

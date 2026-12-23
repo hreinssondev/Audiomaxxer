@@ -52,6 +52,46 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(next.access, .unlocked)
     }
 
+    func testOpensApplesSheetOnce() async throws {
+        let store = Store(defaults: defaults)
+        await wait("nothing bought", store, for: .locked)
+        XCTAssertTrue(store.offering)
+        var asked = 0
+        await store.offer { _ in asked += 1; return .userCancelled }
+        XCTAssertEqual(asked, 1)
+        XCTAssertFalse(store.offering, "cancelled: our pop-up")
+        XCTAssertNil(store.message)
+        await store.offer { _ in asked += 1; return .userCancelled }
+        XCTAssertEqual(asked, 1, "not again in this run")
+        await store.buy(pay)
+        XCTAssertEqual(store.access, .unlocked, "the pop-up's button still buys")
+    }
+
+    func testOfferUnlocksWhenPaid() async throws {
+        let store = Store(defaults: defaults)
+        await wait("nothing bought", store, for: .locked)
+        await store.offer(pay)
+        XCTAssertEqual(store.access, .unlocked)
+    }
+
+    func testNoSheetWithoutTheAppStore() async throws {
+        try await session.setSimulatedError(.generic(.networkError(URLError(.notConnectedToInternet))), forAPI: .loadProducts)
+        let store = Store(defaults: defaults)
+        await wait("nothing bought", store, for: .locked)
+        var asked = 0
+        await store.offer { _ in asked += 1; return .userCancelled }
+        XCTAssertEqual(asked, 0)
+        XCTAssertFalse(store.offering, "our pop-up, with Try again")
+        XCTAssertTrue(store.productFailed)
+        try await session.setSimulatedError(nil, forAPI: .loadProducts)
+    }
+
+    func testPriceText() {
+        for (from, to) in [("$2.00", "2.00$"), ("€1,99", "1,99€"), ("29,00 kr", "29,00 kr"), ("CHF 2.00", "2.00CHF"), ("¥300", "300¥")] {
+            XCTAssertEqual(Store.priceText(from), to)
+        }
+    }
+
     func testReinstalledAppFindsThePurchase() async throws {
         try await session.buyProduct(identifier: Store.productID)
         let store = Store(defaults: defaults)
@@ -138,12 +178,61 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(store.message, "No purchase found on this Apple Account.")
     }
 
+    /// A click beside the pop-up makes it swell and settle; it stays.
+    func testTapOutsideBounces() async throws {
+        let store = Store(defaults: defaults)
+        await wait("nothing bought", store, for: .locked)
+        await store.offer { _ in .userCancelled }
+        let size = NSSize(width: 390, height: 844)
+        let view = NSHostingView(rootView: PaywallView(hasSetups: true).environmentObject(store).tint(Theme.accent)
+            .environment(\.colorScheme, .dark).frame(width: size.width, height: size.height))
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = view
+        window.makeKeyAndOrderFront(nil)
+        defer { window.close() }
+        func frame() throws -> NSBitmapImageRep {
+            let rep = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            view.cacheDisplay(in: view.bounds, to: rep)
+            return rep
+        }
+        /// Width of the pop-up's text and buttons (all that is bright), in pixels. Slow: after the
+        /// frames have been taken.
+        func contentWidth(_ rep: NSBitmapImageRep) -> Int {
+            var widest = 0
+            for y in stride(from: rep.pixelsHigh / 4, to: rep.pixelsHigh * 3 / 4, by: 6) {
+                let row = (0..<rep.pixelsWide).filter {
+                    guard let c = rep.colorAt(x: $0, y: y)?.usingColorSpace(.sRGB) else { return false }
+                    return c.greenComponent > 0.6
+                }
+                if let a = row.first, let b = row.last { widest = max(widest, b - a) }
+            }
+            return widest
+        }
+        try await Task.sleep(for: .seconds(1))
+        let before = contentWidth(try frame())
+        XCTAssertGreaterThan(before, 100)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            window.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(with: type, location: NSPoint(x: 20, y: 60), modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                eventNumber: 0, clickCount: 1, pressure: 1)))
+        }
+        var frames: [NSBitmapImageRep] = []
+        for _ in 0..<20 { try await Task.sleep(for: .milliseconds(15)); frames.append(try frame()) }
+        try await Task.sleep(for: .milliseconds(700))
+        let widths = frames.map(contentWidth), after = contentWidth(try frame())
+        print("BOUNCE \(before) -> \(widths) -> \(after)")
+        XCTAssertGreaterThan(try XCTUnwrap(widths.max()), before + before / 50)
+        XCTAssertEqual(Double(after), Double(before), accuracy: 4, "back to its size")
+        XCTAssertEqual(store.access, .locked)
+    }
+
     /// Draws the paywall at iPhone size into $PAYWALL_PNG, over the screenshot $PAYWALL_BACK.
     func testDrawPaywall() async throws {
         guard let path = ProcessInfo.processInfo.environment["PAYWALL_PNG"] else { throw XCTSkip("no PAYWALL_PNG") }
         let store = Store(defaults: defaults)
         await wait("nothing bought", store, for: .locked)
-        await store.loadProduct()
+        await store.offer { _ in .userCancelled }
         // An iPhone 12 Pro's screen: 390 x 844 points at 3x, with its safe areas.
         let size = NSSize(width: 390, height: 844)
         let view = NSHostingView(rootView: PaywallView(hasSetups: true).environmentObject(store)

@@ -31,6 +31,10 @@ final class Store: ObservableObject {
     /// What the last try came to, when it needs saying.
     @Published private(set) var message: String?
 
+    /// Apple's payment sheet is opening by itself (`offer`): no pop-up of ours yet.
+    @Published private(set) var offering = true
+    private var offered = false
+
     /// Called at every change of `access`.
     var onAccess: ((Access) -> Void)?
 
@@ -99,7 +103,18 @@ final class Store: ObservableObject {
     private func lock(_ why: String) {
         log.notice("locked: \(why, privacy: .public)")
         defaults.removeObject(forKey: Self.rememberedKey)
+        // Somebody who just got a refund isn't asked to pay by itself.
+        offered = true
+        offering = false
         access = .locked
+    }
+
+    /// The App Store's price with the currency sign after the amount: "$2.00" becomes "2.00$".
+    /// Prices that already end with it ("29,00 kr") stay as they are.
+    nonisolated static func priceText(_ displayPrice: String) -> String {
+        guard let first = displayPrice.firstIndex(where: \.isNumber), first != displayPrice.startIndex else { return displayPrice }
+        let sign = displayPrice[..<first].trimmingCharacters(in: .whitespaces)
+        return displayPrice[first...].trimmingCharacters(in: .whitespaces) + sign
     }
 
     func loadProduct() async {
@@ -112,6 +127,21 @@ final class Store: ObservableObject {
         productFailed = product == nil
     }
 
+    /// Opens Apple's payment sheet without a tap, once per launch. Our pop-up comes after it, if it
+    /// was cancelled or the purchase failed, or instead of it if the App Store doesn't answer.
+    func offer(_ purchase: (Product) async throws -> Product.PurchaseResult) async {
+        guard !offered else { return }
+        offered = true
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(5))
+            if self?.product == nil { self?.offering = false }
+        }
+        if product == nil { await loadProduct() }
+        log.notice("offer: product \(self.product != nil), offering \(self.offering)")
+        if offering, access == .locked { await buy(purchase) }
+        offering = false
+    }
+
     /// `purchase` shows Apple's payment sheet over the window it was called from (SwiftUI's
     /// `\.purchase` action).
     func buy(_ purchase: (Product) async throws -> Product.PurchaseResult) async {
@@ -119,8 +149,11 @@ final class Store: ObservableObject {
         busy = true
         message = nil
         defer { busy = false }
+        let started = ContinuousClock.now
         do {
-            switch try await purchase(product) {
+            let result = try await purchase(product)
+            log.notice("payment sheet: \(Self.name(result), privacy: .public) after \(started.duration(to: .now), privacy: .public)")
+            switch result {
             case .success(.verified(let t)):
                 apply(t)
                 await t.finish()
@@ -134,8 +167,19 @@ final class Store: ObservableObject {
                 break
             }
         } catch StoreKitError.userCancelled {
+            log.notice("payment sheet: cancelled (error) after \(started.duration(to: .now), privacy: .public)")
         } catch {
+            log.error("payment sheet: \(String(describing: error), privacy: .public) after \(started.duration(to: .now), privacy: .public)")
             message = "The purchase didn't go through: \(error.localizedDescription)"
+        }
+    }
+
+    private static func name(_ r: Product.PurchaseResult) -> String {
+        switch r {
+        case .success: "bought"
+        case .pending: "pending"
+        case .userCancelled: "cancelled"
+        @unknown default: "unknown"
         }
     }
 

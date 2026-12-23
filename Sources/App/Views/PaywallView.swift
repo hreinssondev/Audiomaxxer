@@ -11,7 +11,7 @@ struct PaywallView: View {
     @State private var redeeming = false
     /// Taps beside the pop-up.
     @State private var tapsOutside = 0
-    /// For a moment after such a tap the Unlock button says "Only 2.00$".
+    /// For a moment after such a tap the Unlock button says "Only $2 🥺".
     @State private var saysOnly = false
 
     /// The app was used on this phone before it had a price.
@@ -96,7 +96,7 @@ struct PaywallView: View {
                 } label: {
                     ZStack {
                         // Keeps the button's height while the spinner shows.
-                        Text(store.product.map { "\(saysOnly ? "Only" : "Unlock for") \(Store.priceText($0.displayPrice))" } ?? "Try again")
+                        Text(store.product.map { saysOnly ? "Only \(Store.shortPriceText($0.displayPrice)) 🥺" : "Unlock for \(Store.priceText($0.displayPrice))" } ?? "Try again")
                             .contentTransition(.interpolate)
                             .opacity(waiting ? 0 : 1)
                         if waiting { ProgressView() }

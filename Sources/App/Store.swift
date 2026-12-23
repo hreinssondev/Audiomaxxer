@@ -117,6 +117,11 @@ final class Store: ObservableObject {
         return displayPrice[first...].trimmingCharacters(in: .whitespaces) + sign
     }
 
+    /// The App Store's price without empty decimals: "$2.00" becomes "$2", "29,00 kr" becomes "29 kr".
+    nonisolated static func shortPriceText(_ displayPrice: String) -> String {
+        displayPrice.replacingOccurrences(of: #"[.,]00(?![\d.,])"#, with: "", options: .regularExpression)
+    }
+
     func loadProduct() async {
         productFailed = false
         do {

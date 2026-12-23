@@ -90,6 +90,10 @@ final class StoreTests: XCTestCase {
         for (from, to) in [("$2.00", "2.00$"), ("€1,99", "1,99€"), ("29,00 kr", "29,00 kr"), ("CHF 2.00", "2.00CHF"), ("¥300", "300¥")] {
             XCTAssertEqual(Store.priceText(from), to)
         }
+        for (from, to) in [("$2.00", "$2"), ("29,00 kr", "29 kr"), ("$1.99", "$1.99"), ("¥300", "¥300"),
+                           ("₩3,000", "₩3,000"), ("1.000,00 €", "1.000 €"), ("₹1,00,000.00", "₹1,00,000")] {
+            XCTAssertEqual(Store.shortPriceText(from), to)
+        }
     }
 
     func testReinstalledAppFindsThePurchase() async throws {
@@ -222,7 +226,7 @@ final class StoreTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(700))
         let widths = frames.map(contentWidth), after = contentWidth(try frame())
         if let path = ProcessInfo.processInfo.environment["PAYWALL_PNG"] {
-            // Right after the click: "Only 2.00$".
+            // Right after the click: "Only $2 🥺".
             try frames.last?.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path + ".tapped.png"))
         }
         print("BOUNCE \(before) -> \(widths) -> \(after)")

@@ -45,12 +45,19 @@ targets:
         CODE_SIGN_ENTITLEMENTS: Sources/App/App.entitlements
         SWIFT_OBJC_BRIDGING_HEADER: Sources/App/App-Bridging-Header.h
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-    # The app's loose icon files are flat copies for places that don't draw AppIcon.icon's glass.
-    # Xcode's have the glass rim and dark corners in them, which show inside other masks; actool has
-    # no working way to leave them out (Xcode 27.2). Before signing. See Scripts/draw-flat-icon.swift.
+    # Apple's payment sheet shows the app's loose icon files as they are. Xcode's are full squares with
+    # the glass rim inside, and actool has no working way to leave them out (Xcode 27.2), so these, in
+    # the icon's own shape, replace them. Before signing. See Scripts/draw-flat-icon.sh.
     postBuildScripts:
       - name: Flat icons
         basedOnDependencyAnalysis: false
+        # Named so that Xcode signs the app again when only these change.
+        inputFiles:
+          - $(SRCROOT)/FlatIcon/AppIcon60x60@2x.png
+          - $(SRCROOT)/FlatIcon/AppIcon76x76@2x~ipad.png
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/AppIcon60x60@2x.png
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/AppIcon76x76@2x~ipad.png
         script: |
           for f in "$SRCROOT"/FlatIcon/*.png; do
             to="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/$(basename "$f")"

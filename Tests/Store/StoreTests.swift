@@ -9,6 +9,9 @@ import XCTest
 final class StoreTests: XCTestCase {
     private var session: SKTestSession!
     private var defaults: UserDefaults!
+    /// The trial's start, in place of the Keychain.
+    private var trialStart: Date?
+    private var trial: TrialRecord { TrialRecord { self.trialStart } write: { self.trialStart = $0 } }
 
     override func setUp() async throws {
         let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "Unlock", withExtension: "storekit"))
@@ -33,7 +36,7 @@ final class StoreTests: XCTestCase {
     }
 
     func testStartsLockedAndBuyingUnlocks() async throws {
-        let store = Store(defaults: defaults)
+        let store = Store(defaults: defaults, trial: trial)
         XCTAssertEqual(store.access, .checking)
         var changes: [Store.Access] = []
         store.onAccess = { changes.append($0) }
@@ -46,14 +49,14 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(changes, [.locked, .unlocked])
         XCTAssertNil(store.message)
         // Next launch: unlocked from the first moment, and still after StoreKit answered.
-        let next = Store(defaults: defaults)
+        let next = Store(defaults: defaults, trial: trial)
         XCTAssertEqual(next.access, .unlocked)
         await next.check()
         XCTAssertEqual(next.access, .unlocked)
     }
 
     func testOpensApplesSheetOnce() async throws {
-        let store = Store(defaults: defaults)
+        let store = Store(defaults: defaults, trial: trial)
         await wait("nothing bought", store, for: .locked)
         XCTAssertTrue(store.offering)
         var asked = 0
@@ -68,7 +71,7 @@ final class StoreTests: XCTestCase {
     }
 
     func testOfferUnlocksWhenPaid() async throws {
-        let store = Store(defaults: defaults)
+        let store = Store(defaults: defaults, trial: trial)
         await wait("nothing bought", store, for: .locked)
         await store.offer(pay)
         XCTAssertEqual(store.access, .unlocked)
@@ -76,7 +79,7 @@ final class StoreTests: XCTestCase {
 
     func testNoSheetWithoutTheAppStore() async throws {
         try await session.setSimulatedError(.generic(.networkError(URLError(.notConnectedToInternet))), forAPI: .loadProducts)
-        let store = Store(defaults: defaults)
+        let store = Store(defaults: defaults, trial: trial)
         await wait("nothing bought", store, for: .locked)
         var asked = 0
         await store.offer { _ in asked += 1; return .userCancelled }
@@ -87,51 +90,66 @@ final class StoreTests: XCTestCase {
     }
 
     func testTrialOpensTheAppOnce() async throws {
-        let store = Store(defaults: defaults, trialLength: 4)
+        let store = Store(defaults: defaults, trial: trial, trialLength: 3)
         await wait("nothing bought", store, for: .locked)
-        XCTAssertFalse(store.trialOffered, "not before the App Store has answered")
-        await store.loadProduct()
         XCTAssertTrue(store.trialOffered)
-        await store.startTrial { _ in .userCancelled }
-        XCTAssertEqual(store.access, .locked)
-        XCTAssertTrue(store.trialOffered, "cancelled: not used")
-        await store.startTrial(pay)
+        store.startTrial()
         XCTAssertEqual(store.access, .trial)
         XCTAssertTrue(store.isOpen)
-        XCTAssertNil(store.message)
+        XCTAssertFalse(store.trialOffered)
         await store.check()
         XCTAssertEqual(store.access, .trial, "back in the app")
-        await wait("the app started again during the trial", Store(defaults: defaults, trialLength: 4), for: .trial)
+        await wait("the app started again during the trial", Store(defaults: defaults, trial: trial, trialLength: 3), for: .trial)
         await wait("the time is up", store, for: .locked)
         XCTAssertFalse(store.trialOffered)
-        await store.startTrial(pay)
+        store.startTrial()
         XCTAssertEqual(store.access, .locked, "not a second time")
-        // A reinstalled app remembers nothing, but the App Store does.
-        UserDefaults().removePersistentDomain(forName: "storetest")
-        let next = Store(defaults: UserDefaults(suiteName: "storetest")!, trialLength: 4)
-        await wait("reinstalled", next, for: .locked)
-        await next.loadProduct()
-        await next.check()
+        // Set back, the clock would say there is time left.
+        let next = Store(defaults: defaults, trial: trial, trialLength: 600)
+        await wait("over is over", next, for: .locked)
         XCTAssertFalse(next.trialOffered)
-        // The clock set back: the time would not be up yet.
-        let back = Store(defaults: defaults, trialLength: 600)
-        await wait("over is over", back, for: .locked)
-        await back.loadProduct()
-        await back.buy(pay)
-        XCTAssertEqual(back.access, .unlocked, "it can still be bought")
+        await next.loadProduct()
+        await next.buy(pay)
+        XCTAssertEqual(next.access, .unlocked, "it can still be bought")
     }
 
     func testBuyingDuringTheTrial() async throws {
-        let store = Store(defaults: defaults, trialLength: 3)
+        let store = Store(defaults: defaults, trial: trial, trialLength: 2)
         await wait("nothing bought", store, for: .locked)
-        await store.loadProduct()
-        await store.startTrial(pay)
+        store.startTrial()
         XCTAssertEqual(store.access, .trial)
-        await store.buy(pay)
-        XCTAssertEqual(store.access, .unlocked)
-        try await Task.sleep(for: .seconds(4))
+        try await session.buyProduct(identifier: Store.productID)
+        await wait("code redeemed or bought elsewhere", store, for: .unlocked)
+        try await Task.sleep(for: .seconds(2.5))
         await store.check()
         XCTAssertEqual(store.access, .unlocked, "after the trial's time")
+    }
+
+    func testNoTrialWithoutTheKeychain() async throws {
+        let unreadable = TrialRecord { throw TrialRecord.KeychainError(status: -1) } write: { _ in }
+        let store = Store(defaults: defaults, trial: unreadable)
+        await wait("nothing bought", store, for: .locked)
+        XCTAssertFalse(store.trialOffered, "it may have been used")
+        let unwritable = TrialRecord { nil } write: { _ in throw TrialRecord.KeychainError(status: -1) }
+        let other = Store(defaults: defaults, trial: unwritable)
+        await wait("nothing bought", other, for: .locked)
+        other.startTrial()
+        XCTAssertEqual(other.access, .locked)
+        XCTAssertNotNil(other.message)
+    }
+
+    /// The real one, under a name of its own.
+    func testTrialRecordInTheKeychain() throws {
+        let record = TrialRecord.keychain(service: "com.hreinsson.storetest.\(UUID().uuidString)")
+        defer { try? record.write(nil) }
+        XCTAssertNil(try record.read())
+        let now = Date.now
+        try record.write(now)
+        XCTAssertEqual(try XCTUnwrap(record.read()).timeIntervalSince(now), 0, accuracy: 0.001)
+        try record.write(.distantPast)
+        XCTAssertEqual(try record.read(), .distantPast)
+        try record.write(nil)
+        XCTAssertNil(try record.read())
     }
 
     func testPriceText() {
@@ -146,12 +164,12 @@ final class StoreTests: XCTestCase {
 
     func testReinstalledAppFindsThePurchase() async throws {
         try await session.buyProduct(identifier: Store.productID)
-        let store = Store(defaults: defaults)
+        let store = Store(defaults: defaults, trial: trial)
         await wait("bought earlier, nothing remembered", store, for: .unlocked)
     }
 
     func testPurchaseFromElsewhereUnlocksByItself() async throws {
-        let store = Store(defaults: defaults)
+        let store = Store(defaults: defaults, trial: trial)
         await wait("nothing bought", store, for: .locked)
         try await session.buyProduct(identifier: Store.productID)
         await wait("code redeemed or bought elsewhere", store, for: .unlocked)
@@ -159,7 +177,7 @@ final class StoreTests: XCTestCase {
 
     /// The free code of the test store, which its redeem sheet lists.
     func testOfferCodeUnlocks() async throws {
-        let store = Store(defaults: defaults)
+        let store = Store(defaults: defaults, trial: trial)
         await wait("nothing bought", store, for: .locked)
         let t = try await session.buyProduct(identifier: Store.productID, options: [.codeOffer(referenceName: "Friends and family")])
         XCTAssertEqual(t.offer?.type, .code)
@@ -168,7 +186,7 @@ final class StoreTests: XCTestCase {
     }
 
     func testRefundLocks() async throws {
-        let store = Store(defaults: defaults)
+        let store = Store(defaults: defaults, trial: trial)
         await wait("nothing bought", store, for: .locked)
         await store.loadProduct()
         await store.buy(pay)
@@ -176,7 +194,7 @@ final class StoreTests: XCTestCase {
         let id = try XCTUnwrap(session.allTransactions().first?.identifier)
         try session.refundTransaction(identifier: id)
         await wait("refunded while running", store, for: .locked)
-        let next = Store(defaults: defaults)
+        let next = Store(defaults: defaults, trial: trial)
         await wait("still locked at the next launch", next, for: .locked)
     }
 
@@ -197,14 +215,14 @@ final class StoreTests: XCTestCase {
         }
         XCTAssertTrue(refunded, "StoreKit knows of the refund")
         defaults.set("Production", forKey: "unlockedIn")
-        let store = Store(defaults: defaults)
+        let store = Store(defaults: defaults, trial: trial)
         XCTAssertEqual(store.access, .unlocked)
         await wait("refunded while closed", store, for: .locked)
     }
 
     func testStaysUnlockedWhenStoreKitFindsNothing() async throws {
         defaults.set("Production", forKey: "unlockedIn")
-        let store = Store(defaults: defaults)
+        let store = Store(defaults: defaults, trial: trial)
         await store.check()
         try await Task.sleep(for: .milliseconds(500))
         XCTAssertEqual(store.access, .unlocked)
@@ -212,7 +230,7 @@ final class StoreTests: XCTestCase {
 
     func testAskToBuy() async throws {
         session.askToBuyEnabled = true
-        let store = Store(defaults: defaults)
+        let store = Store(defaults: defaults, trial: trial)
         await wait("nothing bought", store, for: .locked)
         await store.loadProduct()
         await store.buy(pay)
@@ -225,7 +243,7 @@ final class StoreTests: XCTestCase {
     }
 
     func testFailures() async throws {
-        let store = Store(defaults: defaults)
+        let store = Store(defaults: defaults, trial: trial)
         await wait("nothing bought", store, for: .locked)
         try await session.setSimulatedError(.generic(.networkError(URLError(.notConnectedToInternet))), forAPI: .loadProducts)
         await store.loadProduct()
@@ -244,7 +262,7 @@ final class StoreTests: XCTestCase {
     }
 
     func testRestore() async throws {
-        let store = Store(defaults: defaults)
+        let store = Store(defaults: defaults, trial: trial)
         await wait("nothing bought", store, for: .locked)
         await store.restore()
         XCTAssertEqual(store.access, .locked)
@@ -253,7 +271,7 @@ final class StoreTests: XCTestCase {
 
     /// A click beside the pop-up makes it swell and settle; it stays.
     func testTapOutsideBounces() async throws {
-        let store = Store(defaults: defaults)
+        let store = Store(defaults: defaults, trial: trial)
         await wait("nothing bought", store, for: .locked)
         await store.offer { _ in .userCancelled }
         let size = NSSize(width: 390, height: 844)
@@ -307,7 +325,7 @@ final class StoreTests: XCTestCase {
     /// Draws the paywall at iPhone size into $PAYWALL_PNG, over the screenshot $PAYWALL_BACK.
     func testDrawPaywall() async throws {
         guard let path = ProcessInfo.processInfo.environment["PAYWALL_PNG"] else { throw XCTSkip("no PAYWALL_PNG") }
-        let store = Store(defaults: defaults)
+        let store = Store(defaults: defaults, trial: trial)
         await wait("nothing bought", store, for: .locked)
         await store.offer { _ in .userCancelled }
         // An iPhone 12 Pro's screen: 390 x 844 points at 3x, with its safe areas.

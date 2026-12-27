@@ -133,3 +133,5 @@ schemes:
     run:
       config: Debug
       storeKitConfiguration: StoreKit/Unlock.storekit
+      commandLineArguments:
+        "-resetTrial": true

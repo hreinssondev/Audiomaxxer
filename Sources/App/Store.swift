@@ -1,13 +1,13 @@
 import Foundation
 import os
+import Security
 import StoreKit
 
 /// The one-time purchase that unlocks the app (StoreKit 2). Until it is bought, or unlocked with an
 /// offer code made in App Store Connect, only the paywall shows and the audio never starts
 /// (`AudioIO.locked`), so iOS isn't offered Audiomaxxer as an output either.
 ///
-/// The trial opens the app for 10 minutes, once. It is a purchase too, a free one (guideline 3.1.1),
-/// so the App Store remembers for the Apple Account that it was used, and when it started.
+/// The trial opens the app for 10 minutes, once per iPhone (`TrialRecord`).
 ///
 /// Whether it is unlocked is remembered on the phone, so a paid app starts at once, also offline
 /// and in the background. After that only a refund locks it again: StoreKit finding nothing (signed
@@ -19,8 +19,6 @@ final class Store: ObservableObject {
 
     nonisolated static let productID = "com.hreinsson.SoundMaXXer.unlock"
 
-    nonisolated static let trialID = "com.hreinsson.SoundMaXXer.trial10min"
-
     enum Access { case checking, locked, trial, unlocked }
 
     /// `.checking` only for a moment at launch, when no purchase is remembered on this phone.
@@ -29,12 +27,10 @@ final class Store: ObservableObject {
     }
     /// The app can be used: unlocked, or in its trial.
     var isOpen: Bool { access == .unlocked || access == .trial }
+    /// The trial hasn't been used on this iPhone.
+    @Published private(set) var trialOffered = false
     /// The product, with its price in the user's currency. nil until the App Store has answered.
     @Published private(set) var product: Product?
-    @Published private var trialProduct: Product?
-    @Published private var trialUsed = false
-    /// The App Store has the trial and this Apple Account hasn't used it.
-    var trialOffered: Bool { trialProduct != nil && !trialUsed }
     /// The App Store gave no product: offline, or the purchase isn't set up there.
     @Published private(set) var productFailed = false
     /// A purchase or restore is under way.
@@ -52,22 +48,26 @@ final class Store: ObservableObject {
     private let log = Logger(subsystem: "com.hreinsson.SoundMaXXer", category: "store")
     /// The store the remembered purchase was made in ("Production", "Sandbox", "Xcode").
     private static let rememberedKey = "unlockedIn"
-    /// The trial that has run out, so that setting the clock back doesn't bring it back.
-    private static let trialOverKey = "trialOver"
     private let defaults: UserDefaults
+    private let trial: TrialRecord
     private let trialLength: TimeInterval
     private var trialEnd: Task<Void, Never>?
     private var updates: Task<Void, Never>?
 
-    init(defaults: UserDefaults = .standard, trialLength: TimeInterval = 10 * 60) {
+    init(defaults: UserDefaults = .standard, trial: TrialRecord = .keychain(), trialLength: TimeInterval = 10 * 60) {
         self.defaults = defaults
+        self.trial = trial
         self.trialLength = trialLength
+        #if DEBUG
+        // The scheme "Audiomaxxer (test store)" passes this: a new trial at every run from Xcode.
+        if ProcessInfo.processInfo.arguments.contains("-resetTrial") { try? trial.write(nil) }
+        #endif
         access = defaults.string(forKey: Self.rememberedKey) == nil ? .checking : .unlocked
         // Purchases that arrive by themselves: an offer code, Ask to Buy approved, one made on
         // another device, a refund.
         updates = Task { [weak self] in
             for await result in Transaction.updates {
-                guard case .verified(let t) = result, [Self.productID, Self.trialID].contains(t.productID) else { continue }
+                guard case .verified(let t) = result, t.productID == Self.productID else { continue }
                 self?.apply(t)
                 await t.finish()
             }
@@ -76,7 +76,7 @@ final class Store: ObservableObject {
         // StoreKit should answer at once. If it doesn't, show the paywall (with Restore) meanwhile.
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(3))
-            if self?.access == .checking { self?.access = .locked }
+            if self?.access == .checking { self?.checkTrial() }
         }
     }
 
@@ -96,13 +96,7 @@ final class Store: ObservableObject {
         for await result in Transaction.currentEntitlements(for: Self.productID) {
             if case .verified(let t) = result, t.revocationDate == nil { return apply(t) }
         }
-        guard access == .unlocked else {
-            let trial = await Transaction.latest(for: Self.trialID)
-            // Bought meanwhile.
-            guard access != .unlocked else { return }
-            if case .verified(let t)? = trial { apply(t) } else if access != .trial { access = .locked }
-            return
-        }
+        guard access == .unlocked else { return checkTrial() }
         // Remembered here, but StoreKit has no valid purchase.
         if case .verified(let t)? = await Transaction.latest(for: Self.productID), t.revocationDate != nil {
             return apply(t)
@@ -115,7 +109,6 @@ final class Store: ObservableObject {
     }
 
     private func apply(_ t: Transaction) {
-        if t.productID == Self.trialID { return applyTrial(t) }
         if t.revocationDate != nil { return lock("the purchase was refunded") }
         defaults.set(t.environment.rawValue, forKey: Self.rememberedKey)
         message = nil
@@ -124,30 +117,50 @@ final class Store: ObservableObject {
         trialEnd?.cancel()
     }
 
-    /// Open until 10 minutes after the trial was first started, on whichever phone that was.
-    private func applyTrial(_ t: Transaction) {
-        trialUsed = true
-        guard access != .unlocked else { return }
+    /// Opens the app for 10 minutes from now.
+    func startTrial() {
+        guard trialOffered, access == .locked, !busy else { return }
+        let now = Date.now
+        do { try trial.write(now) } catch {
+            log.error("trial not started: \(String(describing: error), privacy: .public)")
+            message = "The trial couldn't start. Try again."
+            return
+        }
+        trialOffered = false
+        runTrial(from: now)
+    }
+
+    private func checkTrial() {
+        do {
+            let start = try trial.read()
+            trialOffered = start == nil
+            if let start { return runTrial(from: start) }
+        } catch {
+            log.error("trial not read: \(String(describing: error), privacy: .public)")
+            trialOffered = false
+        }
+        if access != .trial { access = .locked }
+    }
+
+    private func runTrial(from start: Date) {
         trialEnd?.cancel()
-        // Not more than the whole trial, if the phone's clock is behind.
-        let left = min(trialLength, t.originalPurchaseDate.addingTimeInterval(trialLength).timeIntervalSinceNow)
-        let over = defaults.string(forKey: Self.trialOverKey) == String(t.originalID)
-        guard t.revocationDate == nil, left > 0, !over else { return endTrial(t) }
+        // Not more than the whole trial, if the clock was set back meanwhile.
+        let left = min(trialLength, start.addingTimeInterval(trialLength).timeIntervalSinceNow)
+        guard left > 0 else {
+            // Over for good, also if the clock is set back later.
+            if start != .distantPast { try? trial.write(.distantPast) }
+            if access == .trial { log.notice("locked: the trial is over") }
+            access = .locked
+            return
+        }
         trialEnd = Task { [weak self] in
             // Goes on counting while the app is suspended.
             do { try await Task.sleep(for: .seconds(left)) } catch { return }
-            self?.endTrial(t)
+            if self?.access == .trial { self?.runTrial(from: start) }
         }
         message = nil
         if access != .trial { log.notice("trial: \(Int(left)) s left") }
         access = .trial
-    }
-
-    private func endTrial(_ t: Transaction) {
-        defaults.set(String(t.originalID), forKey: Self.trialOverKey)
-        guard access != .unlocked else { return }
-        if access == .trial { log.notice("locked: the trial is over") }
-        access = .locked
     }
 
     private func lock(_ why: String) {
@@ -175,9 +188,7 @@ final class Store: ObservableObject {
     func loadProduct() async {
         productFailed = false
         do {
-            let products = try await Product.products(for: [Self.productID, Self.trialID])
-            product = products.first { $0.id == Self.productID }
-            trialProduct = products.first { $0.id == Self.trialID }
+            product = try await Product.products(for: [Self.productID]).first
         } catch {
             log.error("product not loaded: \(error.localizedDescription, privacy: .public)")
         }
@@ -202,15 +213,6 @@ final class Store: ObservableObject {
     /// `purchase` shows Apple's payment sheet over the window it was called from (SwiftUI's
     /// `\.purchase` action).
     func buy(_ purchase: (Product) async throws -> Product.PurchaseResult) async {
-        await pay(for: product, purchase)
-    }
-
-    /// The same sheet, for the free trial.
-    func startTrial(_ purchase: (Product) async throws -> Product.PurchaseResult) async {
-        await pay(for: trialProduct, purchase)
-    }
-
-    private func pay(for product: Product?, _ purchase: (Product) async throws -> Product.PurchaseResult) async {
         guard let product, !busy else { return }
         busy = true
         message = nil
@@ -218,7 +220,7 @@ final class Store: ObservableObject {
         let started = ContinuousClock.now
         do {
             let result = try await purchase(product)
-            log.notice("payment sheet: \(product.id == Self.trialID ? "trial " : "", privacy: .public)\(Self.name(result), privacy: .public) after \(started.duration(to: .now), privacy: .public)")
+            log.notice("payment sheet: \(Self.name(result), privacy: .public) after \(started.duration(to: .now), privacy: .public)")
             switch result {
             case .success(.verified(let t)):
                 apply(t)
@@ -236,7 +238,7 @@ final class Store: ObservableObject {
             log.notice("payment sheet: cancelled (error) after \(started.duration(to: .now), privacy: .public)")
         } catch {
             log.error("payment sheet: \(String(describing: error), privacy: .public) after \(started.duration(to: .now), privacy: .public)")
-            message = "\(product.id == Self.trialID ? "The trial didn't start" : "The purchase didn't go through"): \(error.localizedDescription)"
+            message = "The purchase didn't go through: \(error.localizedDescription)"
         }
     }
 
@@ -280,6 +282,40 @@ final class Store: ObservableObject {
             break
         case .failure(let error):
             message = "The code couldn't be redeemed: \(error.localizedDescription)"
+        }
+    }
+}
+
+/// When the trial was started; nil if it never was. In the Keychain, which iOS keeps when the app is
+/// deleted, so reinstalling doesn't give another trial. Not carried over to a new iPhone.
+struct TrialRecord {
+    var read: () throws -> Date?
+    var write: (Date?) throws -> Void
+
+    struct KeychainError: Error { let status: OSStatus }
+
+    static func keychain(service: String = "com.hreinsson.SoundMaXXer.trial") -> TrialRecord {
+        let item: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: "started"]
+        func check(_ status: OSStatus) throws {
+            if status != errSecSuccess { throw KeychainError(status: status) }
+        }
+        return TrialRecord {
+            var found: CFTypeRef?
+            let status = SecItemCopyMatching(item.merging([kSecReturnData: true]) { $1 } as CFDictionary, &found)
+            if status == errSecItemNotFound { return nil }
+            try check(status)
+            // Unreadable: started, some time.
+            guard let data = found as? Data, let seconds = Double(String(decoding: data, as: UTF8.self)) else { return .distantPast }
+            return Date(timeIntervalSinceReferenceDate: seconds)
+        } write: { start in
+            let removed = SecItemDelete(item as CFDictionary)
+            if removed != errSecItemNotFound { try check(removed) }
+            guard let start else { return }
+            // Readable in the background too, once the iPhone has been unlocked after a restart.
+            try check(SecItemAdd(item.merging([
+                kSecValueData: Data(String(start.timeIntervalSinceReferenceDate).utf8),
+                kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+            ]) { $1 } as CFDictionary, nil))
         }
     }
 }

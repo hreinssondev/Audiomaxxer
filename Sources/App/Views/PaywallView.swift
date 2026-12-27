@@ -104,17 +104,10 @@ struct PaywallView: View {
                 .disabled(waiting)
 
                 if store.trialOffered {
-                    Button { Task { await store.startTrial { try await purchase($0) } } } label: { Text("10min trial").frame(maxWidth: .infinity) }
+                    Button { store.startTrial() } label: { Text("10min trial").frame(maxWidth: .infinity) }
                         .buttonStyle(.bordered)
                         .tint(.primary)
                         .disabled(store.busy)
-                    // App Review wants this said before the trial starts (guideline 3.1.1).
-                    Text("After 10 minutes the EQ stops until you unlock.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.bottom, 4)
                 }
 
                 Group {

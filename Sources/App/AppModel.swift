@@ -591,6 +591,7 @@ final class AppModel: ObservableObject {
 
         guard let d = io.dsp else { return }
         let m = d.readMeters(reset: true)
+        io.logDropouts(m, of: d)
         // In the background nobody sees them, and every change makes SwiftUI go through the whole
         // screen again, 10 times a second.
         let visible = UIApplication.shared.applicationState != .background

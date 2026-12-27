@@ -408,6 +408,38 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(m.underruns, underrunsAfterFirst, "later stalls are absorbed")
     }
 
+    /// Opening another app holds the link up for ~100 ms, once a minute here. Only the first one may
+    /// be heard, also when the sample rate changes (a new engine) in between.
+    func testRemembersStallsMinutesApart() {
+        var eng = DSPEngine(outputRate: 48000)!
+        let src = BurstSource()
+        src.attach(to: eng)
+        var l = [Float](repeating: 0, count: 480), r = l
+        var due = 0
+        func play(from: Int, to: Int) {
+            var t = from
+            while t < to {
+                let s = t % (48000 * 60)
+                if !(s >= 48000 * 5 && s < 48000 * 5 + 4800), t - due >= 480 { src.produce(t - due); due = t }
+                amx_render(eng.pointer, &l, &r, 480)
+                t += 480
+            }
+        }
+        play(from: 0, to: 48000 * 200)
+        var m = eng.readMeters(reset: false)
+        XCTAssertEqual(m.gaps, 1, "only the first stall is heard")
+        XCTAssertEqual(m.gapMs, 80, accuracy: 25)
+        XCTAssertLessThanOrEqual(m.targetMs, 151)
+
+        let next = DSPEngine(outputRate: 48000)!
+        next.inheritBuffer(from: eng)
+        eng = next
+        src.attach(to: eng)
+        play(from: 48000 * 200, to: 48000 * 330)
+        m = eng.readMeters(reset: false)
+        XCTAssertEqual(m.gaps, 0, "the new engine knows it already")
+    }
+
     /// The link delivers in bursts larger than the base target (here 4096 frames, ~85 ms, as
     /// the system's IO may do right after Audiomaxxer is chosen) while the app renders 5 ms
     /// blocks. The engine must stop running dry after a few bursts, not keep cutting in and out.

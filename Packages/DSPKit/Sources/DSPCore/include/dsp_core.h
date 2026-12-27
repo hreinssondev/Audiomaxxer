@@ -43,6 +43,8 @@ typedef struct {
     float targetMs;      ///< current jitter-buffer target
     float driftPPM;      ///< current resampling correction
     int32_t receiving;   ///< 1 while audio is flowing from the link
+    uint32_t gaps;       ///< dropouts: ran dry and played on within 2 s, so not a pause (total)
+    float gapMs;         ///< how long the last of them was silent
 } amx_meters;
 
 /// Source callbacks (called on the render thread). Frames are stereo interleaved.
@@ -66,6 +68,10 @@ void amx_set_params(amx_engine *e, const amx_params *p);
 
 /// 1 = output silence (used when the app's own output loops back into the virtual device).
 void amx_set_muted(amx_engine *e, int32_t muted);
+
+/// Takes over how much `from` had learned to keep buffered, so a new engine (another sample rate)
+/// doesn't have to run dry first. Before `e` renders and after `from` stopped.
+void amx_inherit_buffer(amx_engine *e, const amx_engine *from);
 
 /// Render thread: pull from the source, resample, process, write planar L/R.
 void amx_render(amx_engine *e, float *outL, float *outR, uint32_t frames);

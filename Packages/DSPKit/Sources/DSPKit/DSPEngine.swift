@@ -24,6 +24,9 @@ public final class DSPEngine: @unchecked Sendable {
         amx_set_source(pointer, pull, available, discard, nil)
     }
 
+    /// Starts with the buffer length `old` had learned. Before this engine renders, after `old` stopped.
+    public func inheritBuffer(from old: DSPEngine) { amx_inherit_buffer(pointer, old.pointer) }
+
     public func setMuted(_ muted: Bool) { amx_set_muted(pointer, muted ? 1 : 0) }
 
     /// Pushes a filter set. `bands` are designed at this engine's output rate. `crossfeed` runs
@@ -58,6 +61,9 @@ public final class DSPEngine: @unchecked Sendable {
         public var targetMs: Double
         public var driftPPM: Double
         public var receiving: Bool
+        /// Dropouts so far (ran dry and played on within 2 s), and the length of the last one.
+        public var gaps: UInt32
+        public var gapMs: Double
     }
 
     public func readMeters(reset: Bool = true) -> Meters {
@@ -67,6 +73,7 @@ public final class DSPEngine: @unchecked Sendable {
         return Meters(inputPeakDB: db(m.inPeak), eqPeakDB: db(m.eqPeak), eqBassPeakDB: db(m.eqBassPeak),
                       outputPeakDB: db(m.outPeak), underruns: m.underruns,
                       bufferedMs: Double(m.bufferedMs), targetMs: Double(m.targetMs),
-                      driftPPM: Double(m.driftPPM), receiving: m.receiving != 0)
+                      driftPPM: Double(m.driftPPM), receiving: m.receiving != 0,
+                      gaps: m.gaps, gapMs: Double(m.gapMs))
     }
 }

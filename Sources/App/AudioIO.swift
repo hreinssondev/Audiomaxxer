@@ -31,6 +31,10 @@
 //  Control Center button (startFromButton).
 //  ConnectionLog keeps a record of it on the phone.
 //
+//  Other apps (0.6.0): an app that opens can make iOS change the hardware's sample rate, which stops
+//  our engine. Then only the engine is made anew, at once (rebuildEngine), not the session: setting
+//  that up again asks for 48 kHz again, against the other app. Dropouts are in ConnectionLog too.
+//
 //  The rest of this file is as it was at the tag manual-changing (2026-12-13), restored on
 //  2026-12-14: the output-selection tracking that came after it is gone again.
 
@@ -131,6 +135,13 @@ final class AudioIO: ObservableObject {
     private var awakeTask = UIBackgroundTaskIdentifier.invalid
     private var awakeAsked = false
     private var lastStartAttempt: TimeInterval = 0
+    /// Starts since the audio last ran for 5 s: the first few follow each other quickly.
+    private var restarts = 0
+    private var aliveSince: TimeInterval?
+    /// Dropouts not in the log yet (logDropouts).
+    private var dropouts: [Double] = []
+    private var gapsSeen: (engine: ObjectIdentifier, count: UInt32)?
+    private var dropoutsLogged: TimeInterval = 0
     /// The app isn't paid for (Store): no audio session, and no listening sockets, so the extension
     /// takes the app as not running and iOS isn't offered Audiomaxxer. Until `setLocked(false)`.
     private(set) var locked = true
@@ -154,6 +165,11 @@ final class AudioIO: ObservableObject {
             let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
             let reason = raw.flatMap(AVAudioSession.RouteChangeReason.init(rawValue:)) ?? .unknown
             Task { @MainActor in self?.routeChanged(reason) }
+        })
+        // iOS stopped the engine because the hardware's sample rate or channels changed.
+        observers.append(nc.addObserver(forName: .AVAudioEngineConfigurationChange,
+                                        object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.engineConfigurationChanged() }
         })
         observers.append(nc.addObserver(forName: AVAudioSession.interruptionNotification,
                                         object: nil, queue: .main) { [weak self] note in
@@ -320,9 +336,31 @@ final class AudioIO: ObservableObject {
         let sr = AVAudioSession.sharedInstance().sampleRate
         if running, sr > 0, let d = dsp, abs(d.outputRate - sr) > 1 {
             log.notice("sample rate \(d.outputRate) -> \(sr), restarting")
-            start()
+            rebuildEngine("sample rate \(Int(d.outputRate)) -> \(Int(sr)) Hz")
         }
     }
+
+    private func engineConfigurationChanged() {
+        // Still running: our own start, or already restarted by routeChanged.
+        guard running, !avEngine.isRunning, !interrupted, !locked else { return }
+        rebuildEngine("iOS stopped the engine: the hardware changed")
+    }
+
+    /// The hardware changed under a session that is still active: a new engine for it, and the
+    /// session left as it is.
+    private func rebuildEngine(_ why: String) {
+        // On CarPlay the session may need another mode. And if this keeps happening, everything
+        // anew, at `tick`'s pace.
+        guard sessionMode == .normal, !carPlay.connected else { return start() }
+        guard restarts < Self.quickRestarts else { return }
+        restarts += 1
+        lastStartAttempt = ProcessInfo.processInfo.systemUptime
+        ConnectionLog.add("\(why): engine restarted")
+        stopEngine()
+        startEngine()
+    }
+
+    private static let quickRestarts = 5
 
     // MARK: - Start / stop
 
@@ -401,7 +439,12 @@ final class AudioIO: ObservableObject {
         }
         sessionMode = mode
         carPlay.sessionStarted()
+        startEngine()
+    }
 
+    /// The engine alone, for the session as it is now.
+    private func startEngine() {
+        let session = AVAudioSession.sharedInstance()
         let sr = session.sampleRate > 0 ? session.sampleRate : 48000
         guard let d = DSPEngine(inputRate: 48000, outputRate: sr) else {
             status = "Could not create the DSP engine"
@@ -409,6 +452,7 @@ final class AudioIO: ObservableObject {
         }
         d.setSource(pull: MDPLinkPull, available: MDPLinkAvailable, discard: MDPLinkDiscard)
         d.setMuted(loopback)
+        if let old = localDSP { d.inheritBuffer(from: old) }
         localDSP = d
         if airPlayDSP == nil {
             dsp = d
@@ -451,7 +495,7 @@ final class AudioIO: ObservableObject {
         log.notice("started sr=\(sr) route=\(self.routeName, privacy: .public)")
         if carPlay.connected {
             let now = carPlayRoute().map(CarPlayAudio.describe) ?? "no route yet"
-            ConnectionLog.add("CarPlay: started in \(mode): \(now)")
+            ConnectionLog.add("CarPlay: started in \(sessionMode): \(now)")
         }
     }
 
@@ -503,16 +547,46 @@ final class AudioIO: ObservableObject {
         }
         // The audio stopped (an interruption, a change of hardware, a failed start): start it again.
         // During an interruption less often, but iOS may never say that it ended.
+        // The first few tries follow quickly: two changes of the hardware right after each other
+        // used to mean 2 s of silence.
+        let now = ProcessInfo.processInfo.systemUptime
         if alive {
             endAwakeTask()
             awakeAsked = false
+            if aliveSince == nil { aliveSince = now }
+            if let t = aliveSince, now - t > 5 { restarts = 0 }
         } else {
+            aliveSince = nil
             stayAwake()
-            if ProcessInfo.processInfo.systemUptime - lastStartAttempt > (interrupted ? 5 : 2) { start() }
+            // Not on CarPlay, where every failed try uses up one of its modes.
+            let quick = restarts < Self.quickRestarts && !routeIsCarPlay && !carPlay.connected
+            if now - lastStartAttempt > (interrupted ? 5 : quick ? 0.3 : 2) {
+                restarts += 1
+                start()
+            }
         }
         ConnectionLog.beat(stateForLog)
         // On CarPlay only: how the mode does, and changes that came too soon after a start.
         if routeIsCarPlay || carPlay.connected || sessionMode != .normal { checkCarPlay() }
+    }
+
+    /// Notes dropouts (`DSPEngine.Meters.gaps`) in the log, a few to a line. A pause of under 2 s in
+    /// the music looks the same.
+    func logDropouts(_ m: DSPEngine.Meters, of engine: DSPEngine) {
+        let id = ObjectIdentifier(engine)
+        let seen = gapsSeen?.engine == id ? gapsSeen!.count : 0
+        if m.gaps != seen {
+            gapsSeen = (id, m.gaps)
+            if m.gaps > seen { dropouts.append(m.gapMs) }
+        }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard !dropouts.isEmpty, now - dropoutsLogged > 5 else { return }
+        dropoutsLogged = now
+        let s = AVAudioSession.sharedInstance()
+        ConnectionLog.add("dropout: silent for \(dropouts.map { "\(Int($0))" }.joined(separator: ", ")) ms, "
+            + "buffer now \(Int(m.targetMs)) ms, I/O \(Int((s.ioBufferDuration * 1000).rounded())) ms at \(Int(s.sampleRate)) Hz, "
+            + (UIApplication.shared.applicationState == .background ? "in the background" : "in front"))
+        dropouts = []
     }
 
     private func refreshRoute() {

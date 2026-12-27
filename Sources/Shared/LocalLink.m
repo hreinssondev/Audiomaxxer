@@ -61,6 +61,9 @@ static dispatch_queue_t MDPLinkQueue(const char *label) {
     return dispatch_queue_create(label, attr);
 }
 
+// Their timers are DISPATCH_TIMER_STRICT: iOS doesn't put them off to save energy while another
+// app is in front.
+
 static double MDPSecondsSince(uint64_t t) {
     static mach_timebase_info_data_t tb;
     if (tb.denom == 0) mach_timebase_info(&tb);
@@ -163,7 +166,7 @@ BOOL MDPAppIsRunning(void) {
     _sentFrames = 0;
     _unreachableSince = 0;
     _goneReported = NO;
-    _timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, _q);
+    _timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, DISPATCH_TIMER_STRICT, _q);
     // 10ms ごとに溜まったぶんを送る。接続が無ければ張り直す。
     dispatch_source_set_timer(_timer, DISPATCH_TIME_NOW, 10 * NSEC_PER_MSEC, 2 * NSEC_PER_MSEC);
     __weak typeof(self) weak = self;
@@ -416,7 +419,7 @@ BOOL MDPAppIsRunning(void) {
         self->_wantListening = YES;
         ok = [self openListener];
         if (ok && !self->_timer) {
-            self->_timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, self->_q);
+            self->_timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, DISPATCH_TIMER_STRICT, self->_q);
             dispatch_source_set_timer(self->_timer, DISPATCH_TIME_NOW, 5 * NSEC_PER_MSEC, 1 * NSEC_PER_MSEC);
             __weak typeof(self) weak = self;
             dispatch_source_set_event_handler(self->_timer, ^{ [weak pump]; });

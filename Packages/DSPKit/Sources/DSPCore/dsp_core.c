@@ -369,7 +369,10 @@ struct amx_engine {
     uint32_t renderTarget;  // floor from the render size; only grows
     uint32_t lastAvail;     // buffered input left after the previous block
     double excess;          // input that came in beyond the steady rate (leaky), frames
-    double burstPeak;       // the largest recent `excess`, decaying
+    double burstPeak;       // the largest recent `excess`, held and then decaying
+    double burstHold;       // seconds left before `burstPeak` decays
+    int ranDry;             // silent since running dry (not before the first start)
+    double drySeconds;      // for how long
 
     // declick: fade in after (re)priming, ramp down from the last frame on running dry
     uint32_t rampLen, rampIn, tailLeft;
@@ -383,9 +386,19 @@ struct amx_engine {
 
     // meters
     atomic_f32 mIn, mEq, mBass, mOut, mBufMs, mTargetMs, mPPM;
-    _Atomic uint32_t mUnderruns;
+    atomic_f32 mGapMs;
+    _Atomic uint32_t mUnderruns, mGaps;
     _Atomic int32_t mReceiving;
 };
+
+// How long a burst is remembered. Opening apps holds the link up for ~100 ms, minutes apart: a
+// buffer that forgets in between runs dry at every one of them. What would make the buffer longer
+// than MAX seconds is only kept for a moment, for the sake of video.
+#define AMX_BURST_MARGIN    1.25
+#define AMX_HOLD_SECONDS    600.0
+#define AMX_HOLD_MAX_BUFFER 0.150
+#define AMX_DECAY_SECONDS   20.0
+#define AMX_GAP_SECONDS     2.0
 
 amx_engine *amx_create(double inRate, double outRate, uint32_t maxFrames) {
     amx_engine *e = calloc(1, sizeof(*e));
@@ -454,6 +467,14 @@ void amx_set_params(amx_engine *e, const amx_params *p) {
 
 void amx_set_muted(amx_engine *e, int32_t muted) {
     atomic_store_explicit(&e->muted, muted, memory_order_relaxed);
+}
+
+void amx_inherit_buffer(amx_engine *e, const amx_engine *from) {
+    const double k = e->inRate / from->inRate;
+    const uint32_t rt = (uint32_t)(from->renderTarget * k);
+    if (rt > e->renderTarget) e->renderTarget = rt < e->maxTarget ? rt : e->maxTarget;
+    e->burstPeak = from->burstPeak * k;
+    e->burstHold = from->burstHold;
 }
 
 
@@ -569,9 +590,10 @@ static void silence_block(amx_engine *e, float *l, float *r, uint32_t n) {
 ///
 /// The link can deliver in bursts: the system's IO cycle on the extension's side may hand over
 /// 4096 frames (85 ms) or more at once, especially right after Audiomaxxer is chosen, and a busy
-/// moment can hold the link up and then let it all through. A buffer smaller than a burst runs dry
-/// before the next one arrives, every time (a crunchy, choppy sound). So the target follows the
-/// largest recent burst, measured as input arriving beyond the steady rate.
+/// moment (another app opening) can hold the link up and then let it all through. A buffer smaller
+/// than a burst runs dry before the next one arrives, every time (a crunchy, choppy sound). So the
+/// target follows the largest recent burst, measured as input arriving beyond the steady rate, and
+/// keeps to it for a while (AMX_HOLD_SECONDS).
 static void source_block(amx_engine *e, float *l, float *r, uint32_t n) {
     if (!e->pull || !e->avail) {
         silence_block(e, l, r, n);
@@ -588,14 +610,24 @@ static void source_block(amx_engine *e, float *l, float *r, uint32_t n) {
 
     // Burst size: what arrived since the last block, less a steady block's worth (counted whether
     // or not we play, so waiting to prime doesn't look like a burst). Leaks over ~2 s so jitter
-    // doesn't add up; the peak decays over ~20 s once the bursts stop.
+    // doesn't add up; the peak is held, and decays over ~20 s once the bursts stop.
+    const double blockSeconds = (double)n / e->outRate;
     const double arrived = avail > e->lastAvail ? (double)(avail - e->lastAvail) : 0.0;
     e->excess = e->excess * exp(-(double)n / (e->outRate * 2.0)) + arrived - (double)n * e->nominalRatio;
     if (e->excess < 0) e->excess = 0;
-    e->burstPeak *= exp(-(double)n / (e->outRate * 20.0));
+    const double heldPeak = AMX_HOLD_MAX_BUFFER * e->inRate / AMX_BURST_MARGIN;
+    if (e->burstHold > 0) e->burstHold -= blockSeconds;
+    if (e->burstHold <= 0 || e->burstPeak > heldPeak) {
+        double p = e->burstPeak * exp(-blockSeconds / AMX_DECAY_SECONDS);
+        if (e->burstHold > 0 && p < heldPeak) p = heldPeak;
+        e->burstPeak = p;
+    }
+    // A burst nearly as large counts too: they still come.
+    if (e->excess > 0.8 * (e->burstPeak < heldPeak ? e->burstPeak : heldPeak)
+        && AMX_BURST_MARGIN * e->excess > (double)e->baseTarget) e->burstHold = AMX_HOLD_SECONDS;
     if (e->excess > e->burstPeak) e->burstPeak = e->excess;
     uint32_t target = e->renderTarget;
-    const double bt = 1.25 * e->burstPeak;
+    const double bt = AMX_BURST_MARGIN * e->burstPeak;
     if (bt > (double)target) target = (uint32_t)bt;
     if (target > e->maxTarget) target = e->maxTarget;
     e->target = target;
@@ -605,6 +637,11 @@ static void source_block(amx_engine *e, float *l, float *r, uint32_t n) {
 
     if (!e->primed) {
         if (avail >= e->target + need) {
+            if (e->ranDry && e->drySeconds < AMX_GAP_SECONDS) {
+                af_store(&e->mGapMs, (float)(e->drySeconds * 1000.0));
+                atomic_fetch_add_explicit(&e->mGaps, 1, memory_order_relaxed);
+            }
+            e->ranDry = 0;
             e->primed = 1;
             e->fillAvg = avail;
             e->ppm = 0;
@@ -617,6 +654,7 @@ static void source_block(amx_engine *e, float *l, float *r, uint32_t n) {
             }
         } else {
             silence_block(e, l, r, n);
+            e->drySeconds += blockSeconds;
             e->lastAvail = avail;
             af_store(&e->mBufMs, (float)(avail * 1000.0 / e->inRate));
             return;
@@ -626,6 +664,8 @@ static void source_block(amx_engine *e, float *l, float *r, uint32_t n) {
     if (avail < need) {
         // Ran dry (source paused, or the link stalled): ramp down, silence and re-prime.
         e->primed = 0;
+        e->ranDry = 1;
+        e->drySeconds = blockSeconds;
         atomic_fetch_add_explicit(&e->mUnderruns, 1, memory_order_relaxed);
         amx_resampler_reset(e->rs);
         e->tailLeft = e->rampLen;
@@ -700,4 +740,6 @@ void amx_read_meters(amx_engine *e, amx_meters *out, int32_t reset) {
     out->targetMs = af_load(&e->mTargetMs);
     out->driftPPM = af_load(&e->mPPM);
     out->receiving = atomic_load_explicit(&e->mReceiving, memory_order_relaxed);
+    out->gaps = atomic_load_explicit(&e->mGaps, memory_order_relaxed);
+    out->gapMs = af_load(&e->mGapMs);
 }

@@ -95,8 +95,8 @@ struct ContentView: View {
                 PreGainBar()
                     .padding(.horizontal, 14)
                     .lockedWhileOff(model.bypass)
-            } else if io.loopback {
-                loopbackWarning
+            } else {
+                warning
             }
 
             content {
@@ -128,7 +128,7 @@ struct ContentView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 14) {
-                    if io.loopback && !wide { loopbackWarning }
+                    if !wide { warning }
                     panel.id(layer.id)
                 }
                 .padding(.horizontal, wide ? 0 : 14)
@@ -216,6 +216,11 @@ struct ContentView: View {
                 Button("Import", systemImage: "square.and.arrow.down") {
                     sheet = .importText(layer: model.active.layers[0].id)
                 }
+                Divider()
+                // For users reporting a problem (CarPlay, dropouts): what the audio did.
+                ShareLink(item: LogFile(), preview: SharePreview(LogFile.name)) {
+                    Label("Share log", systemImage: "square.and.arrow.up")
+                }
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 17, weight: .bold))
@@ -249,9 +254,19 @@ struct ContentView: View {
         }
     }
 
-    private var loopbackWarning: some View {
-        Label("Audiomaxxer's own output is set to the Audiomaxxer device, so it is muted. In Control Center, choose your headphones or speaker for this app.",
-              systemImage: "exclamationmark.triangle.fill")
+    /// What keeps the EQ from being heard, if anything, and what to do about it.
+    @ViewBuilder private var warning: some View {
+        if io.loopback {
+            warningCard("Audiomaxxer's own output is set to the Audiomaxxer device, so it is muted. In Control Center, choose your headphones or speaker for this app.",
+                        icon: "exclamationmark.triangle.fill")
+        } else if io.silentOnCarPlay {
+            warningCard("iOS doesn't let Audiomaxxer work with CarPlay. To hear your music in the car, tap the status line at the top and choose Play without Audiomaxxer.",
+                        icon: "car.fill")
+        }
+    }
+
+    private func warningCard(_ text: String, icon: String) -> some View {
+        Label(text, systemImage: icon)
             .font(.footnote)
             .foregroundStyle(.orange)
             .card()
@@ -708,6 +723,7 @@ struct StatusLine: View {
     private var color: Color {
         if !io.running && !Self.demo { return .red }
         if receiving { return .green }
+        if io.silentOnCarPlay { return .orange }
         return io.extensionConnected ? .yellow : .gray
     }
 
@@ -719,6 +735,7 @@ struct StatusLine: View {
         if let a = io.airPlay, !a.connected { return "Connecting to \(a.name)…" }
         if let v = io.volumeMessage { return "\(io.routeName) · \(v)" }
         if receiving { return "Processing · \(io.routeName)" }
+        if io.silentOnCarPlay { return "No EQ on CarPlay" }
         if io.extensionConnected { return "Waiting for audio · \(io.routeName)" }
         return Self.notChosen
     }

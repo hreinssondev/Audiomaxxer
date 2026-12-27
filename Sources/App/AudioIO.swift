@@ -126,6 +126,9 @@ final class AudioIO: ObservableObject {
     private var sessionMode: CarPlayAudio.Mode = .normal
     /// Our output is CarPlay (refreshRoute).
     private var routeIsCarPlay = false
+    /// Audiomaxxer is chosen on CarPlay, where iOS sends it no sound (CarBypass).
+    @Published private(set) var silentOnCarPlay = false
+    private var carBypass = CarBypass()
 
     /// A call, Siri, an alarm… took the audio. Cleared once it runs again (retried in `tick`).
     private var interrupted = false
@@ -857,6 +860,19 @@ final class AudioIO: ObservableObject {
               ProcessInfo.processInfo.systemUptime - lastStartAttempt > 1 else { return false }
         start()
         return true
+    }
+
+    /// Whether Audiomaxxer is chosen on CarPlay, where iOS sends it no sound; `receiving`: sound
+    /// arrives from the extension. Called ~10×/s. Only looks; changes nothing.
+    func checkCarBypass(receiving: Bool) {
+        // During a call or Siri our audio is interrupted, and the music has stopped anyway.
+        let chosen = extensionConnected && !releasing && !loopback && !interrupted
+        if let line = carBypass.update(chosen: chosen, receiving: receiving, onCar: routeIsCarPlay,
+                                       now: ProcessInfo.processInfo.systemUptime) {
+            log.notice("\(line, privacy: .public)")
+            ConnectionLog.add("\(line) (our output: \(localRouteName), \(carPlayRoute().map(CarPlayAudio.describe) ?? "no route"), \(sessionMode))")
+        }
+        if silentOnCarPlay != carBypass.on { silentOnCarPlay = carBypass.on }
     }
 
     /// Makes the iPhone's own mic the input (CarPlay only), so the car's isn't used. Set every

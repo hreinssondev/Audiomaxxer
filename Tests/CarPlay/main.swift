@@ -235,5 +235,36 @@ do {
     check(missed == 0, "none gave up a video mode that works\(missed == 0 ? "" : ": \(missed), \(why)")")
 }
 
+do {
+    print("12. no sound for Audiomaxxer on CarPlay")
+    /// `seconds` of checks, 10 a second as in the app; the lines it logged.
+    func run(_ b: inout CarBypass, _ t: inout Double, _ seconds: Double, chosen: Bool = true, receiving: Bool = false,
+             onCar: Bool = true) -> [String] {
+        var lines: [String] = []
+        for _ in 0..<Int((seconds * 10).rounded()) {
+            t += 0.1
+            if let l = b.update(chosen: chosen, receiving: receiving, onCar: onCar, now: t) { lines.append(l) }
+        }
+        return lines
+    }
+    var b = CarBypass(), t = 1000.0
+    check(run(&b, &t, 3.5).isEmpty && !b.on, "3.5 s without sound: nothing yet")
+    check(run(&b, &t, 60).count == 1 && b.on, "after 4 s: shown, logged once")
+    check(run(&b, &t, 2, onCar: false).isEmpty && b.on, "off the car for 2 s (the route changing): still shown")
+    check(run(&b, &t, 1, receiving: true).count == 1 && !b.on, "sound comes after all: gone at once")
+
+    b = CarBypass()
+    _ = run(&b, &t, 10)
+    check(run(&b, &t, 0.1, chosen: false).count == 1 && !b.on, "Play without Audiomaxxer: gone at once")
+    b = CarBypass()
+    _ = run(&b, &t, 10)
+    check(run(&b, &t, 4, onCar: false).count == 1 && !b.on, "the car gone: gone after 3 s")
+
+    b = CarBypass()
+    check(run(&b, &t, 600, chosen: false).isEmpty && !b.on, "on CarPlay without Audiomaxxer: never")
+    check(run(&b, &t, 600, onCar: false).isEmpty && !b.on, "paused on headphones or the speaker: never")
+    check(run(&b, &t, 600, receiving: true, onCar: false).isEmpty && !b.on, "playing through the EQ: never")
+}
+
 print(failures == 0 ? "\nALL PASSED" : "\nFAILED: \(failures)")
 exit(failures == 0 ? 0 : 1)

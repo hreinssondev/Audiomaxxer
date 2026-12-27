@@ -1,3 +1,4 @@
+import CoreTransferable
 import Foundation
 
 /// A short on-device record of what keeps the app running or stops it: the audio starting,
@@ -5,7 +6,7 @@ import Foundation
 /// last run ended. So "I had to open the app again" can be read afterwards instead of guessed.
 ///
 /// Library/Caches/connection.log in the app's container, at most ~512 KB (the older half goes).
-/// It never leaves the phone. To read it on the Mac:
+/// It only leaves the phone if the user shares it (⋯ → Share log, `LogFile`). To read it on the Mac:
 ///
 ///     xcrun devicectl device copy from --device <UDID> --domain-type appDataContainer \
 ///       --domain-identifier com.hreinsson.SoundMaXXer \
@@ -35,6 +36,21 @@ enum ConnectionLog {
 
     /// Waits until everything added so far is written: iOS may suspend or end the app next.
     static func flush() { queue.sync {} }
+
+    /// A copy to share, with the versions and the iPhone's model on top.
+    static func export() throws -> URL {
+        var info = utsname()
+        uname(&info)
+        let model = withUnsafeBytes(of: &info.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        let os = ProcessInfo.processInfo.operatingSystemVersion
+        let head = "Audiomaxxer \(version), iOS \(os.majorVersion).\(os.minorVersion).\(os.patchVersion), \(model)\n"
+        return try queue.sync {
+            let copy = FileManager.default.temporaryDirectory.appendingPathComponent(LogFile.name)
+            let text = (try? Data(contentsOf: url)) ?? Data()
+            try (Data(head.utf8) + text).write(to: copy, options: .atomic)
+            return copy
+        }
+    }
 
     private static func append(_ line: String) {
         if handle == nil {
@@ -136,5 +152,17 @@ enum ConnectionLog {
 
     private static func hours(_ t: TimeInterval) -> String {
         t < 3600 ? "\(Int(t / 60)) min" : String(format: "%.1f h", t / 3600)
+    }
+}
+
+/// The log for the share sheet: written when something asks for it, so it is up to date.
+struct LogFile: Transferable {
+    static let name = "Audiomaxxer log.txt"
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: .plainText) { _ in
+            SentTransferredFile(try ConnectionLog.export())
+        }
+        .suggestedFileName(name)
     }
 }

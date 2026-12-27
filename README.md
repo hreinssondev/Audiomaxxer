@@ -111,12 +111,12 @@ Audiomaxxer app ── jitter buffer + drift-correcting windowed-sinc resampler
 ## Limitations
 
 - Requires iOS 27 and a real device; the simulator has no media device extensions.
-- CarPlay: the app plays in a mode that can record (it never does), and on CarPlay that would
-  take the car's microphone and put the music on the car's phone-call channel (mono,
-  narrowband). So on CarPlay only, Audiomaxxer tries other audio setups when the car connects
-  (the video recording mode, the iPhone's own microphone, playback only), each once, and keeps
-  the first that plays at full quality. If none does, the sound stays at call quality. Not yet
-  confirmed in a car.
+- CarPlay isn't supported: iOS sends Audiomaxxer no sound while its own output is CarPlay, so the
+  music goes silent (tested with Apple's CarPlay Simulator on iOS 27.2.1). The app says so. Choose
+  Play without Audiomaxxer to hear music in the car.
+- While it runs, the app still has to stay off the car's phone-call channel (mono, narrowband),
+  which a session that can record would switch to. On CarPlay it therefore uses the video recording
+  mode, or another setup if that doesn't work.
 - Audio is resampled to 48 kHz, so playback is not bit-perfect.
 - After a reboot, choose Audiomaxxer in the output picker again.
 - Apps that show video (YouTube, Spotify Canvas) may refuse the output or drop it.

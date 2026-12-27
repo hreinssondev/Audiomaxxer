@@ -210,3 +210,44 @@ struct CarPlayAudio {
             + (r.carMicInput ? "car mic" : "no car mic")
     }
 }
+
+/// Audiomaxxer doesn't work on CarPlay, and this notices it, so the app can say so (issue #2).
+///
+/// iOS feeds an output like ours through a "Music VAD". With our own sound on CarPlay it creates
+/// that and drops it at once: no sound ever comes, and the music is silent. Tested 2026-12-27 on an
+/// iPhone 12 Pro (iOS 27.2.1) with Apple's CarPlay Simulator: play-and-record with the car's mic
+/// and in video mode, and playback, got nothing. With our output on the iPhone's speaker the music
+/// came, and it stopped within half a second of our output moving to the car.
+/// The modes above still matter: the app must not put the car on its call channel.
+struct CarBypass {
+    /// Longer than the start of a song takes.
+    static let after: TimeInterval = 4
+    /// Our output off the car for this long, not just while the route changes.
+    static let goneFor: TimeInterval = 3
+
+    /// Audiomaxxer is chosen on CarPlay and gets no sound.
+    private(set) var on = false
+    private var waitingSince: TimeInterval?
+    private var carSeen: TimeInterval?
+
+    /// - chosen: Audiomaxxer is the output, as far as the extension knows.
+    /// - receiving: sound arrives from it.
+    /// - onCar: our own output is CarPlay.
+    /// Returns a line for the log when `on` changes.
+    mutating func update(chosen: Bool, receiving: Bool, onCar: Bool, now: TimeInterval) -> String? {
+        if onCar { carSeen = now }
+        let car = carSeen.map { now - $0 < Self.goneFor } ?? false
+        guard chosen, !receiving, car else {
+            waitingSince = nil
+            guard on else { return nil }
+            on = false
+            return receiving ? "CarPlay: sound comes to Audiomaxxer after all"
+                : !chosen ? "CarPlay: Audiomaxxer is no longer chosen" : "CarPlay: our output has left the car"
+        }
+        let since = waitingSince ?? now
+        waitingSince = since
+        guard !on, now - since >= Self.after else { return nil }
+        on = true
+        return "CarPlay: Audiomaxxer is chosen, but iOS sends it no sound"
+    }
+}

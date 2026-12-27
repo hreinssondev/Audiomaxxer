@@ -37,7 +37,7 @@ struct PreGainBar: View {
                 .font(.subheadline.monospacedDigit().weight(.semibold))
                 .contentTransition(.numericText())
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Text(dbText(-24)).font(.subheadline.monospacedDigit().weight(.semibold)).hidden())
+                .background(Text(dbText(Self.range.lowerBound)).font(.subheadline.monospacedDigit().weight(.semibold)).hidden())
         }
         .fixedSize()
         .padding(.leading, 14)
@@ -79,7 +79,7 @@ struct PreGainBar: View {
 
     private var gain: Binding<Double> {
         Binding(get: { min(max(pre.wrappedValue.gainDB, Self.range.lowerBound), Self.range.upperBound) },
-                set: { pre.wrappedValue.gainDB = Snap.gain($0, range: Self.range, step: 0.5) })
+                set: { pre.wrappedValue.gainDB = Snap.gain($0, range: Self.range) })
     }
 }
 

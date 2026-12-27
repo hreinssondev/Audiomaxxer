@@ -15,13 +15,14 @@ or an **AirPlay receiver**.
 - **Parametric EQ up front**: the main screen is a large frequency-response graph with
   five numbered bands. Drag a point to move its band (left/right sets the frequency,
   up/down sets the gain) and pinch to change its Q. Each band can be a peak, low or high
-  shelf, or low or high pass filter. Below the graph: the filter type, a Q slider and each band's on/off switch. Up to 16 bands.
+  shelf, or low or high pass filter. Below the graph: the filter type, a Q slider and each band's
+  on/off switch. Tapping the arrow beside Q opens frequency and gain sliders too. Up to 16 bands.
 - **Three EQs that add up**: the parametric EQ, a graphic EQ (**10 bands**, one octave
   apart, or **32 bands**, a third of an octave from 20 Hz to 20 kHz; switching carries the
   curve over; the 10 | 32 switch is in its panel) and AutoEq. A dropdown chooses which one the graph shows and edits, and has
   an on/off switch for each. The graph shows the selected EQ and, dashed, all of them
   together. A global power button turns everything off for A/B comparison.
-- **Gain** above the graph: one gain for all EQs together, −24 to +24 dB in 0.5 dB
+- **Gain** above the graph: one gain for all EQs together, −12 to +12 dB in 0.1 dB
   steps, set by hand. Nothing limits it: past full scale the music clips. The shield
   button beside it switches the distortion guard (see below).
 - **Graphic EQs**: set the bands with the faders (the graph only shows the curve). ±12 dB in

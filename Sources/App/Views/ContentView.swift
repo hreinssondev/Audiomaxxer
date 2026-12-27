@@ -10,6 +10,7 @@ struct ContentView: View {
     @State private var selectedLayerID: UUID?
     @State private var selectedBand = 0
     @State private var sheet: Sheet?
+    @AppStorage(BandCard.slidersOpenKey) private var bandSlidersOpen = false
 
     enum Sheet: Identifiable {
         case outputs, outputGuide, howToUse
@@ -93,16 +94,23 @@ struct ContentView: View {
             // Stays usable while the EQ is off.
             LayerPicker(selected: layer.id, select: select)
 
-            ScrollView {
-                VStack(spacing: 14) {
-                    if io.loopback { loopbackWarning }
-                    panel.id(layer.id)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(spacing: 14) {
+                        if io.loopback { loopbackWarning }
+                        panel.id(layer.id)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.top, 2)
+                    .padding(.bottom, 24)
                 }
-                .padding(.horizontal, 14)
-                .padding(.top, 2)
-                .padding(.bottom, 24)
+                .scrollIndicators(.hidden)
+                // The band's frequency and gain sliders open below the fold on most iPhones.
+                .onChange(of: bandSlidersOpen) { _, open in
+                    guard open else { return }
+                    withAnimation(.snappy(duration: 0.25)) { proxy.scrollTo(BandCard.slidersID) }
+                }
             }
-            .scrollIndicators(.hidden)
             .lockedWhileOff(model.bypass)
         }
         .padding(.top, 6)

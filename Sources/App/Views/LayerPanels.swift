@@ -150,6 +150,12 @@ struct BandCard: View {
     let index: Int
     let canDelete: Bool
     var onDelete: () -> Void
+    /// Frequency and gain sliders under Q, opened with the arrow beside "Q". Kept for all bands.
+    @AppStorage(Self.slidersOpenKey) private var slidersOpen = false
+
+    static let slidersOpenKey = "bandSlidersOpen"
+    /// The opened sliders, for scrolling to them.
+    static let slidersID = "bandSliders"
 
     var body: some View {
         let color = Theme.band(index)
@@ -159,7 +165,24 @@ struct BandCard: View {
             ParamSlider(title: "Q", value: $band.q, range: EQBand.qRange, logScale: true,
                         text: String(format: "%.2f", band.q), tint: color,
                         nudge: { v, d in Snap.q(v * pow(1.05, Double(d))) },
-                        snap: Snap.q)
+                        snap: Snap.q, more: $slidersOpen, moreLabel: "Frequency and gain sliders")
+
+            if slidersOpen {
+                VStack(spacing: 14) {
+                    ParamSlider(title: "Frequency", value: $band.frequency, range: EQBand.frequencyRange,
+                                logScale: true, text: freq(band.frequency), tint: color,
+                                nudge: { v, d in Snap.frequency(v * pow(2, Double(d) / 24)) },
+                                snap: Snap.frequency)
+                    ParamSlider(title: "Gain", value: $band.gain, range: EQBand.gainRange,
+                                text: band.type.hasGain ? dbText(band.gain) : "—", tint: color,
+                                nudge: { v, d in Snap.gain(v + 0.1 * Double(d)) },
+                                snap: { Snap.gain($0) })
+                        .disabled(!band.type.hasGain)
+                        .opacity(band.type.hasGain ? 1 : 0.4)
+                }
+                .id(Self.slidersID)
+                .transition(.opacity)
+            }
 
             HStack {
                 Button("Flat", systemImage: "minus") { band.gain = 0 }
@@ -215,13 +238,25 @@ struct ParamSlider: View {
     /// New value one step up (+1) or down (−1).
     let nudge: (Double, Int) -> Double
     let snap: (Double) -> Double
+    /// Makes the title row a button that opens and closes more sliders below.
+    var more: Binding<Bool>?
+    var moreLabel = ""
 
     var body: some View {
         VStack(spacing: 4) {
-            HStack {
-                Text(title).font(.subheadline).foregroundStyle(.secondary)
-                Spacer()
-                Text(text).font(.subheadline.monospacedDigit().weight(.semibold))
+            if let more {
+                Button { withAnimation(.snappy(duration: 0.25)) { more.wrappedValue.toggle() } } label: {
+                    titleRow(open: more.wrappedValue)
+                        .padding(.vertical, 8)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.vertical, -8)  // a taller tap area, the same layout
+                .sensoryFeedback(.selection, trigger: more.wrappedValue)
+                .accessibilityLabel(moreLabel)
+                .accessibilityValue(more.wrappedValue ? "Shown" : "Hidden")
+            } else {
+                titleRow(open: nil)
             }
             HStack(spacing: 8) {
                 step("minus", -1)
@@ -236,6 +271,19 @@ struct ParamSlider: View {
                     }
                 step("plus", 1)
             }
+        }
+    }
+
+    /// `open` nil: no arrow.
+    private func titleRow(open: Bool?) -> some View {
+        HStack(spacing: 6) {
+            Text(title).font(.subheadline).foregroundStyle(.secondary)
+            if let open {
+                Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(open ? 180 : 0))
+            }
+            Spacer()
+            Text(text).font(.subheadline.monospacedDigit().weight(.semibold))
         }
     }
 

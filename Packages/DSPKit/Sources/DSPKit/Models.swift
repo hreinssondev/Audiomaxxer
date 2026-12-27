@@ -221,8 +221,9 @@ public struct EQLayer: Codable, Identifiable, Hashable, Sendable {
 
 /// The gain before the EQ'd music goes out: set by hand, plus the distortion guard.
 public struct PreampSettings: Codable, Hashable, Sendable {
-    /// Gain range, dB.
-    public static let gainRange: ClosedRange<Double> = -24...24
+    /// The slider's range, dB. Setups saved when it was ±24 keep their gain until the slider is
+    /// moved: cutting a low one off at −12 would make the music suddenly louder.
+    public static let gainRange: ClosedRange<Double> = -12...12
 
     public var gainDB: Double = 0
     /// Turn the bass down a little while it would distort badly (see `DistortionGuard`).

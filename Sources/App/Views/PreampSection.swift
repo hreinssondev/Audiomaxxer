@@ -4,6 +4,7 @@ import SwiftUI
 /// One row under the EQ dropdown: the gain slider and the distortion guard's switch.
 struct PreGainBar: View {
     @EnvironmentObject private var model: AppModel
+    var height: CGFloat = 48
 
     private static let range = PreampSettings.gainRange
     private var pre: Binding<PreampSettings> { model.activeBinding.preamp }
@@ -24,9 +25,8 @@ struct PreGainBar: View {
             guardButton
         }
         .padding(.trailing, 6)
-        .frame(height: 48)
+        .frame(height: height)
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.panel))
-        .padding(.horizontal, 14)
     }
 
     private var label: some View {

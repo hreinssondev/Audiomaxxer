@@ -136,8 +136,9 @@ struct EQGraph: View {
 
     // MARK: - Drawing
 
+    /// More points on a wide graph, so narrow bands stay smooth.
     private func curvePath(_ bands: [EQBand], _ geo: GraphGeometry, count: Int = 220) -> Path {
-        geo.curve(bands, sampleRate: sampleRate, count: count)
+        geo.curve(bands, sampleRate: sampleRate, count: max(count, Int(geo.plot.width / 2)))
     }
 
     private func filled(_ curve: Path, _ geo: GraphGeometry) -> Path { geo.filled(curve) }

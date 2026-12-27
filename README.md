@@ -17,6 +17,8 @@ or an **AirPlay receiver**.
   up/down sets the gain) and pinch to change its Q. Each band can be a peak, low or high
   shelf, or low or high pass filter. Below the graph: the filter type, a Q slider and each band's
   on/off switch. Tapping the arrow beside Q opens frequency and gain sliders too. Up to 16 bands.
+- **On its side**: turn the iPhone and the graph takes the whole width, with the gain and the EQ
+  dropdown above it and the selected band's Q, frequency and gain sliders below.
 - **Three EQs that add up**: the parametric EQ, a graphic EQ (**10 bands**, one octave
   apart, or **32 bands**, a third of an octave from 20 Hz to 20 kHz; switching carries the
   curve over; the 10 | 32 switch is in its panel) and AutoEq. A dropdown chooses which one the graph shows and edits, and has

@@ -11,6 +11,13 @@ struct ContentView: View {
     @State private var selectedBand = 0
     @State private var sheet: Sheet?
     @AppStorage(BandCard.slidersOpenKey) private var bandSlidersOpen = false
+    @Environment(\.verticalSizeClass) private var heightClass
+
+    /// The iPhone is on its side: the EQ picker and the gain move into the header, the graph takes
+    /// the whole width, and the controls are a low strip under it.
+    private var wide: Bool { heightClass == .compact }
+    /// On its side, the panels that are tall and not used with the graph go beside it.
+    private var beside: Bool { wide && (layer.kind == .autoEq || layer.kind == .crossfeed) }
 
     enum Sheet: Identifiable {
         case outputs, outputGuide, howToUse
@@ -76,45 +83,66 @@ struct ContentView: View {
     }
 
     private var eqPage: some View {
-        VStack(spacing: 12) {
-            header.padding(.horizontal, 16)
+        let spacing: CGFloat = wide ? 8 : 12
+        // One layout for the graph and the controls, so turning the iPhone keeps the graph.
+        let content = beside ? AnyLayout(HStackLayout(spacing: spacing)) : AnyLayout(VStackLayout(spacing: spacing))
+        return VStack(spacing: spacing) {
+            header.padding(.horizontal, wide ? 0 : 16)
 
-            ConfigButtons()
+            if !wide {
+                ConfigButtons()
 
-            PreGainBar()
-                .lockedWhileOff(model.bypass)
-
-            EQGraph(layer: model.layerBinding(layer.id), total: totalBands, sampleRate: model.outputRate,
-                    bypassed: model.bypass, selectedBand: $selectedBand)
-                .frame(height: 280)
-                .anchorPreference(key: GraphBoundsKey.self, value: .bounds) { $0 }
-                .padding(.horizontal, 10)
-                .lockedWhileOff(model.bypass)
-
-            // Stays usable while the EQ is off.
-            LayerPicker(selected: layer.id, select: select)
-
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(spacing: 14) {
-                        if io.loopback { loopbackWarning }
-                        panel.id(layer.id)
-                    }
+                PreGainBar()
                     .padding(.horizontal, 14)
-                    .padding(.top, 2)
-                    .padding(.bottom, 24)
-                }
-                .scrollIndicators(.hidden)
-                // The band's frequency and gain sliders open below the fold on most iPhones.
-                .onChange(of: bandSlidersOpen) { _, open in
-                    guard open else { return }
-                    withAnimation(.snappy(duration: 0.25)) { proxy.scrollTo(BandCard.slidersID) }
+                    .lockedWhileOff(model.bypass)
+            } else if io.loopback {
+                loopbackWarning
+            }
+
+            content {
+                EQGraph(layer: model.layerBinding(layer.id), total: totalBands, sampleRate: model.outputRate,
+                        bypassed: model.bypass, selectedBand: $selectedBand)
+                    .frame(height: wide ? nil : 280)
+                    .anchorPreference(key: GraphBoundsKey.self, value: .bounds) { $0 }
+                    .padding(.horizontal, wide ? 0 : 10)
+                    .lockedWhileOff(model.bypass)
+
+                // Stays usable while the EQ is off.
+                if !wide { LayerPicker(selected: layer.id, select: select).padding(.horizontal, 14) }
+
+                if wide && !beside {
+                    panel.id(layer.id).lockedWhileOff(model.bypass)
+                } else {
+                    scrollingPanel.frame(width: beside ? 310 : nil)
                 }
             }
-            .lockedWhileOff(model.bypass)
         }
-        .padding(.top, 6)
+        .padding(.top, wide ? 8 : 6)
+        // The safe area keeps clear of the notch and the home bar; this is for iPhones without them.
+        .padding(.horizontal, wide ? 6 : 0)
+        .padding(.bottom, wide ? 4 : 0)
         .background(Theme.background.ignoresSafeArea())
+    }
+
+    private var scrollingPanel: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(spacing: 14) {
+                    if io.loopback && !wide { loopbackWarning }
+                    panel.id(layer.id)
+                }
+                .padding(.horizontal, wide ? 0 : 14)
+                .padding(.top, wide ? 0 : 2)
+                .padding(.bottom, wide ? 8 : 24)
+            }
+            .scrollIndicators(.hidden)
+            // The band's frequency and gain sliders open below the fold on most iPhones.
+            .onChange(of: bandSlidersOpen) { _, open in
+                guard open else { return }
+                withAnimation(.snappy(duration: 0.25)) { proxy.scrollTo(BandCard.slidersID) }
+            }
+        }
+        .lockedWhileOff(model.bypass)
     }
 
     /// Shown on the graph while the EQ is off; tapping it (or a margin around it) turns it on.
@@ -143,8 +171,15 @@ struct ContentView: View {
     private var header: some View {
         HStack(alignment: .center, spacing: 10) {
             StatusLine { sheet = .outputGuide }
+                .frame(maxWidth: wide ? 150 : nil, alignment: .leading)
                 .layoutPriority(1)
-            Spacer(minLength: 4)
+            if wide {
+                // Save as | Load saved has no room here; the save button opens the same setups.
+                LayerPicker(selected: layer.id, select: select).frame(width: 150)
+                PreGainBar(height: 42).lockedWhileOff(model.bypass)
+            } else {
+                Spacer(minLength: 4)
+            }
             // Save: the Your setups page (⋯ → Setups), which saves over the checked setup or as a new one.
             // Usable while the EQ is off too.
             Button { sheet = .outputs } label: {
@@ -204,9 +239,9 @@ struct ContentView: View {
         let binding = model.layerBinding(layer.id)
         switch layer.kind {
         case .parametric:
-            ParametricPanel(layer: binding, selectedBand: $selectedBand)
+            ParametricPanel(layer: binding, selectedBand: $selectedBand, wide: wide)
         case .graphic10, .graphic32:
-            GraphicPanel(layer: binding)
+            GraphicPanel(layer: binding, wide: wide)
         case .autoEq:
             AutoEqPanel(layer: layer, choose: { sheet = .autoEq }, remove: { model.clearAutoEq() })
         case .crossfeed:
@@ -279,6 +314,7 @@ struct LayerPicker: View {
     /// The first-launch tip, shown above the dropdown (outside its menu) after the first switch
     /// in the menu is flipped, until the menu closes.
     @State private var tip = false
+    @Environment(\.verticalSizeClass) private var heightClass
 
     private var current: EQLayer { model.active.layers.first { $0.id == selected } ?? model.active.layers[0] }
 
@@ -319,7 +355,8 @@ struct LayerPicker: View {
             .background(Capsule().fill(Theme.panelHighlight))
             .overlay(Capsule().stroke(Theme.accent.opacity(0.7), lineWidth: 1.2))
             .popover(isPresented: $open, arrowEdge: .top) {
-                LayerMenuList(selected: selected, tip: $tip) { id in
+                // No tip on its side: there is no room above the dropdown.
+                LayerMenuList(selected: selected, tip: $tip, tipFits: heightClass != .compact) { id in
                     select(id)
                     open = false
                 }
@@ -328,7 +365,6 @@ struct LayerPicker: View {
             }
 
         }
-        .padding(.horizontal, 14)
         // Just above the menu (which opens below the dropdown), over the graph's bottom edge: hung
         // from a zero-height line along the dropdown's top.
         .overlay(alignment: .top) {
@@ -395,6 +431,7 @@ struct LayerMenuList: View {
     let selected: UUID
     /// The first-launch tip, shown by `LayerPicker` above the menu after the first switch is flipped.
     @Binding var tip: Bool
+    var tipFits = true
     var choose: (UUID) -> Void
     @State private var resetting: EQLayer?
 
@@ -466,7 +503,7 @@ struct LayerMenuList: View {
     // MARK: First-launch tip
 
     private func switched() {
-        guard model.firstLaunch, !model.introTipShown else { return }
+        guard tipFits, model.firstLaunch, !model.introTipShown else { return }
         model.introTipShown = true
         withAnimation(.snappy(duration: 0.25)) { tip = true }
         AccessibilityNotification.Announcement(FirstLaunchTip.text).post()

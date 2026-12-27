@@ -6,25 +6,13 @@ import SwiftUI
 struct ParametricPanel: View {
     @Binding var layer: EQLayer
     @Binding var selectedBand: Int
+    /// The iPhone is on its side: everything in two low rows.
+    var wide = false
     @State private var confirmReset = false
 
     var body: some View {
-        VStack(spacing: 12) {
-            bandStrip
-            if layer.bands.indices.contains(selectedBand) {
-                BandCard(band: bandBinding(selectedBand), index: selectedBand,
-                         canDelete: layer.bands.count > 1) {
-                    layer.bands.remove(at: selectedBand)
-                    selectedBand = min(selectedBand, layer.bands.count - 1)
-                }
-            }
-            HStack {
-                Spacer()
-                Button("Reset", systemImage: "arrow.counterclockwise") { confirmReset = true }
-                    .disabled(isDefault)
-            }
-            .font(.footnote)
-            .padding(.horizontal, 4)
+        Group {
+            if wide { rows } else { column }
         }
         .alert("Reset the parametric EQ?", isPresented: $confirmReset) {
             Button("Reset", role: .destructive) {
@@ -35,6 +23,70 @@ struct ParametricPanel: View {
         } message: {
             Text("All bands go back to the five flat starting bands. This can't be undone.")
         }
+    }
+
+    private var column: some View {
+        VStack(spacing: 12) {
+            bandStrip
+            if layer.bands.indices.contains(selectedBand) {
+                BandCard(band: bandBinding(selectedBand), index: selectedBand,
+                         canDelete: layer.bands.count > 1, onDelete: removeBand)
+            }
+            HStack {
+                Spacer()
+                Button("Reset", systemImage: "arrow.counterclockwise") { confirmReset = true }
+                    .disabled(isDefault)
+            }
+            .font(.footnote)
+            .padding(.horizontal, 4)
+        }
+    }
+
+    /// Bands, filter type and a menu; under them Q, frequency and gain side by side.
+    @ViewBuilder private var rows: some View {
+        let color = Theme.band(selectedBand)
+        if layer.bands.indices.contains(selectedBand) {
+            let band = bandBinding(selectedBand)
+            VStack(spacing: 8) {
+                HStack(alignment: .top, spacing: 8) {
+                    bandStrip
+                    FilterTypePicker(type: band.type, tint: color).frame(width: 290, height: 52)
+                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.panel))
+                    Menu {
+                        Button("Flat", systemImage: "minus") { band.wrappedValue.gain = 0 }
+                            .disabled(!band.wrappedValue.type.hasGain || band.wrappedValue.gain == 0)
+                        Button("Remove band", systemImage: "trash", role: .destructive, action: removeBand)
+                            .disabled(layer.bands.count <= 1)
+                        Divider()
+                        Button("Reset", systemImage: "arrow.counterclockwise") { confirmReset = true }
+                            .disabled(isDefault)
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .frame(width: 44, height: 52)
+                            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.panel))
+                    }
+                    .accessibilityLabel("Band options")
+                }
+                HStack(spacing: 8) {
+                    Group {
+                        QSlider(band: band, tint: color)
+                        FrequencySlider(band: band, tint: color)
+                        BandGainSlider(band: band, tint: color)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.top, 6)
+                    .padding(.bottom, 4)
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.panel))
+                }
+            }
+        }
+    }
+
+    private func removeBand() {
+        layer.bands.remove(at: selectedBand)
+        selectedBand = min(selectedBand, layer.bands.count - 1)
     }
 
     /// The band buttons share the width up to the + button. When they no longer fit at
@@ -162,23 +214,12 @@ struct BandCard: View {
         VStack(alignment: .leading, spacing: 14) {
             FilterTypePicker(type: $band.type, tint: color)
 
-            ParamSlider(title: "Q", value: $band.q, range: EQBand.qRange, logScale: true,
-                        text: String(format: "%.2f", band.q), tint: color,
-                        nudge: { v, d in Snap.q(v * pow(1.05, Double(d))) },
-                        snap: Snap.q, more: $slidersOpen, moreLabel: "Frequency and gain sliders")
+            QSlider(band: $band, tint: color, more: $slidersOpen)
 
             if slidersOpen {
                 VStack(spacing: 14) {
-                    ParamSlider(title: "Frequency", value: $band.frequency, range: EQBand.frequencyRange,
-                                logScale: true, text: freq(band.frequency), tint: color,
-                                nudge: { v, d in Snap.frequency(v * pow(2, Double(d) / 24)) },
-                                snap: Snap.frequency)
-                    ParamSlider(title: "Gain", value: $band.gain, range: EQBand.gainRange,
-                                text: band.type.hasGain ? dbText(band.gain) : "—", tint: color,
-                                nudge: { v, d in Snap.gain(v + 0.1 * Double(d)) },
-                                snap: { Snap.gain($0) })
-                        .disabled(!band.type.hasGain)
-                        .opacity(band.type.hasGain ? 1 : 0.4)
+                    FrequencySlider(band: $band, tint: color)
+                    BandGainSlider(band: $band, tint: color)
                 }
                 .id(Self.slidersID)
                 .transition(.opacity)
@@ -195,6 +236,47 @@ struct BandCard: View {
             .font(.footnote)
         }
         .card(padding: 16)
+    }
+}
+
+/// A band's Q; `more` adds the arrow that opens the other two sliders.
+struct QSlider: View {
+    @Binding var band: EQBand
+    var tint: Color
+    var more: Binding<Bool>?
+
+    var body: some View {
+        ParamSlider(title: "Q", value: $band.q, range: EQBand.qRange, logScale: true,
+                    text: String(format: "%.2f", band.q), tint: tint,
+                    nudge: { v, d in Snap.q(v * pow(1.05, Double(d))) },
+                    snap: Snap.q, more: more, moreLabel: "Frequency and gain sliders")
+    }
+}
+
+struct FrequencySlider: View {
+    @Binding var band: EQBand
+    var tint: Color
+
+    var body: some View {
+        ParamSlider(title: "Frequency", value: $band.frequency, range: EQBand.frequencyRange, logScale: true,
+                    text: freq(band.frequency), tint: tint,
+                    nudge: { v, d in Snap.frequency(v * pow(2, Double(d) / 24)) },
+                    snap: Snap.frequency)
+    }
+}
+
+/// Greyed out for pass filters, which have no gain.
+struct BandGainSlider: View {
+    @Binding var band: EQBand
+    var tint: Color
+
+    var body: some View {
+        ParamSlider(title: "Gain", value: $band.gain, range: EQBand.gainRange,
+                    text: band.type.hasGain ? dbText(band.gain) : "—", tint: tint,
+                    nudge: { v, d in Snap.gain(v + 0.1 * Double(d)) },
+                    snap: { Snap.gain($0) })
+            .disabled(!band.type.hasGain)
+            .opacity(band.type.hasGain ? 1 : 0.4)
     }
 }
 
@@ -320,6 +402,8 @@ struct ParamSlider: View {
 
 struct GraphicPanel: View {
     @Binding var layer: EQLayer
+    /// The iPhone is on its side: all faders in one row, the buttons beside them.
+    var wide = false
     @State private var confirmReset = false
 
     private var rows: [[Int]] {
@@ -328,6 +412,40 @@ struct GraphicPanel: View {
     }
 
     var body: some View {
+        Group {
+            if wide { row } else { column }
+        }
+        .alert("Reset the graphic EQ?", isPresented: $confirmReset) {
+            Button("Reset", role: .destructive) { layer.reset() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("All bands go back to 0 dB. This can't be undone.")
+        }
+    }
+
+    private var resetButton: some View {
+        Button("Reset", systemImage: "arrow.counterclockwise") { confirmReset = true }
+            .font(.footnote)
+            .disabled(layer.isFlat)
+    }
+
+    private var row: some View {
+        let n = layer.kind.graphicFrequencies.count
+        return HStack(spacing: 10) {
+            HStack(alignment: .bottom, spacing: 0) {
+                ForEach(0..<n, id: \.self) { i in fader(i, compact: n > 16, height: n > 16 ? 124 : 108) }
+            }
+            VStack(alignment: .trailing) {
+                GraphicSizePicker(layer: $layer)
+                Spacer(minLength: 0)
+                resetButton
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .card(padding: 10)
+    }
+
+    private var column: some View {
         VStack(alignment: .leading, spacing: 14) {
             // Compact, close to the card's top, so the faders sit higher.
             HStack {
@@ -339,28 +457,22 @@ struct GraphicPanel: View {
             .padding(.bottom, -6)
             ForEach(rows, id: \.self) { row in
                 HStack(alignment: .bottom, spacing: 0) {
-                    ForEach(row, id: \.self) { i in fader(i, compact: rows.count > 1) }
+                    ForEach(row, id: \.self) { i in
+                        fader(i, compact: rows.count > 1, height: rows.count > 1 ? 110 : 150)
+                    }
                 }
             }
             HStack {
                 Text("Use the faders. ±12 dB.")
                     .font(.caption).foregroundStyle(.secondary)
                 Spacer()
-                Button("Reset", systemImage: "arrow.counterclockwise") { confirmReset = true }
-                    .font(.footnote)
-                    .disabled(layer.isFlat)
-                    .alert("Reset the graphic EQ?", isPresented: $confirmReset) {
-                        Button("Reset", role: .destructive) { layer.reset() }
-                        Button("Cancel", role: .cancel) {}
-                    } message: {
-                        Text("All bands go back to 0 dB. This can't be undone.")
-                    }
+                resetButton
             }
         }
         .card(padding: 16)
     }
 
-    private func fader(_ i: Int, compact: Bool) -> some View {
+    private func fader(_ i: Int, compact: Bool, height: CGFloat) -> some View {
         let f = layer.kind.graphicFrequencies[i]
         return VStack(spacing: 5) {
             if !compact {
@@ -371,7 +483,7 @@ struct GraphicPanel: View {
             VerticalSlider(value: Binding(get: { layer.gains.indices.contains(i) ? layer.gains[i] : 0 },
                                           set: { if layer.gains.indices.contains(i) { layer.gains[i] = $0 } }),
                            range: LayerKind.graphicRange, knob: compact ? 14 : 20)
-                .frame(height: compact ? 110 : 150)
+                .frame(height: height)
             Text(freqShort(f))
                 .font(.system(size: compact ? 7.5 : 9, weight: .medium))
                 .foregroundStyle(.secondary)

@@ -86,6 +86,54 @@ final class StoreTests: XCTestCase {
         try await session.setSimulatedError(nil, forAPI: .loadProducts)
     }
 
+    func testTrialOpensTheAppOnce() async throws {
+        let store = Store(defaults: defaults, trialLength: 4)
+        await wait("nothing bought", store, for: .locked)
+        XCTAssertFalse(store.trialOffered, "not before the App Store has answered")
+        await store.loadProduct()
+        XCTAssertTrue(store.trialOffered)
+        await store.startTrial { _ in .userCancelled }
+        XCTAssertEqual(store.access, .locked)
+        XCTAssertTrue(store.trialOffered, "cancelled: not used")
+        await store.startTrial(pay)
+        XCTAssertEqual(store.access, .trial)
+        XCTAssertTrue(store.isOpen)
+        XCTAssertNil(store.message)
+        await store.check()
+        XCTAssertEqual(store.access, .trial, "back in the app")
+        await wait("the app started again during the trial", Store(defaults: defaults, trialLength: 4), for: .trial)
+        await wait("the time is up", store, for: .locked)
+        XCTAssertFalse(store.trialOffered)
+        await store.startTrial(pay)
+        XCTAssertEqual(store.access, .locked, "not a second time")
+        // A reinstalled app remembers nothing, but the App Store does.
+        UserDefaults().removePersistentDomain(forName: "storetest")
+        let next = Store(defaults: UserDefaults(suiteName: "storetest")!, trialLength: 4)
+        await wait("reinstalled", next, for: .locked)
+        await next.loadProduct()
+        await next.check()
+        XCTAssertFalse(next.trialOffered)
+        // The clock set back: the time would not be up yet.
+        let back = Store(defaults: defaults, trialLength: 600)
+        await wait("over is over", back, for: .locked)
+        await back.loadProduct()
+        await back.buy(pay)
+        XCTAssertEqual(back.access, .unlocked, "it can still be bought")
+    }
+
+    func testBuyingDuringTheTrial() async throws {
+        let store = Store(defaults: defaults, trialLength: 3)
+        await wait("nothing bought", store, for: .locked)
+        await store.loadProduct()
+        await store.startTrial(pay)
+        XCTAssertEqual(store.access, .trial)
+        await store.buy(pay)
+        XCTAssertEqual(store.access, .unlocked)
+        try await Task.sleep(for: .seconds(4))
+        await store.check()
+        XCTAssertEqual(store.access, .unlocked, "after the trial's time")
+    }
+
     func testPriceText() {
         for (from, to) in [("$2.00", "2.00$"), ("€1,99", "1,99€"), ("29,00 kr", "29,00 kr"), ("CHF 2.00", "2.00CHF"), ("¥300", "300¥")] {
             XCTAssertEqual(Store.priceText(from), to)

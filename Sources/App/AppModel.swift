@@ -227,8 +227,8 @@ final class AppModel: ObservableObject {
         io.onEngine = { [weak self] _ in self?.lastBands = nil; self?.profilesChanged() }
         // Starts the audio if the app is paid for, now or once it is.
         let store = Store.shared
-        store.onAccess = { [weak self] in self?.io.setLocked($0 != .unlocked) }
-        io.setLocked(store.access != .unlocked)
+        store.onAccess = { [weak self, weak store] _ in self?.io.setLocked(store?.isOpen != true) }
+        io.setLocked(!store.isOpen)
         profilesChanged()
         timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in
             Task { @MainActor in AppModel.shared.tick() }

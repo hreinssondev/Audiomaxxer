@@ -26,6 +26,21 @@
       "productID" : "com.hreinsson.SoundMaXXer.unlock",
       "referenceName" : "Unlock Audiomaxxer",
       "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "0.00",
+      "familyShareable" : false,
+      "internalID" : "9A2C7B31",
+      "localizations" : [
+        {
+          "description" : "Try the whole app for 10 minutes, once.",
+          "displayName" : "10min trial",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.hreinsson.SoundMaXXer.trial10min",
+      "referenceName" : "10min trial",
+      "type" : "NonConsumable"
     }
   ],
   "settings" : {

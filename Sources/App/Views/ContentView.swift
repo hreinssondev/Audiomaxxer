@@ -336,7 +336,7 @@ struct LayerPicker: View {
         .onChange(of: open) { if !open { tip = false } }
         .task(id: store.access) {
             // First launch: show what can be switched on, once. Not over the paywall.
-            guard store.access == .unlocked, model.firstLaunch, !model.introDropdownShown else { return }
+            guard store.isOpen, model.firstLaunch, !model.introDropdownShown else { return }
             model.introDropdownShown = true
             try? await Task.sleep(for: .seconds(0.6))
             open = true

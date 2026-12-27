@@ -6,6 +6,9 @@ import StoreKit
 /// offer code made in App Store Connect, only the paywall shows and the audio never starts
 /// (`AudioIO.locked`), so iOS isn't offered Audiomaxxer as an output either.
 ///
+/// The trial opens the app for 10 minutes, once. It is a purchase too, a free one (guideline 3.1.1),
+/// so the App Store remembers for the Apple Account that it was used, and when it started.
+///
 /// Whether it is unlocked is remembered on the phone, so a paid app starts at once, also offline
 /// and in the background. After that only a refund locks it again: StoreKit finding nothing (signed
 /// out of the Apple Account, say) doesn't.
@@ -16,14 +19,22 @@ final class Store: ObservableObject {
 
     nonisolated static let productID = "com.hreinsson.SoundMaXXer.unlock"
 
-    enum Access { case checking, locked, unlocked }
+    nonisolated static let trialID = "com.hreinsson.SoundMaXXer.trial10min"
+
+    enum Access { case checking, locked, trial, unlocked }
 
     /// `.checking` only for a moment at launch, when no purchase is remembered on this phone.
     @Published private(set) var access: Access {
         didSet { if access != oldValue { onAccess?(access) } }
     }
+    /// The app can be used: unlocked, or in its trial.
+    var isOpen: Bool { access == .unlocked || access == .trial }
     /// The product, with its price in the user's currency. nil until the App Store has answered.
     @Published private(set) var product: Product?
+    @Published private var trialProduct: Product?
+    @Published private var trialUsed = false
+    /// The App Store has the trial and this Apple Account hasn't used it.
+    var trialOffered: Bool { trialProduct != nil && !trialUsed }
     /// The App Store gave no product: offline, or the purchase isn't set up there.
     @Published private(set) var productFailed = false
     /// A purchase or restore is under way.
@@ -41,17 +52,22 @@ final class Store: ObservableObject {
     private let log = Logger(subsystem: "com.hreinsson.SoundMaXXer", category: "store")
     /// The store the remembered purchase was made in ("Production", "Sandbox", "Xcode").
     private static let rememberedKey = "unlockedIn"
+    /// The trial that has run out, so that setting the clock back doesn't bring it back.
+    private static let trialOverKey = "trialOver"
     private let defaults: UserDefaults
+    private let trialLength: TimeInterval
+    private var trialEnd: Task<Void, Never>?
     private var updates: Task<Void, Never>?
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, trialLength: TimeInterval = 10 * 60) {
         self.defaults = defaults
+        self.trialLength = trialLength
         access = defaults.string(forKey: Self.rememberedKey) == nil ? .checking : .unlocked
         // Purchases that arrive by themselves: an offer code, Ask to Buy approved, one made on
         // another device, a refund.
         updates = Task { [weak self] in
             for await result in Transaction.updates {
-                guard case .verified(let t) = result, t.productID == Self.productID else { continue }
+                guard case .verified(let t) = result, [Self.productID, Self.trialID].contains(t.productID) else { continue }
                 self?.apply(t)
                 await t.finish()
             }
@@ -64,21 +80,27 @@ final class Store: ObservableObject {
         }
     }
 
-    deinit { updates?.cancel() }
-
-    /// Whether the app is unlocked, once StoreKit has answered.
-    func isUnlocked() async -> Bool {
-        while access == .checking { try? await Task.sleep(for: .milliseconds(50)) }
-        return access == .unlocked
+    deinit {
+        updates?.cancel()
+        trialEnd?.cancel()
     }
 
-    /// Looks the purchase up on the phone.
+    /// Whether the app is unlocked, or in its trial, once StoreKit has answered.
+    func isUnlocked() async -> Bool {
+        while access == .checking { try? await Task.sleep(for: .milliseconds(50)) }
+        return isOpen
+    }
+
+    /// Looks the purchase up on the phone, or else the trial.
     func check() async {
         for await result in Transaction.currentEntitlements(for: Self.productID) {
             if case .verified(let t) = result, t.revocationDate == nil { return apply(t) }
         }
         guard access == .unlocked else {
-            access = .locked
+            let trial = await Transaction.latest(for: Self.trialID)
+            // Bought meanwhile.
+            guard access != .unlocked else { return }
+            if case .verified(let t)? = trial { apply(t) } else if access != .trial { access = .locked }
             return
         }
         // Remembered here, but StoreKit has no valid purchase.
@@ -93,11 +115,39 @@ final class Store: ObservableObject {
     }
 
     private func apply(_ t: Transaction) {
+        if t.productID == Self.trialID { return applyTrial(t) }
         if t.revocationDate != nil { return lock("the purchase was refunded") }
         defaults.set(t.environment.rawValue, forKey: Self.rememberedKey)
         message = nil
         if access != .unlocked { log.notice("unlocked (\(t.environment.rawValue, privacy: .public))") }
         access = .unlocked
+        trialEnd?.cancel()
+    }
+
+    /// Open until 10 minutes after the trial was first started, on whichever phone that was.
+    private func applyTrial(_ t: Transaction) {
+        trialUsed = true
+        guard access != .unlocked else { return }
+        trialEnd?.cancel()
+        // Not more than the whole trial, if the phone's clock is behind.
+        let left = min(trialLength, t.originalPurchaseDate.addingTimeInterval(trialLength).timeIntervalSinceNow)
+        let over = defaults.string(forKey: Self.trialOverKey) == String(t.originalID)
+        guard t.revocationDate == nil, left > 0, !over else { return endTrial(t) }
+        trialEnd = Task { [weak self] in
+            // Goes on counting while the app is suspended.
+            do { try await Task.sleep(for: .seconds(left)) } catch { return }
+            self?.endTrial(t)
+        }
+        message = nil
+        if access != .trial { log.notice("trial: \(Int(left)) s left") }
+        access = .trial
+    }
+
+    private func endTrial(_ t: Transaction) {
+        defaults.set(String(t.originalID), forKey: Self.trialOverKey)
+        guard access != .unlocked else { return }
+        if access == .trial { log.notice("locked: the trial is over") }
+        access = .locked
     }
 
     private func lock(_ why: String) {
@@ -125,7 +175,9 @@ final class Store: ObservableObject {
     func loadProduct() async {
         productFailed = false
         do {
-            product = try await Product.products(for: [Self.productID]).first
+            let products = try await Product.products(for: [Self.productID, Self.trialID])
+            product = products.first { $0.id == Self.productID }
+            trialProduct = products.first { $0.id == Self.trialID }
         } catch {
             log.error("product not loaded: \(error.localizedDescription, privacy: .public)")
         }
@@ -150,6 +202,15 @@ final class Store: ObservableObject {
     /// `purchase` shows Apple's payment sheet over the window it was called from (SwiftUI's
     /// `\.purchase` action).
     func buy(_ purchase: (Product) async throws -> Product.PurchaseResult) async {
+        await pay(for: product, purchase)
+    }
+
+    /// The same sheet, for the free trial.
+    func startTrial(_ purchase: (Product) async throws -> Product.PurchaseResult) async {
+        await pay(for: trialProduct, purchase)
+    }
+
+    private func pay(for product: Product?, _ purchase: (Product) async throws -> Product.PurchaseResult) async {
         guard let product, !busy else { return }
         busy = true
         message = nil
@@ -157,7 +218,7 @@ final class Store: ObservableObject {
         let started = ContinuousClock.now
         do {
             let result = try await purchase(product)
-            log.notice("payment sheet: \(Self.name(result), privacy: .public) after \(started.duration(to: .now), privacy: .public)")
+            log.notice("payment sheet: \(product.id == Self.trialID ? "trial " : "", privacy: .public)\(Self.name(result), privacy: .public) after \(started.duration(to: .now), privacy: .public)")
             switch result {
             case .success(.verified(let t)):
                 apply(t)
@@ -175,7 +236,7 @@ final class Store: ObservableObject {
             log.notice("payment sheet: cancelled (error) after \(started.duration(to: .now), privacy: .public)")
         } catch {
             log.error("payment sheet: \(String(describing: error), privacy: .public) after \(started.duration(to: .now), privacy: .public)")
-            message = "The purchase didn't go through: \(error.localizedDescription)"
+            message = "\(product.id == Self.trialID ? "The trial didn't start" : "The purchase didn't go through"): \(error.localizedDescription)"
         }
     }
 
@@ -203,7 +264,7 @@ final class Store: ObservableObject {
             return
         }
         await check()
-        if access != .unlocked { message = "No purchase found on this Apple Account." }
+        if access == .locked { message = "No purchase found on this Apple Account." }
     }
 
     /// What Apple's code sheet came to. (A code used in the App Store app comes in through

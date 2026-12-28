@@ -63,10 +63,6 @@
          </BuildableReference>
       </BuildableProductRunnable>
       <CommandLineArguments>
-         <CommandLineArgument
-            argument = "-resetTrial"
-            isEnabled = "YES">
-         </CommandLineArgument>
       </CommandLineArguments>
       <StoreKitConfigurationFileReference
          identifier = "../../StoreKit/Unlock.storekit">

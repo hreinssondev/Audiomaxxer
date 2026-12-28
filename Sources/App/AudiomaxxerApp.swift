@@ -13,8 +13,8 @@ struct AudiomaxxerApp: App {
                 .environmentObject(model.io)
                 .environmentObject(store)
                 // Behind the paywall it is only a picture.
-                .allowsHitTesting(store.isOpen)
-                .accessibilityHidden(!store.isOpen)
+                .allowsHitTesting(store.access == .unlocked)
+                .accessibilityHidden(store.access != .unlocked)
                 .overlay {
                     if store.access == .locked {
                         PaywallView()

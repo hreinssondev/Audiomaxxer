@@ -367,7 +367,7 @@ final class AudioIO: ObservableObject {
 
     // MARK: - Start / stop
 
-    /// Unlocked: starts the audio. Locked again (the trial is over, or a refund): stops everything. The extension then
+    /// Unlocked: starts the audio. Locked again (a refund): stops everything. The extension then
     /// finds the app gone and gives the output back.
     func setLocked(_ lock: Bool) {
         if lock { status = "Locked" }

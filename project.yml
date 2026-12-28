@@ -23,7 +23,7 @@ settings:
     CLANG_ENABLE_OBJC_ARC: YES
     TARGETED_DEVICE_FAMILY: "1"
     MARKETING_VERSION: "0.6.0"
-    CURRENT_PROJECT_VERSION: "12"
+    CURRENT_PROJECT_VERSION: "13"
 
 targets:
 
@@ -133,5 +133,3 @@ schemes:
     run:
       config: Debug
       storeKitConfiguration: StoreKit/Unlock.storekit
-      commandLineArguments:
-        "-resetTrial": true

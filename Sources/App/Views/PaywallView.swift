@@ -2,8 +2,8 @@ import StoreKit
 import SwiftUI
 
 /// Over the dimmed app until it is unlocked: Apple's payment sheet, opened by itself, then a pop-up
-/// if that was cancelled. The pop-up can't be closed: the only ways past it are buying, the trial
-/// (once), a code, or restoring an earlier purchase.
+/// if that was cancelled. The pop-up can't be closed: the only ways past it are buying, a code, or
+/// restoring an earlier purchase.
 struct PaywallView: View {
     @EnvironmentObject private var store: Store
     @Environment(\.scenePhase) private var scenePhase
@@ -102,13 +102,6 @@ struct PaywallView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(waiting)
-
-                if store.trialOffered {
-                    Button { store.startTrial() } label: { Text("10min trial").frame(maxWidth: .infinity) }
-                        .buttonStyle(.bordered)
-                        .tint(.primary)
-                        .disabled(store.busy)
-                }
 
                 Group {
                     Button { redeeming = true } label: { Text("Redeem code").frame(maxWidth: .infinity) }

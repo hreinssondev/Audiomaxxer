@@ -144,10 +144,9 @@ bash Scripts/test-link.sh          # extension-to-app link: force quit, reconnec
 bash Scripts/test-store.sh         # the purchase, against StoreKit's local test server (Mac)
 ```
 
-Until it is unlocked, the paywall covers the app and it plays nothing, apart from one 10-minute
-trial per iPhone. To buy without an
+Until it is unlocked, the paywall covers the app and it plays nothing. To buy without an
 account or a charge, run the scheme **Audiomaxxer (test store)** from Xcode: it uses
-`StoreKit/Unlock.storekit` instead of the App Store, and every run gives a new trial.
+`StoreKit/Unlock.storekit` instead of the App Store.
 
 To build under your own team, change `DEVELOPMENT_TEAM` and the bundle IDs in
 `project.yml`. Change the protocol identifier `media-device-protocol.com.hreinsson.soundmaxxer`
